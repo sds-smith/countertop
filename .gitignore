@@ -1,0 +1,17 @@
+.devcontainer
+
+.devin
+
+.env
+.env.*
+!.env.example
+
+node_modules/
+dist/
+backend/dist/
+frontend/dist/
+*.log
+*.tsbuildinfo
+core.*
+
+_docs/
