@@ -3,8 +3,8 @@
 **Feature**: Countertop Streamer — Phase 2 of the build guide (Python backend and source adapters)  
 **Guide section**: §2.1–§2.10 of `countertop_streamer_build_guide_option_b_soloist.md`  
 **Constitution version**: 1.0.0 (ratified 2026-10-21)  
-**Snapshot written**: Phase 2 Discovery (Claude Sonnet 4.6), intent confirmed by user  
-**Next action**: New session → GPT-5.6 (Sol) → confirm intent to proceed to Clarify
+**Snapshot written**: Updated after Phase 5 Planning and Task Generation (GPT-5.6 Terra)
+**Next action**: New session → Claude Sonnet 5 → confirm intent to proceed to Analyze
 
 ---
 
@@ -14,7 +14,7 @@
 |---|---|
 | 0 — Baseline & Spotify keys | Complete (out of scope for this repo) |
 | 1 — Headless audio (PipeWire, Soloist, shairport-sync) | **Complete and validated on physical Pi** |
-| 2 — Backend & source adapters | **Speccing now** |
+| 2 — Backend & source adapters | **Plan and dependency-ordered task list complete; validation next** |
 | 3 — Chromium kiosk UI | Pending |
 | 4 — Polish & reliability | Pending |
 
@@ -185,4 +185,46 @@
 - **Quality checklist**: `specs/001-backend-and-source-adapters/checklists/requirements.md` (all checks pass; no clarification markers).
 - **Spec directory naming**: The feature directory intentionally matches the already-created Git branch: `001-backend-and-source-adapters`.
 - **Specification boundary**: `spec.md` expresses observable user and system behavior only. The detailed, locked architectural decisions in this snapshot are intentional planning input and remain authoritative unless an approved clarification changes them.
-- **Phase 4 handoff**: Review the specification for gaps and feasibility; preserve the Phase 2 locked decisions unless an issue requires an explicit decision.
+- **Phase 4 outcome**: Clarification completed; the decisions below refine the specification while preserving the Phase 2 architecture.
+
+---
+
+## Phase 4 Clarification Record
+
+- **Completed**: 2026-10-22 by GPT-5.6 (Sol).
+- **Specification updated**: `specs/001-backend-and-source-adapters/spec.md`.
+- **API trust boundary**: Phase 2 HTTP and WebSocket APIs require no application authentication for clients on the trusted home LAN. Secret-bearing and internal source-control protocols remain appliance-local.
+- **Arbitration trigger**: Only a transition from a non-playing state to `playing` counts as a new playback start. Repeated updates that remain `playing` do not reclaim source priority.
+- **Spotify result bounds**: Browse responses return up to 50 playlists, 50 saved albums, 30 recent items, and 10 results per search category; pagination is out of scope.
+- **Control value domains**: Volume accepts integer percentages from 0 through 100. Seek accepts integer milliseconds from 0 through known duration and is rejected when duration is unknown.
+- **WebSocket isolation**: State sends proceed independently. A client is disconnected and removed after a send failure or a send taking longer than 2 seconds.
+- **Clarification confidence**: Greater than 90%; no remaining ambiguity blocks implementation planning.
+- **Phase 5 handoff**: Start a new session with GPT-5.6 (Terra), restore this snapshot, and confirm intent to proceed to Plan.
+
+---
+
+## Phase 5 Planning and Task Generation Record
+
+- **Completed**: 2026-10-22 by GPT-5.6 (Terra).
+- **Plan**: `specs/001-backend-and-source-adapters/plan.md`.
+- **Design artifacts**: `research.md`, `data-model.md`,
+  `contracts/http-api.md`, and `quickstart.md` in the same feature directory.
+- **Task list**: `specs/001-backend-and-source-adapters/tasks.md` contains
+  42 dependency-ordered checklist tasks. All behavior work is test-first:
+  mocked tests are explicitly scheduled before their implementation tasks.
+- **Resolved planning decisions**:
+  - Python 3.11; FastAPI/Uvicorn, `websockets`, Spotipy, and Pydantic Settings
+    for runtime; pytest, pytest-asyncio, httpx, and Ruff for development.
+  - FastAPI lifespan owns app-state singletons and source-task cleanup.
+  - The Hub sends WebSocket state concurrently with a two-second send deadline
+    per client, removing only the failed/stalled client.
+  - Browse uses a stdlib `OrderedDict` TTL/LRU cache capped at 256 entries.
+  - Soloist, AirPlay pipe/filesystem, Spotipy, and subprocess interaction are
+    all mocked in automated tests; Pi verification remains manual only.
+- **Constitution check**: Passed before research and after design. No
+  complexity exception is required.
+- **Scope guardrail**: Do not add the Phase 3 kiosk interface, actual MPD/NAS
+  playback, API authentication, or Phase 4 hardening during Phase 2 execution.
+- **Phase 6 handoff**: Start a new session with Claude Sonnet 5 and confirm
+  intent to run `/speckit.analyze`. Analyze must cold-review and remediate the
+  plan/tasks against `spec.md` and the constitution before implementation.
