@@ -1,0 +1,195 @@
+from __future__ import annotations
+
+import asyncio
+import copy
+import time
+from collections import OrderedDict
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+
+@dataclass(slots=True)
+class _CacheEntry:
+    value: Any
+    expires_at: float
+
+
+class BoundedTTLCache:
+    def __init__(
+        self,
+        max_entries: int = 256,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if max_entries < 1:
+            raise ValueError("max_entries must be positive")
+        self._entries: OrderedDict[str, _CacheEntry] = OrderedDict()
+        self._max_entries = max_entries
+        self._clock = clock
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def get(self, key: str) -> Any | None:
+        entry = self._entries.get(key)
+        if entry is None:
+            return None
+        if entry.expires_at <= self._clock():
+            del self._entries[key]
+            return None
+        self._entries.move_to_end(key)
+        return copy.deepcopy(entry.value)
+
+    def set(self, key: str, value: Any, *, ttl: float) -> None:
+        self._entries[key] = _CacheEntry(
+            value=copy.deepcopy(value),
+            expires_at=self._clock() + ttl,
+        )
+        self._entries.move_to_end(key)
+        while len(self._entries) > self._max_entries:
+            self._entries.popitem(last=False)
+
+
+def _image(images: Any) -> str | None:
+    if not isinstance(images, list):
+        return None
+    return next(
+        (
+            str(image["url"])
+            for image in images
+            if isinstance(image, dict) and image.get("url")
+        ),
+        None,
+    )
+
+
+def _artists(artists: Any) -> str | None:
+    if not isinstance(artists, list):
+        return None
+    names = [
+        str(artist["name"])
+        for artist in artists
+        if isinstance(artist, dict) and artist.get("name")
+    ]
+    return ", ".join(names) or None
+
+
+def _normalize(kind: str, item: Any) -> dict[str, Any] | None:
+    if not isinstance(item, dict) or not item.get("uri") or not item.get("name"):
+        return None
+    if kind == "track":
+        album = item.get("album") or {}
+        images = album.get("images") if isinstance(album, dict) else None
+        subtitle = _artists(item.get("artists"))
+    elif kind == "album":
+        images = item.get("images")
+        subtitle = _artists(item.get("artists"))
+    else:
+        images = item.get("images")
+        owner = item.get("owner") or {}
+        subtitle = (
+            str(owner.get("display_name"))
+            if isinstance(owner, dict) and owner.get("display_name")
+            else None
+        )
+    return {
+        "kind": kind,
+        "uri": str(item["uri"]),
+        "name": str(item["name"]),
+        "subtitle": subtitle,
+        "image": _image(images),
+    }
+
+
+class Browse:
+    def __init__(
+        self,
+        client: Any = None,
+        *,
+        cache: BoundedTTLCache | None = None,
+    ) -> None:
+        self.client = client
+        self.cache = cache or BoundedTTLCache()
+
+    async def _cached(
+        self,
+        key: str,
+        ttl: float,
+        fetch: Callable[[], Any],
+    ) -> Any:
+        cached = self.cache.get(key)
+        if cached is not None:
+            return cached
+        if self.client is None:
+            raise ConnectionError("Spotify browse is unavailable")
+        value = await asyncio.to_thread(fetch)
+        self.cache.set(key, value, ttl=ttl)
+        return value
+
+    async def playlists(self) -> list[dict[str, Any]]:
+        def fetch() -> list[dict[str, Any]]:
+            response = self.client.current_user_playlists(limit=50)
+            return [
+                normalized
+                for item in response.get("items", [])[:50]
+                if (normalized := _normalize("playlist", item)) is not None
+            ]
+
+        return await self._cached("playlists", 300, fetch)
+
+    async def albums(self) -> list[dict[str, Any]]:
+        def fetch() -> list[dict[str, Any]]:
+            response = self.client.current_user_saved_albums(limit=50)
+            return [
+                normalized
+                for wrapper in response.get("items", [])[:50]
+                if isinstance(wrapper, dict)
+                and (normalized := _normalize("album", wrapper.get("album")))
+                is not None
+            ]
+
+        return await self._cached("albums", 300, fetch)
+
+    async def recent(self) -> list[dict[str, Any]]:
+        def fetch() -> list[dict[str, Any]]:
+            response = self.client.current_user_recently_played(limit=30)
+            return [
+                normalized
+                for wrapper in response.get("items", [])[:30]
+                if isinstance(wrapper, dict)
+                and (normalized := _normalize("track", wrapper.get("track")))
+                is not None
+            ]
+
+        return await self._cached("recent", 120, fetch)
+
+    async def search(self, query: str) -> dict[str, list[dict[str, Any]]]:
+        normalized_query = query.strip().lower()
+        if not normalized_query:
+            return {"tracks": [], "albums": [], "playlists": []}
+
+        def fetch() -> dict[str, list[dict[str, Any]]]:
+            response = self.client.search(
+                q=normalized_query,
+                type="track,album,playlist",
+                limit=10,
+            )
+            output: dict[str, list[dict[str, Any]]] = {}
+            for plural, kind in (
+                ("tracks", "track"),
+                ("albums", "album"),
+                ("playlists", "playlist"),
+            ):
+                container = response.get(plural) or {}
+                items = (
+                    container.get("items", []) if isinstance(container, dict) else []
+                )
+                output[plural] = [
+                    normalized
+                    for item in items[:10]
+                    if (normalized := _normalize(kind, item)) is not None
+                ]
+            return output
+
+        return await self._cached(f"search:{normalized_query}", 600, fetch)

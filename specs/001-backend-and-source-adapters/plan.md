@@ -106,3 +106,11 @@ placeholder.
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
 | None | N/A | N/A |
+
+## Implementation Status
+
+Phase 7 implementation completed on 2026-10-22. Tasks T001-T041 are reflected
+in the `backend/` service and mocked test suite. The final automated gate passes
+with 54 tests plus Ruff lint and format verification. T042 remains an explicit
+deployment gate because Raspberry Pi service, audio-source restart,
+`free -m`, and `pw-top` checks require the physical target appliance.

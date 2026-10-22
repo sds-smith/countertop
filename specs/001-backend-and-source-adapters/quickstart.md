@@ -46,3 +46,27 @@ After automated checks pass and a local settings file exists:
 
 Manual target validation is a deployment gate, not a replacement for mocked
 automated tests.
+
+## Target Validation Record
+
+Phase 7 implementation environment: Linux development container, 2026-10-22.
+
+- Mocked backend suite: completed in the development environment.
+- Ruff lint and format gates: completed in the development environment.
+- Raspberry Pi service startup, LAN, and source-restart checks: pending target
+  appliance access.
+- `free -m` and `pw-top` observations: pending target appliance access.
+
+Record the target run below before merging:
+
+```text
+Date / operator:
+Service startup and LAN health:
+Spotify state/control/browse:
+AirPlay metadata/artwork/arbitration:
+Soloist restart recovery:
+AirPlay metadata restart recovery:
+free -m:
+pw-top:
+Result:
+```
