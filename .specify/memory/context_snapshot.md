@@ -3,8 +3,8 @@
 **Feature**: Countertop Streamer — Phase 2 of the build guide (Python backend and source adapters)  
 **Guide section**: §2.1–§2.10 of `countertop_streamer_build_guide_option_b_soloist.md`  
 **Constitution version**: 1.0.0 (ratified 2026-10-21)  
-**Snapshot written**: Updated after Phase 5 Planning and Task Generation (GPT-5.6 Terra)
-**Next action**: New session → Claude Sonnet 5 → confirm intent to proceed to Analyze
+**Snapshot written**: Updated after Phase 6 Verification (Claude Sonnet 5) — GO at 96% confidence
+**Next action**: New session → GPT-5.6 (Sol) → run `/speckit.implement`
 
 ---
 
@@ -14,7 +14,7 @@
 |---|---|
 | 0 — Baseline & Spotify keys | Complete (out of scope for this repo) |
 | 1 — Headless audio (PipeWire, Soloist, shairport-sync) | **Complete and validated on physical Pi** |
-| 2 — Backend & source adapters | **Plan and dependency-ordered task list complete; validation next** |
+| 2 — Backend & source adapters | **Plan/tasks verified (Phase 6 Analyze: GO, 96% confidence); implementation next** |
 | 3 — Chromium kiosk UI | Pending |
 | 4 — Polish & reliability | Pending |
 
@@ -228,3 +228,43 @@
 - **Phase 6 handoff**: Start a new session with Claude Sonnet 5 and confirm
   intent to run `/speckit.analyze`. Analyze must cold-review and remediate the
   plan/tasks against `spec.md` and the constitution before implementation.
+
+---
+
+## Phase 6 Verification Record
+
+- **Completed**: 2026-10-22 by Claude Sonnet 5.
+- **Artifacts reviewed**: `spec.md`, `plan.md`, `tasks.md`, `data-model.md`,
+  `research.md`, `contracts/http-api.md`, `quickstart.md`, and
+  `.specify/memory/constitution.md` (v1.0.0).
+- **Coverage audit**: All 17 functional requirements (FR-001–FR-017) and all
+  5 buildable success criteria (SC-001–SC-005) map to at least one task in
+  `tasks.md` (42 tasks, T001–T042). No duplicate, conflicting, or ambiguous
+  requirements found. No unresolved placeholders.
+- **Constitution alignment**: PASS on all seven principles. No complexity
+  exception required.
+- **Findings surfaced and remediated directly in `plan.md`/`tasks.md`**:
+  - **C1 (coverage gap, MEDIUM)**: FR-016/Principle VI's loopback-only
+    restriction on the Soloist control surface had no explicit test task.
+    Remediated: T006/T007 (`backend/app/config.py`,
+    `backend/tests/unit/test_config.py`) now require testing and enforcing a
+    loopback-only Soloist URL; T021 (`backend/tests/unit/sources/test_soloist.py`)
+    now also requires a test for the adapter's loopback-only connection
+    target.
+  - **I1 (inconsistency, LOW)**: `plan.md` Scale/Scope claimed "nine
+    HTTP/WebSocket interface groups," which didn't match the 11 routes / 6
+    groups actually defined in `contracts/http-api.md`. Remediated: corrected
+    the count and enumerated the six groups.
+  - **M1 (underspecification, LOW)**: Principle V's expected memory/CPU
+    impact wasn't cross-referenced to where it's actually measured.
+    Remediated: the plan's Constitution Check table for Principle V now
+    points to T042's `free -m`/`pw-top` checks, and Principle VI now cites
+    T006/T007/T021 as the loopback enforcement evidence.
+- **GO/NO-GO**: **GO** at **96% confidence**. The residual 4% is the inherent
+  risk that loopback enforcement is unit-tested but not yet exercised against
+  a real Soloist instance; this is explicitly deferred to the manual Pi smoke
+  test in `quickstart.md` (covered by T042), consistent with the constitution's
+  distinction between automated and manual acceptance gates.
+- **Phase 7 handoff**: Start a new session with GPT-5.6 (Sol) and run
+  `/speckit.implement`. `tasks.md` is the strict manifest; do not modify files
+  outside its listed paths.
