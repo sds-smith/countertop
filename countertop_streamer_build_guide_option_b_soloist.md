@@ -1029,10 +1029,27 @@ systemctl --user restart shairport-sync
 curl -fsS http://127.0.0.1:8000/api/health; echo
 ```
 
-After restarting Soloist, its health booleans may be false briefly before the
-adapter reconnects. After restarting shairport-sync, begin a new AirPlay session
-and confirm metadata/artwork resumes. Finally, while both sources have been
-exercised, record the resource observations:
+Immediately after restarting Soloist, `soloist_connected` is expected to be
+`false`; the adapter retries every two seconds. `soloist_logged_in` is the last
+authentication state received from Soloist, so it can remain `true` while the
+connection is temporarily false. Wait at least three seconds, then check again:
+
+```bash
+sleep 3
+curl -fsS http://127.0.0.1:8000/api/health; echo
+```
+
+When Soloist has recovered, `soloist_connected` must return to `true`. If
+Pandora/AirPlay was the active source before the Soloist restart, `active` must
+remain `"airplay"` throughout this check; restarting an inactive Soloist source
+must not steal active-source priority. If it instead reports `"spotify"`, keep
+the WebSocket observer open, stop and reconnect the AirPlay sender to create a
+new non-playing-to-playing transition, and record the result as a source
+arbitration failure.
+
+After restarting shairport-sync, begin a new AirPlay session and confirm
+metadata/artwork resumes. Finally, while both sources have been exercised,
+record the resource observations:
 
 ```bash
 free -m
