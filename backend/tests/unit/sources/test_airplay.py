@@ -64,6 +64,25 @@ def test_parser_handles_complete_items(tmp_path: Path) -> None:
     assert seen == [("core", "minm", b"Song")]
 
 
+def test_parser_handles_shairport_whitespace_and_wrapped_base64(tmp_path: Path) -> None:
+    source = AirPlaySource(tmp_path / "metadata", tmp_path / "art")
+    seen = []
+    source.handle = lambda typ, code, data: seen.append((typ, code, data))  # type: ignore[method-assign]
+    raw = (
+        b"<item>\n"
+        b"  <type>636f7265</type>\n"
+        b"  <code>6d696e6d</code>\n"
+        b"  <length>4</length>\n"
+        b'  <data encoding="base64">\nU29u\nZw==\n</data>\n'
+        b"</item>\n"
+    )
+
+    remainder = source.parse(raw)
+
+    assert remainder == b""
+    assert seen == [("core", "minm", b"Song")]
+
+
 def test_parser_bounds_incomplete_metadata(tmp_path: Path) -> None:
     source = AirPlaySource(tmp_path / "metadata", tmp_path / "art")
 

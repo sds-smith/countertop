@@ -14,9 +14,12 @@ from app.sources.base import NowPlaying, Publisher, Source, schedule_publish
 logger = logging.getLogger(__name__)
 
 ITEM = re.compile(
-    rb"<item><type>([0-9a-fA-F]{8})</type><code>([0-9a-fA-F]{8})</code>"
-    rb"<length>(\d+)</length>"
-    rb'(?:\s*<data encoding="base64">(.*?)</data>)?</item>',
+    rb"<item>\s*"
+    rb"<type>\s*([0-9a-fA-F]{8})\s*</type>\s*"
+    rb"<code>\s*([0-9a-fA-F]{8})\s*</code>\s*"
+    rb"<length>\s*(\d+)\s*</length>\s*"
+    rb'(?:<data\s+encoding="base64"\s*>\s*(.*?)\s*</data>\s*)?'
+    rb"</item>",
     re.DOTALL,
 )
 
@@ -65,7 +68,10 @@ class AirPlaySource(Source):
         while match := ITEM.search(buffer):
             buffer = buffer[match.end() :]
             try:
-                data = base64.b64decode(match.group(4) or b"", validate=True)
+                data = base64.b64decode(
+                    b"".join((match.group(4) or b"").split()),
+                    validate=True,
+                )
             except ValueError:
                 data = b""
             self.handle(
@@ -73,6 +79,7 @@ class AirPlaySource(Source):
                 _hex_ascii(match.group(2)),
                 data,
             )
+        buffer = buffer.strip()
         if len(buffer) > self.MAX_BUFFER_BYTES:
             logger.warning("Discarding oversized AirPlay metadata fragment")
             return b""

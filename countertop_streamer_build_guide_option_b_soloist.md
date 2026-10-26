@@ -661,7 +661,7 @@ Add the client ID, and add optional overrides only when needed:
 SPOTIFY_CLIENT_ID=your_web_api_client_id
 # SPOTIFY_REDIRECT_URI=http://127.0.0.1:8888/callback
 # SOLOIST_WS=ws://127.0.0.1:9090
-# SPOTIFY_CACHE_PATH=/home/<user>/.spotify-cache
+SPOTIFY_CACHE_PATH=/home/<user>/.config/countertop/spotify-cache
 # AIRPLAY_METADATA_PATH=/tmp/shairport-sync-metadata
 # AIRPLAY_ARTWORK_PATH=/tmp/countertop-airplay-art
 ```
@@ -671,17 +671,68 @@ the backend never reads it. The settings validator rejects a `SOLOIST_WS` host
 that is not loopback, and neither settings nor credentials are returned by the
 API or logged by application code.
 
-Authorise the Spotify Web API once with PKCE using the Phase 0 client ID,
-redirect URI, and read scopes `playlist-read-private`, `user-library-read`, and
-`user-read-recently-played`. Copy the resulting Spotipy cache to the path used
-by `SPOTIFY_CACHE_PATH` (default: `~/countertop/backend/.spotify-cache`) and
-lock it down:
+#### Authorise Spotify browsing once
+
+Perform this on the development machine with a browser, not on the headless Pi.
+It opens Spotify's authorization page and creates a refresh-token cache for the
+same Web API Client ID that you put in `~/.config/countertop.env` on the Pi.
+The redirect URI must exactly match the Phase 0 dashboard entry:
+`http://127.0.0.1:8888/callback`.
+
+Create a small, local authorization script outside the repository:
 
 ```bash
-chmod 600 ~/countertop/backend/.spotify-cache
+mkdir -p ~/.cache/countertop-auth
+cat > ~/.cache/countertop-auth/auth_once.py <<'PY'
+from getpass import getpass
+from pathlib import Path
+
+import spotipy
+from spotipy.cache_handler import CacheFileHandler
+from spotipy.oauth2 import SpotifyPKCE
+
+cache_path = Path.home() / ".cache" / "countertop-auth" / "spotify-cache"
+client_id = getpass("Spotify Web API Client ID: ")
+scope = "playlist-read-private user-library-read user-read-recently-played"
+
+auth = SpotifyPKCE(
+    client_id=client_id,
+    redirect_uri="http://127.0.0.1:8888/callback",
+    scope=scope,
+    cache_handler=CacheFileHandler(cache_path=str(cache_path)),
+    open_browser=True,
+)
+spotipy.Spotify(auth_manager=auth).current_user()
+print(f"Authorization cache saved to {cache_path}")
+PY
+
+python3 -m venv ~/.cache/countertop-auth/.venv
+. ~/.cache/countertop-auth/.venv/bin/activate
+python -m pip install --upgrade pip spotipy
+python ~/.cache/countertop-auth/auth_once.py
+chmod 600 ~/.cache/countertop-auth/spotify-cache
+deactivate
 ```
 
-The cache file contains a credential; keep it out of source control and logs.
+Enter the Client ID when prompted, approve the requested scopes in the browser,
+and wait for the confirmation message. Do not paste the Client ID into a shell
+command or store it in the script. If Spotify reports an invalid redirect URI,
+return to Phase 0 and correct the dashboard entry before retrying.
+
+Copy the resulting cache to the Pi outside `backend/` so future source updates
+cannot replace it. These commands run on the development machine:
+
+```bash
+ssh <user>@countertop.local 'install -d -m 700 ~/.config/countertop'
+scp ~/.cache/countertop-auth/spotify-cache \
+  <user>@countertop.local:~/.config/countertop/spotify-cache
+ssh <user>@countertop.local \
+  'chmod 600 ~/.config/countertop/spotify-cache'
+```
+
+The cache file contains a refresh credential. Keep it out of source control,
+logs, screenshots, and the deployment payload. Do not delete it from the Pi
+when updating `backend/`.
 
 ### 2.4 What the deployed service does
 
@@ -757,18 +808,236 @@ journalctl --user -u countertop -f
 
 ### 2.7 Verify the API without the kiosk
 
-1. From a trusted LAN client, open `http://countertop.local:8000/` and
-   `http://countertop.local:8000/docs`. Confirm `GET /api/health` contains only
-   connection, sign-in, and active-source status.
-2. Start Spotify Connect playback. Confirm a state appears on `/ws`, then test
-   only capabilities advertised in its `can` map.
-3. Verify Spotify playlists, albums, recent items, search, play-by-URI, and
-   track queueing with the authorised account.
-4. Start AirPlay and verify title, artist, album, artwork, and source switching
-   in both directions. Confirm the losing source is relinquished.
-5. Restart Soloist, then temporarily remove and restore the AirPlay metadata
-   source. Verify unaffected routes remain responsive and both adapters recover.
-6. Record `free -m` and `pw-top` while the service, Soloist, and AirPlay run.
+Perform these checks only after completing sections 2.3 and 2.6. Run the
+commands marked **Pi** over SSH to the Pi. Run the command marked **LAN client**
+from a phone, laptop, or other device on the trusted home LAN; this proves the
+backend is reachable beyond loopback.
+
+#### 1. Confirm the service, landing page, and health response
+
+**Pi:**
+
+```bash
+systemctl --user status countertop --no-pager
+journalctl --user -u countertop -n 50 --no-pager
+```
+
+The service must be `active (running)` with no credential values in its log.
+Then, from a **LAN client**, set the address once and request the landing page,
+interactive documentation, and health endpoint:
+
+```bash
+BASE=http://countertop.local:8000
+curl -fsS -o /dev/null -w 'landing: %{http_code}\n' "$BASE/"
+curl -fsS -o /dev/null -w 'docs: %{http_code}\n' "$BASE/docs"
+curl -fsS "$BASE/api/health"; echo
+```
+
+The landing page and docs must return `200`. Health returns only
+`soloist_connected`, `soloist_logged_in`, and `active`; it must never include a
+client ID, token, or Soloist key. Before Soloist connects, `active` may be
+`"none"` and the Soloist booleans may be `false`.
+
+#### 2. Observe the initial WebSocket state
+
+**Pi:** keep this command open in one SSH terminal, then start Spotify or
+AirPlay in another terminal/device. It prints the initial state immediately and
+one message for every active-source change.
+
+```bash
+cd ~/countertop/backend
+. .venv/bin/activate
+python - <<'PY'
+import asyncio
+import websockets
+
+async def observe():
+    async with websockets.connect("ws://127.0.0.1:8000/ws") as websocket:
+        while True:
+            print(await websocket.recv())
+
+asyncio.run(observe())
+PY
+```
+
+Each message has the form `{"type":"state","data":...}`. Confirm the
+state contains `source`, `state`, metadata fields, `position_ms`,
+`duration_ms`, `volume`, and the `can` capability map. Only issue transport
+commands advertised as `true` in `can`.
+
+#### 3. Verify Spotify state and controls
+
+1. Start a track on the phone with **Countertop** selected as the Spotify
+   Connect device.
+2. Confirm the WebSocket reports `source: "spotify"`, `state: "playing"`, and
+   track metadata. Re-run the health request; both Soloist booleans should be
+   `true` and `active` should be `"spotify"`.
+3. Lower the amplifier volume before testing controls. From a **LAN client**,
+   issue a capability-supported command and confirm the pushed state changes:
+
+   ```bash
+   curl -i -X POST "$BASE/api/control/pause"
+   curl -i -X POST "$BASE/api/control/play"
+   ```
+
+   A supported command returns `200` with `{"ok":true}`. Test `next`, `prev`,
+   `seek`, and `volume` only when their matching `can` value is `true`. For
+   example, if `can.volume` is true, run
+   `curl -i -X POST "$BASE/api/control/volume?value=25"`. If it is false, the
+   correct response is `422 {"detail":"Unsupported command"}`. `seek` needs an
+   integer millisecond value no greater than the current `duration_ms`, for
+   example `curl -i -X POST "$BASE/api/control/seek?value=30000"`. Do not test
+   seek when duration is `null`.
+4. Verify validation without changing playback: an unknown command must return
+   `404`; an unsupported command or invalid value such as
+   `volume?value=101` must return `422`; controls with no active source return
+   `409`.
+
+#### 4. Verify Spotify browse, search, play, and queue
+
+**LAN client:** the first three commands verify the authorized token cache and
+Spotify read scopes. A successful response is `200` with JSON data. A `503`
+means the backend could not complete the upstream Spotify request; it is not a
+JSON-formatting failure.
+
+```bash
+curl -fsS "$BASE/api/spotify/playlists" | python3 -m json.tool
+curl -fsS "$BASE/api/spotify/albums" | python3 -m json.tool
+curl -fsS "$BASE/api/spotify/recent" | python3 -m json.tool
+curl -fsSG --data-urlencode 'q=your search text' \
+  "$BASE/api/spotify/search" | python3 -m json.tool
+```
+
+If any request returns `503`, do not repeat PKCE blindly. On the **Pi**, verify
+that the cache created in section 2.3 exists at the same external path configured
+by `SPOTIFY_CACHE_PATH`, then restart the service after any cache or settings
+change:
+
+```bash
+if test -s ~/.config/countertop/spotify-cache; then
+  stat -c 'cache: %a %U:%G %n' ~/.config/countertop/spotify-cache
+else
+  echo 'Spotify cache is missing or empty'
+fi
+systemctl --user cat countertop
+systemctl --user restart countertop
+systemctl --user is-active --quiet countertop
+journalctl --user -u countertop -n 50 --no-pager
+```
+
+The cache check should print mode `600` and the account that runs the user
+service must own it. `systemctl --user cat countertop` must show the expected
+`EnvironmentFile` path, not its values. In the runtime configuration, verify
+manually that `SPOTIFY_CACHE_PATH` points to this cache file and that
+`SPOTIFY_CLIENT_ID` is the same Phase 0 Client ID used during PKCE; do not paste
+either value or the cache contents into a terminal, log, or chat. After the
+restart, retry one request without `-f` so its safe HTTP status/body are visible:
+
+```bash
+curl -sS -i "$BASE/api/spotify/playlists"
+```
+
+If it remains `503` despite an existing cache, matching Client ID, and a restart,
+the Spotify Web API itself rejected or could not complete the request. Check the
+dashboard allowlist and redirect URI from Phase 0, then check the service log
+for connection failures without copying secret-bearing output.
+
+Copy a returned Spotify URI and substitute it below. Playing accepts a track,
+album, or playlist URI; queueing accepts a track URI only. Both calls require
+Soloist to be connected and return `200 {"ok":true}` when accepted:
+
+```bash
+curl -i -X POST "$BASE/api/spotify/play" \
+  -H 'content-type: application/json' \
+  -d '{"uri":"spotify:playlist:REPLACE_WITH_RETURNED_ID"}'
+curl -i -X POST "$BASE/api/spotify/queue" \
+  -H 'content-type: application/json' \
+  -d '{"uri":"spotify:track:REPLACE_WITH_RETURNED_ID"}'
+```
+
+Confirm playback state changes arrive through the WebSocket; command acceptance
+is not itself confirmation that the player has begun playback.
+
+#### 5. Verify AirPlay metadata, artwork, and source arbitration
+
+First verify the receiver and metadata pipe on the **Pi**:
+
+```bash
+systemctl --user status shairport-sync --no-pager
+ls -l /tmp/shairport-sync-metadata
+```
+
+`shairport-sync` must be `active (running)`. The pipe must exist and be readable
+by the account that runs `countertop`. If either check fails, return to Phase
+1.8 and confirm that shairport-sync runs as the same user, metadata is enabled,
+and `pipe_name` is `/tmp/shairport-sync-metadata`.
+
+1. On the iPhone, start Pandora or another AirPlay sender and select
+   **Countertop**. Keep the WebSocket observer from step 2 open.
+2. Within a few seconds, confirm the WebSocket reports `source: "airplay"` and
+   `state: "playing"`. After the sender provides metadata, it must also report
+   non-empty title, artist, and album fields. AirPlay capabilities must remain
+   false because the Pi cannot reliably control the phone app.
+3. From a **LAN client**, confirm artwork after the sender provides it:
+
+   ```bash
+   curl -sS -o /dev/null -w 'artwork: %{http_code}\n' "$BASE/art/airplay"
+   ```
+
+   Expect `200` when artwork arrived and `404` before it has. A `200` response
+   alone is sufficient; do not copy the artwork file from the Pi.
+4. If AirPlay reaches `playing` but title, artist, album, or artwork remain
+   empty, inspect one metadata session without a competing FIFO reader. On the
+   **Pi**, stop the backend, start or change AirPlay playback, collect a short
+   sample, then restart the backend:
+
+   ```bash
+   systemctl --user stop countertop
+   timeout 10 head -c 2000 /tmp/shairport-sync-metadata
+   systemctl --user start countertop
+   systemctl --user is-active --quiet countertop
+   ```
+
+   Do not run `cat` on the metadata pipe while the backend is running: two
+   readers split FIFO events unpredictably. The sample should include XML-like
+   `<item>` records. The pipe encodes names as hex: `core/minm` is
+   `636f7265/6d696e6d` (title), `core/asar` is artist, `core/asal` is album,
+   `ssnc/PICT` is artwork, and `ssnc/pbeg` or `ssnc/prsm` means playing. If
+   the sample contains only playback events, the sender or shairport-sync build
+   is not supplying track metadata. If it contains `core` or `PICT` records but
+   the WebSocket remains empty after the backend restart, inspect
+   `journalctl --user -u countertop -n 50 --no-pager` and preserve the sample
+   locally for parser troubleshooting.
+5. Verify source arbitration in both directions:
+   - While AirPlay is playing, start Spotify. The next active state must be
+     `source: "spotify"` and `state: "playing"`; shairport-sync is restarted to
+     relinquish the AirPlay stream.
+   - While Spotify is playing, start AirPlay. The next active state must be
+     `source: "airplay"` and `state: "playing"`; Spotify must receive a pause.
+   - In both cases, verify the change from the WebSocket observer rather than
+     assuming a command acceptance response proves playback changed.
+
+#### 6. Verify recovery and resource budget
+
+**Pi:** restart each source separately, wait for it to recover, and confirm the
+other API routes and source remain usable throughout:
+
+```bash
+systemctl --user restart soloist
+curl -fsS http://127.0.0.1:8000/api/health; echo
+systemctl --user restart shairport-sync
+curl -fsS http://127.0.0.1:8000/api/health; echo
+```
+
+After restarting Soloist, its health booleans may be false briefly before the
+adapter reconnects. After restarting shairport-sync, begin a new AirPlay session
+and confirm metadata/artwork resumes. Finally, while both sources have been
+exercised, record the resource observations:
+
+```bash
+free -m
+pw-top
+```
 
 The physical-appliance checks above remain pending until they are performed and
 recorded in `specs/001-backend-and-source-adapters/quickstart.md`. They are a
