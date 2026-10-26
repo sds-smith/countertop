@@ -77,10 +77,15 @@ Raspberry Pi 3B+ with InnoMaker PCM5122 DAC HAT and OSOYOO 7-inch DSI touchscree
 6. **Appendix A:** Troubleshooting
 7. **Appendix B:** Future work
 8. **Appendix C:** Reverting to Option A
+9. **Appendix D:** Backend updates
 
 ---
 
 ## Phase 0: Baseline, backup, and Spotify keys
+
+> **Implementation status (2026-10-22):** Complete on the target appliance.
+> Keep this section as the hardware and credential record. Re-run it only when
+> rebuilding the appliance, replacing hardware, or rotating Spotify credentials.
 
 Your rig currently runs moode, so the hardware is already proven. Before replacing the OS, capture everything that works today. This also gives you the exact display and DAC overlay lines, which I could not confirm for the OSOYOO panel.
 
@@ -156,6 +161,12 @@ This build uses two separate credentials from the same Spotify for Developers da
 ---
 
 ## Phase 1: Headless audio foundation
+
+> **Implementation status (2026-10-22):** Complete on the target appliance.
+> Soloist, PipeWire, and `shairport-sync` are external appliance services;
+> their real-hardware validation is separate from the backend's mocked test
+> suite. Re-run this phase only when reprovisioning the Pi or changing its
+> audio stack.
 
 **Goal:** The Pi appears as a Spotify Connect device (Soloist) and as an AirPlay speaker (`shairport-sync`). Both play through the DAC via PipeWire, with no custom code yet. This phase ends with a go/no-go check on memory and stability.
 
@@ -515,594 +526,224 @@ pw-top                 # xruns should stay near zero
 
 ## Phase 2: Backend and source adapters
 
-**Goal:** One Python service that knows what is playing, from which source, and exposes it to the UI over HTTP and WebSocket. Every source (Spotify via Soloist, AirPlay, and later MPD/NAS) sits behind the same interface so the UI never cares where audio comes from.
+> **Implementation status (2026-10-22):** Implemented in this repository under
+> `backend/`. The service and its deterministic, mocked test suite are complete;
+> the remaining deployment gate is the manual Raspberry Pi smoke test described
+> in section 2.7. Do not recreate the illustrative code that previously appeared
+> in this guide: deploy and verify the versioned implementation instead.
 
-### 2.1 Architecture
+**Goal:** Run the existing FastAPI backend as a user service. It normalizes
+Soloist, AirPlay, and the unavailable MPD placeholder behind one source contract;
+arbitrates the shared output; and exposes a trusted-LAN HTTP/WebSocket API for
+the later kiosk and phone UI.
+
+### 2.1 Implemented architecture
 
 ```
-                       Browser UI (touchscreen + phone)
+                       Browser UI (Phase 3) / LAN phone
                                       |
                               HTTP + WebSocket
                                       |
-                      FastAPI backend (app/main.py) [user service]
+                  FastAPI app with managed async lifespan
                                       |
-                      +---------------+---------------+
-                      | Hub: state + source arbitration|
-                      +---------------+---------------+
+                     Hub: state + source arbitration
+                       /             |              \
+              SoloistSource      AirPlaySource     MpdSource
+              loopback WS        metadata pipe     unavailable stub
+                    |                  |                |
+                    +------------------+----------------+
                                       |
-        +-----------------------------+-----------------------------+
-        |                             |                             |
- SoloistSource                 Browse                        AirPlaySource
- ws://127.0.0.1:9090           Spotify Web API               shairport-sync metadata pipe
- (playback, state, queue)      (playlists, search only)      
-        |                             |                             |
-        +-----------------------------+-----------------------------+
-                                      |
-                                  MpdSource
-                           (stub for future NAS)
-                                      |
-                            PipeWire -> BossDAC
+                              PipeWire -> DAC
+
+                  Browse: Spotify Web API + 256-entry TTL/LRU cache
 ```
 
-### 2.2 Project setup
+The implementation lives in `backend/app/`:
+
+| Path | Responsibility |
+| :--- | :--- |
+| `config.py` | Typed runtime settings and loopback-only Soloist URL validation |
+| `sources/base.py` | Immutable normalized `NowPlaying` state and common source contract |
+| `sources/soloist.py` | Loopback WebSocket monitoring, reconnect, playback, and queue commands |
+| `sources/airplay.py` | Resilient metadata-pipe reader and atomic artwork persistence |
+| `sources/mpd.py` | Registered placeholder that explicitly rejects unavailable playback |
+| `hub.py` | Last-started-source arbitration and independent two-second WebSocket delivery |
+| `browse.py` | Spotify browse/search normalization and bounded TTL/LRU cache |
+| `main.py` | FastAPI lifespan, API validation, health, artwork, and landing page routes |
+
+Soloist remains a loopback-only dependency. The backend may listen on the
+trusted home LAN; it has no application authentication in this phase.
+
+### 2.2 Deploy and install the versioned backend
+
+Deploy the existing repository from the development machine to the Pi before
+creating its virtual environment. Do not copy a development virtual environment,
+Spotify cache, or any environment file to the appliance.
+
+If the project is in a private Git remote, clone it on the Pi over SSH. Register
+an SSH deploy key or use an SSH agent first. Never embed a password or personal
+access token in the clone URL, shell command, Git remote, or unit file:
+
 ```bash
-sudo apt install -y python3-venv python3-pip git
-mkdir -p ~/countertop/app/sources ~/countertop/web && cd ~/countertop
+sudo apt install -y git python3-venv python3-pip
+git clone git@<git-host>:<organisation>/<repository>.git ~/countertop
+```
+
+If the repository has no private remote, run this from the repository root on
+the development machine instead. This is the recommended production deployment:
+it copies the runtime project but not the test suite or development artifacts.
+First install the transfer and Python tooling on the Pi:
+
+```bash
+sudo apt install -y rsync python3-venv python3-pip
+```
+
+```bash
+ssh <user>@countertop.local 'mkdir -p ~/countertop'
+rsync -a \
+  --exclude '.venv/' \
+  --exclude 'dist/' \
+  --exclude 'tests/' \
+  --exclude '.env' \
+  --exclude '.env.*' \
+  --exclude '.spotify-cache' \
+  backend/ <user>@countertop.local:~/countertop/backend/
+```
+
+If you previously followed the obsolete scaffold instructions, leave the
+top-level `~/countertop/app`, `web`, `.venv`, and `requirements.txt` untouched
+while you verify this deployment. They are not used by the versioned service;
+do not merge or move them into `backend/`, and do not reuse the old virtual
+environment. After the backend service is verified, archive those legacy
+artifacts separately. Do not copy or inspect the legacy environment file;
+create the runtime configuration in section 2.3 instead.
+
+On the Pi, install only the runtime dependencies from the deployed source tree:
+
+```bash
+cd ~/countertop/backend
+python3 --version  # must report Python 3.11 or newer
 python3 -m venv .venv
 . .venv/bin/activate
-pip install fastapi "uvicorn[standard]" spotipy websockets
-pip freeze > requirements.txt
-touch app/__init__.py app/sources/__init__.py
-git init
+python -m pip install --upgrade pip
+python -m pip install -e .
 ```
 
-Secrets live in `~/countertop/.env` (mode 600), kept out of git. The Soloist key stays in its own file from Phase 1 and the backend never needs it.
+Run `make check` from the full repository on the development machine or in CI
+before this deployment. It runs the mocked pytest suite plus Ruff lint and
+format checks without contacting Spotify, Soloist, shairport-sync, PipeWire, or
+the hardware. The implementation record on 2026-10-22 reports 54 passing tests
+and clean Ruff checks.
+
+The Pi does not need `backend/tests/`, pytest, httpx, or Ruff to run Uvicorn.
+The production `rsync` command and `pip install -e .` deliberately omit them.
+If you need to run the automated suite on the Pi for a one-off validation,
+remove `--exclude 'tests/'` from the transfer, install `".[dev]"`, and run
+`make check`; return to the runtime-only deployment afterwards.
+
+For backend updates after the initial deployment is complete, see [Appendix D: Backend updates](#appendix-d-backend-updates).
+
+### 2.3 Configure secrets and paths
+
+The backend needs only `SPOTIFY_CLIENT_ID` at startup. Put it in a private
+runtime file outside the repository; do not create or commit a project `.env`
+file. `SPOTIFY_REDIRECT_URI` defaults to the loopback callback from Phase 0 and
+`SOLOIST_WS` defaults to `ws://127.0.0.1:9090`.
 
 ```bash
-nano ~/countertop/.env
+install -m 600 /dev/null "$HOME/.config/countertop.env"
+nano "$HOME/.config/countertop.env"
 ```
 
-Add configuration variables:
+Add the client ID, and add optional overrides only when needed:
+
 ```env
 SPOTIFY_CLIENT_ID=your_web_api_client_id
-SPOTIFY_REDIRECT_URI=http://127.0.0.1:8888/callback
-SOLOIST_WS=ws://127.0.0.1:9090
+# SPOTIFY_REDIRECT_URI=http://127.0.0.1:8888/callback
+# SOLOIST_WS=ws://127.0.0.1:9090
+# SPOTIFY_CACHE_PATH=/home/<user>/.spotify-cache
+# AIRPLAY_METADATA_PATH=/tmp/shairport-sync-metadata
+# AIRPLAY_ARTWORK_PATH=/tmp/countertop-airplay-art
 ```
+
+Keep the Soloist API key exclusively in the Phase 1 Soloist environment file;
+the backend never reads it. The settings validator rejects a `SOLOIST_WS` host
+that is not loopback, and neither settings nor credentials are returned by the
+API or logged by application code.
+
+Authorise the Spotify Web API once with PKCE using the Phase 0 client ID,
+redirect URI, and read scopes `playlist-read-private`, `user-library-read`, and
+`user-read-recently-played`. Copy the resulting Spotipy cache to the path used
+by `SPOTIFY_CACHE_PATH` (default: `~/countertop/backend/.spotify-cache`) and
+lock it down:
 
 ```bash
-chmod 600 ~/countertop/.env
-echo ".env" >> .gitignore && echo ".venv/" >> .gitignore && echo ".spotify-cache" >> .gitignore
+chmod 600 ~/countertop/backend/.spotify-cache
 ```
 
-### 2.3 The source interface
-Create `app/sources/base.py`. This is the contract that keeps NAS and any future source pluggable.
-
-```python
-from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from typing import Callable, Optional
-
-@dataclass
-class NowPlaying:
-    source: str = "none"
-    state: str = "stopped"  # playing | paused | stopped
-    title: str = ""
-    artist: str = ""
-    album: str = ""
-    art_url: Optional[str] = None
-    position_ms: int = 0    # position at the moment of this update
-    duration_ms: int = 0
-    volume: Optional[int] = None  # 0-100, None if unknown
-    can: dict = field(default_factory=lambda: {
-        "pause": False, "next": False, "prev": False, "seek": False
-    })
-
-class Source(ABC):
-    name: str = "base"
-
-    @abstractmethod
-    async def start(self, publish: Callable[[NowPlaying], None]) -> None:
-        """Begin monitoring; call publish() whenever state changes."""
-        pass
-
-    @abstractmethod
-    async def pause(self) -> None: pass
-    @abstractmethod
-    async def play(self) -> None: pass
-    @abstractmethod
-    async def next(self) -> None: pass
-    @abstractmethod
-    async def prev(self) -> None: pass
-    @abstractmethod
-    async def seek(self, ms: int) -> None: pass
-    @abstractmethod
-    async def set_volume(self, pct: int) -> None: pass
-```
-
-### 2.4 Soloist source (playback and state)
-Soloist exposes a local WebSocket API. On connect it sends `auth_state` and, if you are logged in, a full `playback_state`. After that it pushes granular events: `track_changed`, `playback_changed`, `volume_changed`, `position_sync`, and `queue_changed`. Commands are JSON messages of the form `{"type": "command", "command": "pause"}`. This replaces all of the polling and device-ID lookup from Option A.
-
-Create `app/sources/soloist.py`:
-
-```python
-import asyncio, copy, json, os
-import websockets
-from .base import Source, NowPlaying
-
-WS_URL = os.environ.get("SOLOIST_WS", "ws://127.0.0.1:9090")
-
-def _name(entity):
-    return ((entity or {}).get("decorations", {})
-            .get("identity", {}).get("name", ""))
-
-def _first_creator(item):
-    creators = item.get("decorations", {}).get("creators") or []
-    return ", ".join(_name(c.get("entity")) for c in creators if c.get("entity"))
-
-def _album(item):
-    parent = item.get("decorations", {}).get("parent", {}).get("entity")
-    return _name(parent)
-
-def _cover(item):
-    covers = item.get("decorations", {}).get("visual_identity", {}).get("cover") or []
-    by_size = {c.get("size"): c.get("url") for c in covers}
-    return by_size.get("default") or by_size.get("large") or (covers[0]["url"] if covers else None)
-
-class SoloistSource(Source):
-    name = "spotify"
-
-    def __init__(self):
-        self.np = NowPlaying(source="spotify")
-        self.publish = None
-        self.ws = None
-        self.logged_in = False
-        self.connected = False
-
-    async def start(self, publish):
-        self.publish = publish
-        asyncio.create_task(self._run())
-
-    async def _run(self):
-        while True:
-            try:
-                async with websockets.connect(WS_URL) as ws:
-                    self.ws, self.connected = ws, True
-                    async for raw in ws:
-                        self._on_event(json.loads(raw))
-            except Exception as e:
-                print("soloist websocket:", e)
-                self.ws, self.connected = None, False
-                await asyncio.sleep(2)
-
-    def _status(self, status):
-        self.np.state = {
-            "playing": "playing", 
-            "buffering": "playing",
-            "paused": "paused"
-        }.get(status, "stopped")
-
-    def _item(self, item):
-        if not item: return
-        n = self.np
-        n.title = _name(item)
-        n.artist = _first_creator(item)
-        n.album = _album(item)
-        n.art_url = _cover(item)
-        n.duration_ms = item.get("decorations", {}).get("playback", {}).get("duration_ms", 0)
-
-    def _pos(self, pos):
-        if pos:
-            # Anchor to the moment we received it. Do not trust the server
-            # timestamp, because the Pi clock may differ slightly.
-            self.np.position_ms = int(pos.get("position_ms", 0))
-
-    def _on_event(self, ev):
-        t, n = ev.get("type"), self.np
-        if t == "auth_state":
-            self.logged_in = ev.get("logged_in", False)
-            return
-        if t == "playback_state":
-            self._status(ev.get("status"))
-            self._item(ev.get("item"))
-            self._pos(ev.get("position"))
-            n.volume = ev.get("volume", n.volume)
-            acts = ev.get("available_actions") or {}
-            n.can = {
-                "pause": ("pause" in acts) or ("play" in acts),
-                "next": "skip_next" in acts, 
-                "prev": "skip_prev" in acts,
-                "seek": "seek" in acts
-            }
-        elif t == "track_changed":
-            self._item(ev.get("item"))
-        elif t == "playback_changed":
-            self._status(ev.get("status"))
-        elif t == "position_sync":
-            self._pos(ev.get("position"))
-        elif t == "volume_changed":
-            n.volume = ev.get("volume")
-        else:
-            return
-        self.publish(copy.copy(n))
-
-    async def _cmd(self, command, **fields):
-        if not self.ws:
-            raise RuntimeError("Soloist is not connected")
-        await self.ws.send(json.dumps({"type": "command", "command": command, **fields}))
-
-    async def pause(self): await self._cmd("pause")
-    async def play(self): await self._cmd("play")
-    async def next(self): await self._cmd("skip_next")
-    async def prev(self): await self._cmd("skip_prev")
-    async def seek(self, ms): await self._cmd("seek", position_ms=int(ms))
-    async def set_volume(self, pct): await self._cmd("set_volume", volume=int(pct))
-
-    async def play_uri(self, uri: str):
-        await self._cmd("activate")
-        await self._cmd("play", uri=uri)
-
-    async def add_to_queue(self, uri: str):
-        await self._cmd("add_to_queue", uri=uri)  # track URIs only
-```
-
-> **VERIFY:** Two behaviours to confirm on your Pi: (1) whether `play` with a URI works when no Spotify app has selected Countertop yet, or whether `activate` must come first (the code sends it first to be safe); (2) the artist and album fields are present in `playback_state` items. Run `soloist ctl trace` or print the raw events to see what your build actually sends. The code reads them defensively.
-
-> **NOTE:** `command_result` means the command was accepted, not that playback has already changed. The UI should update from the pushed events, not from the command response.
-
-### 2.5 Spotify Web API (browse and search only)
-Soloist plays what you tell it to play; it does not browse your library. The Web API development app from Phase 0 supplies playlists, saved albums, recently played, and search. Because playback no longer goes through the Web API, you only need read scopes, and you can cache aggressively to stay well inside the shared dev-mode quota.
-
-#### Authorise once, from your computer
-1. On your computer, install `spotipy` (`pip install spotipy`) and save this as `auth_once.py`:
-   ```python
-   import spotipy
-   from spotipy.oauth2 import SpotifyPKCE
-   from spotipy.cache_handler import CacheFileHandler
-
-   SCOPES = "playlist-read-private user-library-read user-read-recently-played"
-
-   auth = SpotifyPKCE(
-       client_id="YOUR_CLIENT_ID",
-       redirect_uri="http://127.0.0.1:8888/callback",
-       scope=SCOPES,
-       cache_handler=CacheFileHandler(cache_path=".spotify-cache")
-   )
-   sp = spotipy.Spotify(auth_manager=auth)
-   print(sp.current_user()["display_name"])
-   ```
-2. Run it, approve the login in the browser, and confirm your name prints.
-3. Copy the token cache to the Pi and lock it down:
-   ```bash
-   scp .spotify-cache <user>@countertop.local:~/countertop/.spotify-cache
-   ssh <user>@countertop.local "chmod 600 ~/countertop/.spotify-cache"
-   ```
-
-#### Browse module with caching
-Create `app/browse.py`:
-
-```python
-import asyncio, os, time
-import spotipy
-from spotipy.oauth2 import SpotifyPKCE
-from spotipy.cache_handler import CacheFileHandler
-
-SCOPES = "playlist-read-private user-library-read user-read-recently-played"
-
-def _img(images):
-    if not images: return None
-    return images[1]["url"] if len(images) > 1 else images[0]["url"]
-
-class Browse:
-    def __init__(self):
-        auth = SpotifyPKCE(
-            client_id=os.environ["SPOTIFY_CLIENT_ID"],
-            redirect_uri=os.environ["SPOTIFY_REDIRECT_URI"],
-            scope=SCOPES, open_browser=False,
-            cache_handler=CacheFileHandler(cache_path=".spotify-cache")
-        )
-        self.sp = spotipy.Spotify(auth_manager=auth)
-        self._cache = {}
-
-    async def _cached(self, key, ttl, fn):
-        hit = self._cache.get(key)
-        if hit and time.time() - hit[0] < ttl:
-            return hit[1]
-        value = await asyncio.to_thread(fn)
-        self._cache[key] = (time.time(), value)
-        return value
-
-    async def playlists(self):
-        def run():
-            r = self.sp.current_user_playlists(limit=50)
-            return [{"uri": i["uri"], "name": i["name"], "image": _img(i["images"])}
-                    for i in r["items"] if i]
-        return await self._cached("playlists", 300, run)
-
-    async def albums(self):
-        def run():
-            r = self.sp.current_user_saved_albums(limit=50)
-            return [{"uri": i["album"]["uri"], "name": i["album"]["name"],
-                     "subtitle": ", ".join(a["name"] for a in i["album"]["artists"]),
-                     "image": _img(i["album"]["images"])} for i in r["items"]]
-        return await self._cached("albums", 300, run)
-
-    async def recent(self):
-        def run():
-            r = self.sp.current_user_recently_played(limit=30)
-            return [{"uri": i["track"]["uri"], "name": i["track"]["name"],
-                     "subtitle": ", ".join(a["name"] for a in i["track"]["artists"]),
-                     "image": _img(i["track"]["album"]["images"])} for i in r["items"]]
-        return await self._cached("recent", 120, run)
-
-    async def search(self, q: str):
-        def run():
-            r = self.sp.search(q=q, type="track,album,playlist", limit=10)
-            out = []
-            for t in r["tracks"]["items"]:
-                out.append({"kind": "track", "uri": t["uri"], "name": t["name"],
-                            "subtitle": ", ".join(a["name"] for a in t["artists"]),
-                            "image": _img(t["album"]["images"])})
-            for a in r["albums"]["items"]:
-                out.append({"kind": "album", "uri": a["uri"], "name": a["name"],
-                            "subtitle": ", ".join(x["name"] for x in a["artists"]),
-                            "image": _img(a["images"])})
-            for p in r["playlists"]["items"]:
-                if p:
-                    out.append({"kind": "playlist", "uri": p["uri"], "name": p["name"],
-                                "image": _img(p["images"])})
-            return out
-        return await self._cached("search:" + q.lower(), 600, run)
-```
-
-> **VERIFY:** Spotify changes which Web API endpoints and fields are available to development-mode apps. If a call returns 403 or 404, or a field is missing, check the current Web API reference for that endpoint. Showing track lists inside an album or playlist needs one more call (`album_tracks` or `playlist_items`); add it the same way and re-check its availability. As a fallback, tapping an album or playlist can simply play it without listing tracks first.
-
-### 2.6 AirPlay source (shairport-sync metadata)
-Create `app/sources/airplay.py`. It reads the metadata pipe on a background thread and publishes now-playing updates. AirPlay metadata is a stream of items with hex-encoded type and code and base64 data.
-
-```python
-import asyncio, base64, re, threading, time
-from .base import Source, NowPlaying
-
-ITEM = re.compile(
-    rb"<item><type>([0-9a-f]{8})</type><code>([0-9a-f]{8})</code>"
-    rb"<length>(\d+)</length>(?:\s*<data encoding=\"base64\">(.*?)</data>)?</item>", re.S
-)
-
-def _hex(b): return bytes.fromhex(b.decode()).decode("ascii", "ignore")
-
-class AirPlaySource(Source):
-    name = "airplay"
-    PIPE = "/tmp/shairport-sync-metadata"
-    ART = "/tmp/countertop-airplay-art"
-
-    def __init__(self):
-        self.np = NowPlaying(source="airplay", can={
-            "pause": False, "next": False, "prev": False, "seek": False
-        })
-        self.publish = None
-        self.loop = None
-
-    async def start(self, publish):
-        self.publish, self.loop = publish, asyncio.get_running_loop()
-        threading.Thread(target=self._reader, daemon=True).start()
-
-    def _emit(self):
-        self.loop.call_soon_threadsafe(self.publish, self.np)
-
-    def _reader(self):
-        buf = b""
-        while True:
-            try:
-                with open(self.PIPE, "rb") as f:
-                    while True:
-                        chunk = f.read(4096)
-                        if not chunk: break
-                        buf += chunk
-                        while True:
-                            m = ITEM.search(buf)
-                            if not m: break
-                            buf = buf[m.end():]
-                            self._handle(_hex(m.group(1)), _hex(m.group(2)),
-                                         base64.b64decode(m.group(4) or b""))
-            except FileNotFoundError:
-                pass
-            time.sleep(1)
-
-    def _handle(self, typ, code, data):
-        if typ == "core":
-            if code == "minm": self.np.title = data.decode("utf-8", "ignore")
-            elif code == "asar": self.np.artist = data.decode("utf-8", "ignore")
-            elif code == "asal": self.np.album = data.decode("utf-8", "ignore")
-            else: return
-            self._emit()
-        elif typ == "ssnc":
-            if code == "PICT" and data:
-                with open(self.ART, "wb") as f: f.write(data)
-                self.np.art_url = "/art/airplay?t=%d" % int(time.time())
-                self._emit()
-            elif code in ("pbeg", "prsm"):
-                self.np.state = "playing"; self._emit()
-            elif code in ("pend", "pfls"):
-                self.np.state = "stopped" if code == "pend" else "paused"
-                self._emit()
-
-    async def pause(self):
-        # AirPlay has no reliable pause from the receiver side.
-        # Fallback: restart the receiver user service (no sudo needed).
-        proc = await asyncio.create_subprocess_exec(
-            "systemctl", "--user", "restart", "shairport-sync"
-        )
-        await proc.wait()
-```
-
-> **VERIFY:** Compare this parser against real output from `cat /tmp/shairport-sync-metadata` on your Pi and the `shairport-sync` metadata documentation. Field codes (`minm`, `asar`, `asal`, `PICT`, `pbeg`, `pend`, `prsm`, `pfls`) are the ones I expect, but your build may differ.
-
-> **NOTE:** Transport control from the Pi to the iPhone (play/pause/next over AirPlay remote control) is best-effort and depends on the phone app being active, so AirPlay is marked display-only. Enable buttons later if testing shows it is reliable.
-
-### 2.7 Source arbitration
-Because PipeWire lets both sources play at once, the backend enforces "last source to start wins". With Soloist pushing events, switching is nearly instant. Create `app/hub.py`:
-
-```python
-import asyncio, json
-from dataclasses import asdict
-from .sources.base import NowPlaying
-
-class Hub:
-    def __init__(self):
-        self.sources = {}
-        self.active = "none"
-        self.state = NowPlaying()
-        self.clients = set()
-
-    def register(self, src):
-        self.sources[src.name] = src
-
-    async def start(self):
-        for name, src in self.sources.items():
-            await src.start(lambda np, n=name: asyncio.create_task(self.on_update(n, np)))
-
-    async def on_update(self, name, np: NowPlaying):
-        if np.state == "playing" and self.active not in (name, "none"):
-            loser = self.sources.get(self.active)
-            if loser:
-                try: await loser.pause()
-                except Exception as e: print("pause failed:", e)
-        if np.state == "playing":
-            self.active = name
-        if name == self.active:
-            self.state = np
-            await self.broadcast()
-
-    async def broadcast(self, extra=None):
-        data = asdict(self.state)
-        if extra: data.update(extra)
-        msg = json.dumps({"type": "state", "data": data})
-        for ws in list(self.clients):
-            try: await ws.send_text(msg)
-            except Exception: self.clients.discard(ws)
-```
-
-### 2.8 The FastAPI app
-Create `app/main.py`. It wires the hub to HTTP and WebSocket endpoints, exposes browse and play endpoints, reports Soloist health, and serves the UI from `web/`.
-
-```python
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
-from .hub import Hub
-from .browse import Browse
-from .sources.soloist import SoloistSource
-from .sources.airplay import AirPlaySource
-
-hub = Hub()
-soloist, airplay, browse = SoloistSource(), AirPlaySource(), Browse()
-hub.register(soloist); hub.register(airplay)
-
-app = FastAPI()
-
-class UriReq(BaseModel):
-    uri: str
-
-@app.on_event("startup")
-async def startup():
-    await hub.start()
-
-@app.websocket("/ws")
-async def ws(ws: WebSocket):
-    await ws.accept(); hub.clients.add(ws)
-    await hub.broadcast()
-    try:
-        while True: await ws.receive_text()
-    except WebSocketDisconnect:
-        hub.clients.discard(ws)
-
-def active():
-    s = hub.sources.get(hub.active)
-    if not s: raise HTTPException(409, "no active source")
-    return s
-
-@app.post("/api/control/{cmd}")
-async def control(cmd: str, value: int | None = None):
-    s = active()
-    if cmd == "play": await s.play()
-    elif cmd == "pause": await s.pause()
-    elif cmd == "next": await s.next()
-    elif cmd == "prev": await s.prev()
-    elif cmd == "seek": await s.seek(value or 0)
-    elif cmd == "volume": await s.set_volume(value or 0)
-    else: raise HTTPException(404)
-    return {"ok": True}
-
-@app.get("/api/health")
-async def health():
-    return {
-        "soloist_connected": soloist.connected,
-        "soloist_logged_in": soloist.logged_in,
-        "active": hub.active
-    }
-
-@app.get("/api/spotify/playlists")
-async def playlists(): return await browse.playlists()
-
-@app.get("/api/spotify/albums")
-async def albums(): return await browse.albums()
-
-@app.get("/api/spotify/recent")
-async def recent(): return await browse.recent()
-
-@app.get("/api/spotify/search")
-async def search(q: str): return await browse.search(q)
-
-@app.post("/api/spotify/play")
-async def spotify_play(req: UriReq):
-    try: await soloist.play_uri(req.uri)
-    except RuntimeError as e: raise HTTPException(503, str(e))
-    return {"ok": True}
-
-@app.post("/api/spotify/queue")
-async def spotify_queue(req: UriReq):
-    await soloist.add_to_queue(req.uri); return {"ok": True}
-
-@app.get("/art/airplay")
-async def airplay_art():
-    return FileResponse(AirPlaySource.ART)
-
-app.mount("/", StaticFiles(directory="web", html=True), name="web")
-```
-
-#### API Endpoints Summary
-
-| Endpoint | Purpose |
+The cache file contains a credential; keep it out of source control and logs.
+
+### 2.4 What the deployed service does
+
+- Soloist reconnects after a local WebSocket disconnect, ignores malformed or
+  unknown events, and maps its events to normalized state and capabilities.
+- AirPlay retries when its metadata pipe is absent, handles metadata and cover
+  art, and provides display-only state. When it loses source arbitration, the
+  backend restarts the user `shairport-sync` service to relinquish playback.
+- The Hub makes only a non-playing-to-playing transition active. It attempts to
+  pause the prior active source, records a failure, and still selects the newly
+  started source if that pause fails.
+- Each WebSocket client receives an initial state immediately. Broadcasts are
+  concurrent and a failed or stalled client is closed after two seconds without
+  delaying the others.
+- Spotify browse results are limited to 50 playlists, 50 saved albums, 30
+  recent tracks, and 10 items in each search category. A 256-entry TTL/LRU cache
+  uses 300-second playlist/album, 120-second recent, and 600-second search TTLs.
+- MPD/NAS is visible only as a registered unavailable placeholder. It has no
+  playback implementation in this phase.
+
+### 2.5 HTTP and WebSocket interface
+
+| Interface | Behavior |
 | :--- | :--- |
-| `GET /ws` | Live now-playing state pushed to every screen |
-| `POST /api/control/{play\|pause\|next\|prev\|seek\|volume}` | Transport and volume for the active source |
-| `GET /api/spotify/playlists, albums, recent` | Browse lists (Web API, cached) |
-| `GET /api/spotify/search?q=...` | Tracks, albums, playlists |
-| `POST /api/spotify/play {uri}` | Play a track, album, or playlist through Soloist |
-| `POST /api/spotify/queue {uri}` | Add a track URI to the Soloist queue |
-| `GET /api/health` | Soloist connection and login status (UI shows a banner if down) |
-| `GET /art/airplay` | Latest AirPlay cover art |
+| `GET /ws` | Immediately sends `{"type":"state","data":...}` and subsequent active-state updates |
+| `POST /api/control/{play\|pause\|next\|prev\|seek\|volume}` | Routes a supported action to the active source; `seek` and `volume` use an integer `value` query parameter |
+| `GET /api/health` | Returns Soloist connection/sign-in booleans and the active source name |
+| `GET /api/spotify/playlists`, `/albums`, `/recent` | Returns the bounded cached Spotify collections |
+| `GET /api/spotify/search?q=...` | Returns categorized `tracks`, `albums`, and `playlists` results |
+| `POST /api/spotify/play` | Accepts a validated Spotify track, album, or playlist URI |
+| `POST /api/spotify/queue` | Accepts a validated Spotify track URI only |
+| `GET /art/airplay` | Returns the latest artwork or `404` if none has arrived |
+| `GET /` | Returns `backend/web/index.html`, the local Phase 3 placeholder |
 
-### 2.9 Run the backend as a user service
-A user service lets the backend run `systemctl --user restart shairport-sync` directly, so no sudoers rule is needed.
+Unknown controls return `404`; an absent active source returns `409`; unsupported
+controls or invalid seek/volume values return `422`. Spotify browse and command
+failures return a safe `503` without credential details.
+
+### 2.6 Run the backend as a user service
+
+Create the unit from the deployed repository. `PrivateTmp=false` is intentional:
+the AirPlay metadata pipe and artwork are shared through `/tmp`.
 
 ```bash
+mkdir -p ~/.config/systemd/user
 nano ~/.config/systemd/user/countertop.service
 ```
 
-Paste the following unit definition:
 ```ini
 [Unit]
-Description=Countertop backend
-After=soloist.service shairport-sync.service
+Description=Countertop Streamer backend
+After=network-online.target soloist.service shairport-sync.service
 
 [Service]
-WorkingDirectory=%h/countertop
-EnvironmentFile=%h/countertop/.env
-ExecStart=%h/countertop/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+Type=simple
+WorkingDirectory=%h/countertop/backend
+EnvironmentFile=%h/.config/countertop.env
+ExecStart=%h/countertop/backend/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
 Restart=always
-RestartSec=3
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=false
 
 [Install]
 WantedBy=default.target
@@ -1114,24 +755,31 @@ systemctl --user enable --now countertop
 journalctl --user -u countertop -f
 ```
 
-### 2.10 Test without a UI
-1. Open `http://countertop.local:8000/docs` from your phone or laptop (FastAPI generates an interactive API page).
-2. Play to Countertop from the Spotify app and watch `/ws` messages update (use browser dev tools or websocat). Title, artist, art, and progress should arrive within a second.
-3. Call `POST /api/control/pause` and confirm Spotify pauses.
-4. Call `GET /api/spotify/playlists`, pick a URI, and `POST /api/spotify/play` with it. Confirm it plays.
-5. Start Pandora over AirPlay and confirm the state switches to source `"airplay"`.
-6. With AirPlay playing, start Spotify. AirPlay should stop (receiver restarts) and Spotify becomes active. Reverse it: Spotify should pause when AirPlay starts.
-7. Stop the Soloist service and confirm `/api/health` reports it as disconnected, then start it again and confirm it reconnects.
+### 2.7 Verify the API without the kiosk
 
-> **NOTE:** To keep the door open for the NAS, add an empty `app/sources/mpd.py` now with an `MpdSource(Source)` class that raises `NotImplementedError`. Nothing else needs to change when you fill it in (see Appendix B).
+1. From a trusted LAN client, open `http://countertop.local:8000/` and
+   `http://countertop.local:8000/docs`. Confirm `GET /api/health` contains only
+   connection, sign-in, and active-source status.
+2. Start Spotify Connect playback. Confirm a state appears on `/ws`, then test
+   only capabilities advertised in its `can` map.
+3. Verify Spotify playlists, albums, recent items, search, play-by-URI, and
+   track queueing with the authorised account.
+4. Start AirPlay and verify title, artist, album, artwork, and source switching
+   in both directions. Confirm the losing source is relinquished.
+5. Restart Soloist, then temporarily remove and restore the AirPlay metadata
+   source. Verify unaffected routes remain responsive and both adapters recover.
+6. Record `free -m` and `pw-top` while the service, Soloist, and AirPlay run.
+
+The physical-appliance checks above remain pending until they are performed and
+recorded in `specs/001-backend-and-source-adapters/quickstart.md`. They are a
+deployment gate, not a substitute for the mocked automated suite.
 
 ### Exit criteria
-* [ ] Backend starts on boot as a user service and survives restarts of Soloist and `shairport-sync`.
-* [ ] Spotify state arrives by push events, with no polling, within about a second.
-* [ ] Transport and volume work for Spotify; AirPlay shows track info.
-* [ ] Browse, search, and play-by-URI work and results are cached.
-* [ ] Starting a second source stops the first one.
-* [ ] The Web API token cache survives a reboot and refreshes without login.
+* [ ] `make check` passes from the full source repository on a development machine or in CI before deployment.
+* [ ] `countertop` starts at boot as a user service and keeps Soloist loopback-only.
+* [ ] Spotify state, supported controls, browse/search, play, and queue work on the target.
+* [ ] AirPlay metadata/artwork and both source-switch directions work on the target.
+* [ ] Soloist and AirPlay recovery, `free -m`, and `pw-top` observations are recorded.
 
 ---
 
@@ -1449,3 +1097,110 @@ If the Phase 1 go/no-go check fails (memory, crackle, or the update chore is not
 | **`shairport-sync`** | Re-enable the system service and point it at the dmix device. |
 | **Backend** | Replace SoloistSource with the Web API polling source from Option A and add the playback scopes back to the Web API authorisation. |
 | **Maintenance** | The 90-day Soloist renewal chore goes away. |
+
+---
+
+## Appendix D: Backend updates
+
+The update procedures below apply only after section 2.6 has created and
+enabled `countertop.service` on the Pi. Do not run their `systemctl` or
+directory-swap commands on the development machine. For an initial deployment,
+continue through sections 2.3 and 2.6 instead.
+
+For a later Git-based update, first run `make check` against the revision on the
+development machine or in CI. Then run the following on the Pi. Leave the
+running service online while the new revision's runtime dependencies are
+installed, then restart it:
+
+```bash
+set -e
+cd ~/countertop
+if ! git diff --quiet || ! git diff --cached --quiet; then
+  echo "Commit or stash local changes before deploying"
+  exit 1
+fi
+previous_revision=$(git rev-parse HEAD)
+git pull --ff-only
+cd backend
+. .venv/bin/activate
+python -m pip install -e .
+systemctl --user restart countertop
+systemctl --user is-active --quiet countertop
+```
+
+If any command before `systemctl --user restart countertop` fails, do not restart
+the service: it continues running the previously loaded code. If the final
+health command fails, roll back to the saved revision, reinstall it, and restart:
+
+```bash
+set -e
+cd ~/countertop
+git reset --hard "$previous_revision"
+cd backend
+. .venv/bin/activate
+python -m pip install -e .
+systemctl --user restart countertop
+systemctl --user is-active --quiet countertop
+```
+
+For an `rsync`-based production update, first run `make check` on the
+development machine or in CI. Transfer the runtime-only payload to a staging
+directory, verify it installs, then replace the live source only during the
+short service restart. Run the transfer command from the repository root on the
+development machine:
+
+```bash
+ssh <user>@countertop.local 'test ! -e ~/countertop/backend.next && mkdir -p ~/countertop/backend.next'
+rsync -a \
+  --exclude '.venv/' \
+  --exclude 'dist/' \
+  --exclude 'tests/' \
+  --exclude '.env' \
+  --exclude '.env.*' \
+  --exclude '.spotify-cache' \
+  backend/ <user>@countertop.local:~/countertop/backend.next/
+```
+
+Then run the following on the Pi. The temporary verification environment is
+outside the staged source directory so moving that directory does not invalidate
+it. `set -e` prevents a missing or stopped service from allowing the directory
+swap to continue:
+
+```bash
+set -e
+python3 -m venv ~/countertop/.deployment-verify-venv
+. ~/countertop/.deployment-verify-venv/bin/activate
+python -m pip install -e "$HOME/countertop/backend.next"
+deactivate
+
+systemctl --user stop countertop
+backup="$HOME/countertop/backend.previous.$(date +%Y%m%d%H%M%S)"
+mv ~/countertop/backend "$backup"
+mv ~/countertop/backend.next ~/countertop/backend
+cd ~/countertop/backend
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e .
+systemctl --user start countertop
+systemctl --user is-active --quiet countertop
+```
+
+If the final start fails, run this in the same shell to restore the known-good
+directory, then reinstall and start it:
+
+```bash
+set -e
+systemctl --user stop countertop
+failed="$HOME/countertop/backend.failed.$(date +%Y%m%d%H%M%S)"
+mv ~/countertop/backend "$failed"
+mv "$backup" ~/countertop/backend
+cd ~/countertop/backend
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e .
+systemctl --user start countertop
+systemctl --user is-active --quiet countertop
+```
+
+Keep the runtime environment file and Spotify token cache on the Pi; neither
+belongs in a source deployment.
