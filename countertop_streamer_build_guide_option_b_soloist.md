@@ -53,7 +53,7 @@ Raspberry Pi 3B+ with InnoMaker PCM5122 DAC HAT and OSOYOO 7-inch DSI touchscree
 | **0** | Baseline, backup, Spotify keys | 1 hour |
 | **1** | Headless audio: DAC, PipeWire, Soloist, shairport-sync, auto-update | 2 evenings |
 | **2** | Python backend and source adapters | 2 to 3 evenings |
-| **3** | Chromium kiosk touch UI | 3 to 4 evenings |
+| **3** | Chromium kiosk: Now Playing, Spotify browse/search, keyboard | 3 to 4 evenings |
 | **4** | Reliability, security, acceptance tests | 1 to 2 evenings |
 
 ---
@@ -72,12 +72,12 @@ Raspberry Pi 3B+ with InnoMaker PCM5122 DAC HAT and OSOYOO 7-inch DSI touchscree
 1. **Phase 0:** Baseline, backup, and Spotify keys
 2. **Phase 1:** Headless audio foundation (PipeWire, Soloist, AirPlay)
 3. **Phase 2:** Backend and source adapters
-4. **Phase 3:** Chromium kiosk touch UI
+4. **Phase 3:** Chromium kiosk touch UI (3A Now Playing, 3B browse/search)
 5. **Phase 4:** Polish and reliability
 6. **Appendix A:** Troubleshooting
 7. **Appendix B:** Future work
 8. **Appendix C:** Reverting to Option A
-9. **Appendix D:** Backend updates
+9. **Appendix D:** Backend and touch-UI updates
 
 ---
 
@@ -569,7 +569,8 @@ The implementation lives in `backend/app/`:
 | `sources/mpd.py` | Registered placeholder that explicitly rejects unavailable playback |
 | `hub.py` | Last-started-source arbitration and independent two-second WebSocket delivery |
 | `browse.py` | Spotify browse/search normalization and bounded TTL/LRU cache |
-| `main.py` | FastAPI lifespan, API validation, health, artwork, and landing page routes |
+| `artwork.py` | Host-restricted, size-limited Spotify artwork proxy and bounded cache |
+| `main.py` | FastAPI lifespan, API validation, health, artwork, and static UI routes |
 
 Soloist remains a loopback-only dependency. The backend may listen on the
 trusted home LAN; it has no application authentication in this phase.
@@ -629,19 +630,22 @@ python -m pip install --upgrade pip
 python -m pip install -e .
 ```
 
-Run `make check` from the full repository on the development machine or in CI
-before this deployment. It runs the mocked pytest suite plus Ruff lint and
-format checks without contacting Spotify, Soloist, shairport-sync, PipeWire, or
-the hardware. The implementation record on 2026-10-22 reports 54 passing tests
-and clean Ruff checks.
+Run the backend and frontend checks described in Phase 3 from the development
+machine or in CI before deployment. They use mocked external I/O and do not
+contact Spotify, Soloist, shairport-sync, PipeWire, or the hardware. The
+post-deployment remediation record reports 64 backend tests, 10 pure-client
+tests, and 6 mocked browser tests with clean Ruff, ESLint, and Prettier checks.
 
-The Pi does not need `backend/tests/`, pytest, httpx, or Ruff to run Uvicorn.
-The production `rsync` command and `pip install -e .` deliberately omit them.
+The Pi does not need `backend/tests/`, pytest, Ruff, Node.js, Playwright,
+ESLint, or Prettier to run the application. `httpx` is a runtime dependency for
+the bounded Spotify artwork proxy and is installed by `pip install -e .`.
+The production `rsync` command deliberately omits test-only files.
 If you need to run the automated suite on the Pi for a one-off validation,
 remove `--exclude 'tests/'` from the transfer, install `".[dev]"`, and run
 `make check`; return to the runtime-only deployment afterwards.
 
-For backend updates after the initial deployment is complete, see [Appendix D: Backend updates](#appendix-d-backend-updates).
+For application updates after initial deployment, see
+[Appendix D: Backend and touch-UI updates](#appendix-d-backend-and-touch-ui-updates).
 
 ### 2.3 Configure secrets and paths
 
@@ -765,7 +769,9 @@ when updating `backend/`.
 | `POST /api/spotify/play` | Accepts a validated Spotify track, album, or playlist URI |
 | `POST /api/spotify/queue` | Accepts a validated Spotify track URI only |
 | `GET /art/airplay` | Returns the latest artwork or `404` if none has arrived |
-| `GET /` | Returns `backend/web/index.html`, the local Phase 3 placeholder |
+| `GET /` | Returns the implemented `backend/web/index.html` Now Playing UI |
+| `GET /assets/{path}` | Serves the locally vendored static UI assets |
+| `GET /art/spotify?url=...` | Proxies approved Spotify artwork through a bounded same-origin cache |
 
 Unknown controls return `404`; an absent active source returns `409`; unsupported
 controls or invalid seek/volume values return `422`. Spotify browse and command
@@ -1071,150 +1077,382 @@ deployment gate, not a substitute for the mocked automated suite.
 
 ## Phase 3: Chromium kiosk touch UI
 
-**Goal:** The $800 \times 480$ screen boots straight into your UI, with Now Playing, Spotify browsing, and a source badge. The same page, opened on a phone, works as a remote.
+> **IMPLEMENTATION STATUS:** Phase 3A, the versioned Now Playing UI, is
+> implemented under `backend/web/` and served by FastAPI. Phase 3B, Spotify
+> browse/search plus the kiosk on-screen keyboard, remains a required planned
+> increment and is documented after the Phase 3A validation steps. Do not
+> recreate the illustrative top-level `~/countertop/web/` scaffold from older
+> revisions of this guide.
 
-### 3.1 Confirm display and touch
+### Phase 3A: Now Playing touchscreen and phone remote (implemented)
+
+**Goal:** The 800x480 screen boots into the source-agnostic Now Playing UI, and
+the same page works as a trusted-LAN phone remote.
+
+#### 3A.1 Confirm display and touch
+
 ```bash
 dmesg | grep -iE 'dsi panel|touch'
 sudo apt install -y libinput-tools evtest
 sudo libinput list-devices
 ```
-* The console should already show on the panel. If the picture or touch is flipped, adjust the overlay parameters (for the official-style overlay these are `invx`, `invy`) using the values that worked on moode.
-* Tap the screen while running `sudo evtest` on the touch device to confirm events arrive.
 
-### 3.2 Install a minimal kiosk stack
-Raspberry Pi OS Lite has no desktop. Cage is a tiny Wayland compositor that runs one fullscreen app, which keeps memory use low on a 1 GB Pi.
+The console should already show on the panel. If the picture or touch is
+flipped, adjust the overlay parameters using the values that worked on moode.
+Tap the screen while running `sudo evtest` on the touch device to confirm that
+events arrive.
+
+#### 3A.2 Install a minimal kiosk stack
+
+Raspberry Pi OS Lite has no desktop. Cage runs one fullscreen Wayland
+application and keeps the kiosk footprint appropriate for a 1 GB Pi.
 
 ```bash
-sudo apt install -y --no-install-recommends cage chromium fonts-noto-core fonts-noto-color-emoji
+sudo apt update
+sudo apt install -y --no-install-recommends \
+  cage chromium fonts-noto-core fonts-noto-color-emoji
 ```
 
-> **VERIFY:** On older releases the browser package is called `chromium-browser`. Use `apt search chromium` to see which your OS provides.
+On older releases the browser package is `chromium-browser`. Confirm both
+executables before configuring startup:
 
-### 3.3 Auto-login and auto-start
+```bash
+command -v cage
+command -v chromium || command -v chromium-browser
+```
+
+#### 3A.3 Auto-login and auto-start
+
+The kiosk starts from the tty1 login shell. Console autologin is therefore a
+hard prerequisite, not an optional convenience.
+
 ```bash
 sudo raspi-config nonint do_boot_behaviour B2  # console autologin
 nano ~/.bash_profile
 ```
 
-Add the following logic:
+Add this block. It waits for FastAPI before opening the page, uses `$HOME`
+rather than a literal placeholder username, and supports either Chromium
+package name:
+
 ```bash
 if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
-  exec cage chromium \
-    --kiosk --noerrdialogs --disable-infobars --no-first-run \
-    --ozone-platform=wayland --password-store=basic \
-    --disable-features=Translate,check-for-update-interval=31536000 \
-    --user-data-dir=/home/<user>/.kiosk \
-    http://localhost:8000/
+  browser="$(command -v chromium || command -v chromium-browser)"
+  if [ -z "$browser" ]; then
+    echo "Chromium is not installed" >&2
+    exit 1
+  fi
+
+  until curl -fsS -o /dev/null http://127.0.0.1:8000/; do
+    sleep 1
+  done
+
+  exec cage -- "$browser" \
+    --kiosk \
+    --noerrdialogs \
+    --disable-infobars \
+    --no-first-run \
+    --ozone-platform=wayland \
+    --password-store=basic \
+    --disable-features=Translate \
+    --check-for-update-interval=31536000 \
+    --user-data-dir="$HOME/.kiosk" \
+    http://127.0.0.1:8000/
 fi
 ```
 
-Create a temporary placeholder page so there is something to display, then reboot:
+Reboot, then verify from SSH that the service and kiosk processes are running:
+
 ```bash
-echo '<h1 style="font-family:sans-serif;color:#fff;background:#000;margin:0;padding:40px">Countertop is running</h1>' > ~/countertop/web/index.html
 sudo reboot
 ```
 
-The screen should show the placeholder until you build the real UI in the next sections.
-
-> **VERIFY:** Chromium flags change between versions. If it shows a blank or white screen, try adding `--disable-gpu` to test whether GPU acceleration is the cause, and check `journalctl -b` for errors.
-
-### 3.4 Front-end structure
-Serve static files from `~/countertop/web/`. Keep the front end light: vanilla JavaScript or a small library such as Preact, vendored locally so the screen works without internet.
-
-```
-web/
-├── index.html     # shell, view containers, bottom tab bar
-├── app.css        # tokens, layout (800x480 first)
-├── app.js         # websocket client, router, views
-└── keyboard.js    # on-screen keyboard (search)
-```
-
-#### Design rules for the Pi 3B+
-* $800 \times 480$ landscape first. Touch targets at least 48 px, body text at least 18 px.
-* Avoid heavy effects: no backdrop blur, big shadows, or full-screen animated gradients. Use opacity and transform transitions only.
-* Pre-sized images: request 300 px album art from Spotify (the second image in the list) and lazy-load grids.
-* Keep the DOM small. Paginate lists to roughly 30 to 50 items and load more on scroll.
-* Define colours as CSS variables and support light and dark with a `prefers-color-scheme` query.
-
-### 3.5 Now Playing view
-Connect to the backend and render state. Interpolate the progress bar locally between updates so it moves smoothly without extra traffic.
-
-```javascript
-let state = {}, lastAt = 0, ws;
-
-function connect() {
-  ws = new WebSocket("ws://" + location.host + "/ws");
-  ws.onmessage = ev => {
-    const m = JSON.parse(ev.data);
-    if (m.type === "state") {
-      state = m.data;
-      lastAt = performance.now();
-      render();
-    }
-  };
-  ws.onclose = () => setTimeout(connect, 1500); // reconnect
-}
-
-function currentPos() {
-  if (state.state !== "playing") return state.position_ms || 0;
-  return Math.min(
-    state.duration_ms || Infinity,
-    (state.position_ms || 0) + (performance.now() - lastAt)
-  );
-}
-
-async function control(cmd, value) {
-  await fetch("/api/control/" + cmd + (value != null ? "?value=" + value : ""), {
-    method: "POST"
-  });
-}
-
-connect();
-setInterval(updateProgress, 500); // updates the bar from currentPos()
-```
-
-* Show album art, title, artist, a progress bar, previous/play-pause/next, and a volume control.
-* Show a source badge: "Spotify" or "Pandora via AirPlay". For AirPlay, hide transport buttons (or grey them) and show a small hint to control playback in the Pandora app.
-* Thumbs up/down and station switching are not available for Pandora over AirPlay; keep that on the phone.
-* Poll `GET /api/health` every 15 seconds. If Soloist is disconnected or not logged in, show a clear banner such as "Spotify unavailable" instead of a silent failure (an expired Soloist build is the most likely cause; see section 4.2).
-
-### 3.6 Spotify library views
-* **Home:** Recently played (`GET /api/spotify/recent`) and your playlists as a grid.
-* **Library:** Tabs for Playlists and Albums. Tapping an item opens a track list with a Play button (calls `POST /api/spotify/play` with the Spotify URI).
-* **Search:** A text field plus results grouped by tracks, albums, artists, playlists.
-* Long-press or a secondary button on a track calls `POST /api/spotify/queue` to add it to the Soloist queue.
-* Backend caches list responses for several minutes (Web API quota is shared and limited); UI shows a skeleton while loading.
-
-#### On-screen keyboard
-Cage does not provide a system on-screen keyboard, so build a simple one in `keyboard.js`: a QWERTY grid of large buttons that writes into the focused input, plus shift, space, backspace, and a Search key. Show it when a text field gains focus.
-
-### 3.7 Idle behaviour and brightness
-* After a configurable idle time with nothing playing, switch the page to a dim clock or art screen. The first touch should wake it without triggering a button underneath.
-* Backlight control depends on the panel. Check `ls /sys/class/backlight/`; if an entry exists you can write to it for dimming, and if not, rely on the in-page dim mode.
-
-> **VERIFY:** I could not confirm whether the OSOYOO panel exposes a backlight device. If it does not, the in-page dim screen is the supported option.
-
-### 3.8 Performance checks
 ```bash
-free -m                # memory headroom while the UI is running
-vcgencmd measure_temp  # keep well under throttling
-vcgencmd get_throttled # expect 0x0 (non-zero indicates undervoltage/throttle)
-top -o %CPU            # Chromium, PipeWire, Soloist, backend share the CPU
-pw-top                 # audio xruns while Chromium is busy
+systemctl --user is-active countertop
+curl -fsS -o /dev/null -w 'landing: %{http_code}\n' \
+  http://127.0.0.1:8000/
+pgrep -a -f 'cage|chromium'
+systemctl status getty@tty1 --no-pager --full
 ```
 
-> **NOTE:** If Chromium is sluggish on the 3B+, reduce animations and image sizes first. As a last resort, keep the same backend and build the screen as a native Qt/QML or Kivy app that talks to the same WebSocket.
+The landing request must report `200`. The tty1 `agetty` command must include
+autologin. If Cage or Chromium is absent, inspect:
 
-### Exit criteria
+```bash
+journalctl -b -u getty@tty1 --no-pager -n 100
+journalctl -b --no-pager -n 300 | \
+  grep -iE 'cage|chromium|wayland|drm|seat|tty1|failed|error'
+```
+
+If Chromium shows a blank page, first confirm the three HTTP requests in
+section 3A.5. Test `--disable-gpu` only after the HTTP path is known to work.
+
+#### 3A.4 Implemented frontend structure
+
+FastAPI returns `backend/web/index.html` at `/` and mounts the same directory
+read-only at `/assets`. Runtime scripts, styles, and Preact modules are
+same-origin files:
+
+```text
+backend/web/
+├── index.html
+├── app.css
+├── app.js
+├── client-core.js
+└── vendor/
+    ├── preact.module.js
+    └── hooks.module.js
+```
+
+`package.json`, Playwright, Node tests, ESLint, and Prettier are development/CI
+tooling. The required Preact runtime files are already checked in. Do not
+install Node.js or run `npm` on the Pi.
+
+Run all automated gates on the development machine before deployment:
+
+```bash
+cd backend
+make check
+cd web
+npm ci
+npm run check
+```
+
+The automated browser suite mocks every HTTP and WebSocket interaction; it
+must not contact the Pi, Soloist, Spotify, or use credentials.
+
+#### 3A.5 Verify static delivery and live behavior
+
+Verify the shipped document and representative assets with GET requests. Do
+not use `curl -I` for `/`; the explicit landing route accepts GET.
+
+```bash
+curl -fsS -o /dev/null -w 'landing: %{http_code}\n' \
+  http://127.0.0.1:8000/
+curl -fsS -o /dev/null -w 'css: %{http_code}\n' \
+  http://127.0.0.1:8000/assets/app.css
+curl -fsS -o /dev/null -w 'javascript: %{http_code}\n' \
+  http://127.0.0.1:8000/assets/app.js
+```
+
+All three must report `200`. On the touchscreen:
+
+* Confirm Spotify and AirPlay metadata update without reloading.
+* Confirm previous, play/pause, next, seek, and volume are enabled only when
+  their corresponding `can.*` values are true.
+* Confirm a Spotify state with valid volume telemetry exposes
+  `can.volume: true` and that changing the slider updates volume.
+* Confirm Spotify artwork loads through the same-origin `/art/spotify` proxy.
+  The proxy permits only approved Spotify HTTPS image hosts and image media
+  types, does not follow redirects, enforces a five-second/2 MiB download
+  bound, and keeps a 16-entry/8 MiB memory cache.
+* Confirm AirPlay artwork loads through `/art/airplay`; unavailable artwork
+  uses the stable fallback.
+* Confirm AirPlay without transport capabilities shows the originating-device
+  control hint and cannot send local transport commands.
+* Stop and restart Soloist. The unavailable/reconnecting presentation must be
+  visible, controls must remain disabled while disconnected, and live state
+  must recover without a page reload.
+* Leave paused/stopped playback inactive for five minutes. The dim clock view
+  must appear, and its first pointer or keyboard interaction must wake only.
+
+#### 3A.6 Verify the phone remote
+
+The application listens on port 8000 and does not provide HTTPS. Use:
+
+```text
+http://countertop.local:8000/
+http://<Pi-IP-address>:8000/
+```
+
+Do not omit `http://` or `:8000`. If the hostname fails but the direct address
+works, check `systemctl is-active avahi-daemon`. If both fail:
+
+```bash
+hostname -I
+ss -ltnp | grep ':8000'
+PI_IP="$(hostname -I | awk '{print $1}')"
+curl -fsS -o /dev/null -w 'LAN address: %{http_code}\n' \
+  "http://$PI_IP:8000/"
+```
+
+The listener must show `0.0.0.0:8000` and the LAN-address request must return
+`200`. The phone must be on the same trusted Wi-Fi, without guest-network
+client isolation or a VPN that blocks local traffic. Verify the 360-430 CSS
+pixel portrait layout has no horizontal scrolling and all controls remain at
+least 48x48 CSS pixels.
+
+#### 3A.7 Performance and audio checks
+
+```bash
+free -m
+vcgencmd measure_temp
+vcgencmd get_throttled
+top -o %CPU
+pw-top
+```
+
+Confirm comfortable memory headroom, `get_throttled=0x0`, and no audio xruns
+while artwork changes and controls are used. If Chromium is sluggish, reduce
+images or transitions before adding dependencies or visual effects.
+
+#### Phase 3A exit criteria
+
 * [ ] Pi boots to the UI with no keyboard or login prompt.
 * [ ] Now Playing updates live for Spotify and AirPlay.
-* [ ] You can find and play a Spotify playlist, album, and search result entirely by touch.
-* [ ] Text entry works with the on-screen keyboard.
-* [ ] Idle dimming works and the first touch wakes the screen.
-* [ ] Memory stays comfortably below the 1 GB limit during use, with Soloist, PipeWire, `shairport-sync`, the backend, and Chromium all running.
-* [ ] Audio does not crackle when you scroll or open the keyboard (check `pw-top` for xruns).
+* [ ] Capability-gated transport, seek, and volume controls behave correctly.
+* [ ] Spotify and AirPlay artwork render, with a safe fallback when unavailable.
+* [ ] The phone URL works at 360-430 CSS pixels without horizontal scrolling.
+* [ ] Idle dimming works and the first interaction only wakes the display.
+* [ ] Memory stays comfortably below the 1 GB limit during use, with Soloist,
+  PipeWire, `shairport-sync`, the backend, and Chromium all running.
+* [ ] Audio does not crackle while artwork changes or controls are used.
 * [ ] The "Spotify unavailable" banner appears when you stop the Soloist service and clears when it returns.
+
+### Phase 3B: Spotify browse/search and on-screen keyboard (planned)
+
+> **STATUS:** The backend browse, search, play, and queue contracts are
+> implemented and tested. The browser views and on-screen keyboard described
+> here are not implemented yet. Phase 3A remains independently deployable while
+> this increment is developed.
+
+**Goal:** A listener can browse recent Spotify playback, saved albums, and
+playlists; search tracks, albums, and playlists; start a selected URI; queue a
+track; and enter search text on the kiosk without a physical keyboard.
+
+#### 3B.1 Use the existing bounded backend contract
+
+Phase 3B consumes the existing same-origin endpoints; it must not call the
+Spotify Web API directly or expose the token cache to the browser.
+
+| Action | Backend contract | UI behavior |
+| :--- | :--- | :--- |
+| Recent playback | `GET /api/spotify/recent` | Render up to 30 normalized track cards |
+| Playlists | `GET /api/spotify/playlists` | Render up to 50 normalized playlist cards |
+| Saved albums | `GET /api/spotify/albums` | Render up to 50 normalized album cards |
+| Search | `GET /api/spotify/search?q=...` | Group up to 10 tracks, albums, and playlists per result type |
+| Play selection | `POST /api/spotify/play` with `{"uri":"spotify:..."}` | Accept track, album, or playlist URIs |
+| Queue track | `POST /api/spotify/queue` with `{"uri":"spotify:track:..."}` | Offer only for track results |
+
+The backend already bounds and caches these calls: recent playback for two
+minutes, playlists/albums for five minutes, and normalized search queries for
+ten minutes in a 256-entry TTL/LRU cache. The UI must fetch on entry or an
+explicit refresh, not add continuous polling.
+
+Normalized browse items contain `kind`, `uri`, `name`, `subtitle`, and
+`image`. As part of Phase 3B, update backend normalization to rewrite approved
+Spotify image URLs through the existing same-origin
+`/art/spotify?url=...` proxy before returning them. Never place arbitrary
+remote image URLs directly in `<img>` elements.
+
+#### 3B.2 Add browse and search views without weakening Now Playing
+
+Extend the existing Preact page rather than creating a second frontend or
+runtime application:
+
+* Add large, persistent navigation between **Now Playing**, **Home**,
+  **Library**, and **Search**. Now Playing remains the default route.
+* Home shows recently played items and playlists with explicit loading, empty,
+  and safe unavailable states.
+* Library provides Playlists and Albums tabs. The current backend can play a
+  selected playlist or album URI; track-list drill-down requires an additional
+  backend contract and is not implied by this phase.
+* Search groups tracks, albums, and playlists. Selecting a result exposes a
+  clear Play action; track results may also expose Queue.
+* Keep the existing WebSocket, health polling, reconnect overlay, and
+  capability-gated Now Playing state alive while another view is open.
+* A `409`, `422`, `503`, or network failure remains non-fatal. Show concise
+  unavailable/try-again copy, never raw upstream responses or credentials.
+* Do not infer transport capability from a browse item's Spotify identity.
+  Browse actions are Spotify-specific content operations; Now Playing
+  transport remains authorized exclusively by the live `can.*` map.
+
+Keep card counts and DOM size bounded. Use lazy images and inexpensive
+opacity/transform transitions; do not add a bundler, runtime CDN, or another
+browser framework.
+
+#### 3B.3 Add a kiosk-only on-screen keyboard
+
+Cage does not provide a system keyboard. Implement a small Preact keyboard
+component for the kiosk search field with:
+
+* a QWERTY letter grid plus Shift, Space, Backspace, Clear, Search, and Close;
+* minimum 48x48 CSS-pixel keys, accessible names, visible focus, and WCAG AA
+  contrast;
+* local text editing with one explicit Search submission rather than a request
+  for every keystroke;
+* safe query construction with `URLSearchParams`, trimming empty input before
+  any request;
+* focus restoration to the search field when the keyboard closes;
+* wake-only integration so the first event on a dimmed display never types a
+  character or submits a search.
+
+The custom keyboard is for the 800x480 kiosk presentation. At the 360-430 CSS
+pixel phone breakpoint, keep a normal text input and let the phone provide its
+native keyboard; do not stack both keyboards.
+
+Physical keyboard entry must continue to work for development and
+accessibility. Keyboard state belongs to the Search view and must be cleared
+or deliberately preserved on navigation—never stored in backend state.
+
+#### 3B.4 Preserve test-first and mocked-I/O boundaries
+
+Implement Phase 3B as a separate spec/task increment. Before browser code:
+
+1. Add pure tests for query normalization, keyboard editing, result grouping,
+   and view-state transitions.
+2. Add Playwright tests with mocked `/api/spotify/*`, `/art/spotify`, and
+   WebSocket traffic for loading, success, empty, `503`, play, queue, keyboard,
+   focus, 48px targets, and phone-native-input behavior.
+3. Verify no automated test contacts Spotify, Soloist, the Pi, or any external
+   artwork host.
+4. Run `make check` and `npm run check` before deployment.
+
+Reuse `backend/web/client-core.js` for framework-independent rules and keep
+rendering/lifecycle code in the Preact layer. Add files only when they provide
+a tested separation of concerns; a keyboard component is justified, a generic
+application framework or router dependency is not.
+
+#### 3B.5 Validate Phase 3B on the Pi
+
+Check endpoint status without printing private library contents:
+
+```bash
+BASE=http://127.0.0.1:8000
+curl -fsS -o /dev/null -w 'recent: %{http_code}\n' \
+  "$BASE/api/spotify/recent"
+curl -fsS -o /dev/null -w 'playlists: %{http_code}\n' \
+  "$BASE/api/spotify/playlists"
+curl -fsS -o /dev/null -w 'albums: %{http_code}\n' \
+  "$BASE/api/spotify/albums"
+curl -fsS -G -o /dev/null -w 'search: %{http_code}\n' \
+  --data-urlencode 'q=test' "$BASE/api/spotify/search"
+```
+
+Then validate by touch:
+
+* Navigate among all four views without stopping playback or losing live state.
+* Play one playlist, one album, and one track; queue one track.
+* Enter, edit, clear, and submit a query entirely with the kiosk keyboard.
+* Confirm the first interaction from the dim view only wakes the display.
+* Confirm a phone uses its native keyboard and has no horizontal scrolling.
+* Repeat `free -m`, `top -o %CPU`, and `pw-top` while scrolling result cards and
+  loading artwork.
+
+#### Phase 3B exit criteria
+
+* [ ] Home, Library, and Search have loading, empty, success, and safe failure
+  states.
+* [ ] Playlist, album, and track selections invoke the intended validated play
+  command.
+* [ ] Queue is available for tracks only and invokes the validated queue command.
+* [ ] The kiosk keyboard supports complete search entry with accessible 48px
+  keys.
+* [ ] Phone search uses the native keyboard without layout overflow.
+* [ ] Browse artwork remains same-origin through the bounded proxy.
+* [ ] Now Playing state, reconnect, health, idle, and capability rules remain
+  intact.
+* [ ] Pi memory/CPU remain acceptable and `pw-top` shows no audio xruns.
 
 ---
 
@@ -1386,22 +1624,41 @@ If the Phase 1 go/no-go check fails (memory, crackle, or the update chore is not
 
 ---
 
-## Appendix D: Backend updates
+## Appendix D: Backend and touch-UI updates
 
 The update procedures below apply only after section 2.6 has created and
 enabled `countertop.service` on the Pi. Do not run their `systemctl` or
 directory-swap commands on the development machine. For an initial deployment,
-continue through sections 2.3 and 2.6 instead.
+continue through sections 2.3, 2.6, and Phase 3A; complete Phase 3B when that
+planned increment is implemented.
 
-For a later Git-based update, first run `make check` against the revision on the
-development machine or in CI. Then run the following on the Pi. Leave the
-running service online while the new revision's runtime dependencies are
-installed, then restart it:
+The touch UI is part of the backend deployment under `backend/web/`. Both
+update procedures below transfer its HTML, CSS, JavaScript, and checked-in
+Preact modules automatically, including future Phase 3B files. Do not copy
+files to the obsolete top-level `~/countertop/web/`, and do not install Node.js
+or run `npm` on the Pi.
+
+Before either update method, run every automated gate on the development
+machine or in CI:
+
+```bash
+cd backend
+make check
+cd web
+npm ci
+npm run check
+```
+
+For a later Git-based update, run the following on the Pi. Leave the running
+service online while the new revision's runtime dependencies are installed,
+then restart it. `pip install -e .` is required even for an apparently
+frontend-focused release because runtime dependencies such as the Spotify
+artwork proxy's `httpx` client are declared by the deployed revision.
 
 ```bash
 set -e
 cd ~/countertop
-if ! git diff --quiet || ! git diff --cached --quiet; then
+if test -n "$(git status --porcelain)"; then
   echo "Commit or stash local changes before deploying"
   exit 1
 fi
@@ -1413,6 +1670,24 @@ python -m pip install -e .
 systemctl --user restart countertop
 systemctl --user is-active --quiet countertop
 ```
+
+Verify the document, frontend assets, and health endpoint with GET requests:
+
+```bash
+curl -fsS -o /dev/null -w 'landing: %{http_code}\n' \
+  http://127.0.0.1:8000/
+curl -fsS -o /dev/null -w 'css: %{http_code}\n' \
+  http://127.0.0.1:8000/assets/app.css
+curl -fsS -o /dev/null -w 'javascript: %{http_code}\n' \
+  http://127.0.0.1:8000/assets/app.js
+curl -fsS http://127.0.0.1:8000/api/health; echo
+```
+
+The three status lines must report `200`. A running page automatically
+reconnects its WebSocket after a backend-only restart. If `backend/web/`
+changed, reload Chromium or reboot the Pi so the kiosk does not continue
+running previously loaded JavaScript and CSS. Then verify the phone remote at
+`http://countertop.local:8000/` or `http://<Pi-IP-address>:8000/`.
 
 If any command before `systemctl --user restart countertop` fails, do not restart
 the service: it continues running the previously loaded code. If the final
@@ -1429,11 +1704,13 @@ systemctl --user restart countertop
 systemctl --user is-active --quiet countertop
 ```
 
-For an `rsync`-based production update, first run `make check` on the
-development machine or in CI. Transfer the runtime-only payload to a staging
-directory, verify it installs, then replace the live source only during the
-short service restart. Run the transfer command from the repository root on the
-development machine:
+After rollback, reload Chromium if the failed revision changed `backend/web/`.
+
+For an `rsync`-based production update, transfer the runtime-only payload to a
+staging directory, verify it installs, then replace the live source only
+during the short service restart. The checked-in `backend/web/vendor/` files
+are runtime assets and must remain in the payload. Run the transfer command
+from the repository root on the development machine:
 
 ```bash
 ssh shawn-smith@countertop.local 'test ! -e ~/countertop/backend.next && mkdir -p ~/countertop/backend.next'
@@ -1470,6 +1747,12 @@ python -m pip install -e .
 systemctl --user start countertop
 systemctl --user is-active --quiet countertop
 ```
+
+Run the same landing, asset, and health requests shown in the Git procedure.
+Reload Chromium or reboot when `backend/web/` changed, then complete the Phase
+3A touchscreen, phone, artwork, volume, reconnect, memory, CPU, and `pw-top`
+checks. Once Phase 3B is implemented, also repeat its browse, search, keyboard,
+play, and queue validation after every related update.
 
 If the final start fails, run this in the same shell to restore the known-good
 directory, then reinstall and start it:
