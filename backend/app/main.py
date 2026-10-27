@@ -11,6 +11,7 @@ import spotipy
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 from pydantic import BaseModel
 from starlette.responses import FileResponse
+from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
 
 from app.browse import Browse
@@ -97,6 +98,7 @@ def create_app(
                 await asyncio.gather(*tasks, return_exceptions=True)
 
     app = FastAPI(lifespan=lifespan)
+    app.mount("/assets", StaticFiles(directory=WEB_ROOT), name="assets")
 
     @app.post("/api/control/{cmd}")
     async def control(

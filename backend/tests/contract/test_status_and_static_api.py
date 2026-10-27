@@ -68,6 +68,9 @@ def test_static_landing_page_is_available(tmp_path: Path) -> None:
 
     with client:
         response = client.get("/")
+        stylesheet = client.get("/assets/app.css")
 
     assert response.status_code == 200
     assert "Countertop Streamer" in response.text
+    assert stylesheet.status_code == 200
+    assert stylesheet.headers["content-type"].startswith("text/css")

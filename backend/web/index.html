@@ -1,14 +1,20 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f2eadc" />
     <title>Countertop Streamer</title>
+    <link rel="stylesheet" href="/assets/app.css" />
   </head>
   <body>
-    <main>
-      <h1>Countertop Streamer</h1>
-      <p>The backend is running. The touchscreen interface arrives in Phase 3.</p>
-    </main>
+    <div id="app">
+      <main class="loading-shell" aria-live="polite">
+        <p class="eyebrow">Countertop Streamer</p>
+        <h1>Listening for playback...</h1>
+      </main>
+    </div>
+    <noscript>This display requires JavaScript for live playback updates.</noscript>
+    <script type="module" src="/assets/app.js"></script>
   </body>
 </html>

@@ -16,10 +16,10 @@ independently testable.
 **Purpose**: Establish deterministic frontend tooling without adding a runtime
 build pipeline.
 
-- [ ] T001 Create the frontend development manifest, Node 20+ scripts, and package lock in `backend/web/package.json` and `backend/web/package-lock.json`.
-- [ ] T002 [P] Configure dev-only ESLint and Prettier checks for browser JavaScript in `backend/web/eslint.config.js` and `backend/web/.prettierrc.json`.
-- [ ] T003 [P] Add a Playwright configuration that starts a local static server and runs headless Chromium in `backend/web/playwright.config.js`.
-- [ ] T004 Add a reproducible local Preact vendoring script to `backend/web/package.json` that copies production ESM modules into `backend/web/vendor/` without a CDN or bundler.
+- [X] T001 Create the frontend development manifest, Node 20+ scripts, and package lock in `backend/web/package.json` and `backend/web/package-lock.json`.
+- [X] T002 [P] Configure dev-only ESLint and Prettier checks for browser JavaScript in `backend/web/eslint.config.js` and `backend/web/.prettierrc.json`.
+- [X] T003 [P] Add a Playwright configuration that starts a local static server and runs headless Chromium in `backend/web/playwright.config.js`.
+- [X] T004 Add a reproducible local Preact vendoring script to `backend/web/package.json` that copies production ESM modules into `backend/web/vendor/` without a CDN or bundler.
 
 ---
 
@@ -30,13 +30,13 @@ story uses.
 
 **⚠️ CRITICAL**: Complete this phase before user-story implementation.
 
-- [ ] T005 Write failing pure-state tests for normalized capabilities, clamped progress, reconnect delays, idle transitions, seek release, and volume throttling in `backend/web/tests/client-core.test.js`.
-- [ ] T006 Implement the tested source-agnostic client state, time, reconnect, idle, seek, and volume helpers in `backend/web/client-core.js`.
-- [ ] T007 Write a failing static-asset contract assertion for `/assets/app.css` while preserving the landing-page assertion in `backend/tests/contract/test_status_and_static_api.py`.
-- [ ] T008 Mount `backend/web` read-only as same-origin `/assets` in `backend/app/main.py` so CSS, modules, and local Preact assets load without affecting API, art, or WebSocket routes.
-- [ ] T009 Add the accessible document shell and same-origin stylesheet/module references in `backend/web/index.html`.
-- [ ] T010 Create the shared responsive token, focus, target-size, placeholder, and low-cost transition rules in `backend/web/app.css`.
-- [ ] T011 Generate and commit only the runtime Preact ESM files required by the page in `backend/web/vendor/preact.module.js` and `backend/web/vendor/hooks.module.js`.
+- [X] T005 Write failing pure-state tests for normalized capabilities, clamped progress, reconnect delays, idle transitions, seek release, and volume throttling in `backend/web/tests/client-core.test.js`.
+- [X] T006 Implement the tested source-agnostic client state, time, reconnect, idle, seek, and volume helpers in `backend/web/client-core.js`.
+- [X] T007 Write a failing static-asset contract assertion for `/assets/app.css` while preserving the landing-page assertion in `backend/tests/contract/test_status_and_static_api.py`.
+- [X] T008 Mount `backend/web` read-only as same-origin `/assets` in `backend/app/main.py` so CSS, modules, and local Preact assets load without affecting API, art, or WebSocket routes.
+- [X] T009 Add the accessible document shell and same-origin stylesheet/module references in `backend/web/index.html`.
+- [X] T010 Create the shared responsive token, focus, target-size, placeholder, and low-cost transition rules in `backend/web/app.css`.
+- [X] T011 Generate and commit only the runtime Preact ESM files required by the page in `backend/web/vendor/preact.module.js` and `backend/web/vendor/hooks.module.js`.
 
 **Checkpoint**: The backend serves the frontend's locally vendored assets, and
 pure behavioral rules pass their isolated tests.
@@ -54,14 +54,14 @@ interpolated progress without reload.
 
 ### Tests for User Story 1
 
-- [ ] T012 [P] [US1] Write failing Playwright tests for initial WebSocket render (asserting it completes within the 3-second SC-001 budget), authoritative state replacement within the 1-second SC-002 budget, state replacement while a prior control request is still in flight, progress interpolation, missing metadata, and artwork fallback in `backend/web/tests/now-playing.spec.js`.
-- [ ] T013 [P] [US1] Extend pure helper tests for unknown/zero duration and frozen progress behavior in `backend/web/tests/client-core.test.js`.
+- [X] T012 [P] [US1] Write failing Playwright tests for initial WebSocket render (asserting it completes within the 3-second SC-001 budget), authoritative state replacement within the 1-second SC-002 budget, state replacement while a prior control request is still in flight, progress interpolation, missing metadata, and artwork fallback in `backend/web/tests/now-playing.spec.js`.
+- [X] T013 [P] [US1] Extend pure helper tests for unknown/zero duration and frozen progress behavior in `backend/web/tests/client-core.test.js`.
 
 ### Implementation for User Story 1
 
-- [ ] T014 [US1] Build the Preact state subscription and protocol-safe WebSocket message handling in `backend/web/app.js` using `client-core.js` helpers.
-- [ ] T015 [US1] Render Now Playing metadata, display-only source label, fixed-size lazy artwork, placeholder, elapsed/total time, and progress UI in `backend/web/app.js`.
-- [ ] T016 [US1] Style the 800x480-first Now Playing artwork, metadata, progress, loading, and unavailable layouts with phone-responsive fallback in `backend/web/app.css`.
+- [X] T014 [US1] Build the Preact state subscription and protocol-safe WebSocket message handling in `backend/web/app.js` using `client-core.js` helpers.
+- [X] T015 [US1] Render Now Playing metadata, display-only source label, fixed-size lazy artwork, placeholder, elapsed/total time, and progress UI in `backend/web/app.js`.
+- [X] T016 [US1] Style the 800x480-first Now Playing artwork, metadata, progress, loading, and unavailable layouts with phone-responsive fallback in `backend/web/app.css`.
 
 **Checkpoint**: User Story 1 renders a current or safe empty playback state and
 updates from mocked live messages independently.
@@ -79,15 +79,15 @@ sent. AirPlay lacking transport displays only the explanatory hint.
 
 ### Tests for User Story 2
 
-- [ ] T017 [P] [US2] Write failing Playwright tests for play/pause/previous/next URLs, capability-disabled controls, disconnected controls, a rejected control request (`409`/`422`/network failure) leaving the display on the next authoritative state without surfacing the raw error, AirPlay hint, and named 48px focusable controls in `backend/web/tests/now-playing.spec.js`.
-- [ ] T018 [P] [US2] Write failing pure tests for capability gating, one seek request on release, and five-per-second volume throttling plus final release in `backend/web/tests/client-core.test.js`.
+- [X] T017 [P] [US2] Write failing Playwright tests for play/pause/previous/next URLs, capability-disabled controls, disconnected controls, a rejected control request (`409`/`422`/network failure) leaving the display on the next authoritative state without surfacing the raw error, AirPlay hint, and named 48px focusable controls in `backend/web/tests/now-playing.spec.js`.
+- [X] T018 [P] [US2] Write failing pure tests for capability gating, one seek request on release, and five-per-second volume throttling plus final release in `backend/web/tests/client-core.test.js`.
 
 ### Implementation for User Story 2
 
-- [ ] T019 [US2] Render semantic previous, play/pause, next, seek, and volume controls from `can.*` data only in `backend/web/app.js`.
-- [ ] T020 [US2] Implement the shared same-origin POST command helper and connect it to capability-gated transport, seek-preview/release, and bounded volume behavior in `backend/web/app.js`. The helper MUST treat `409`, `422`, and network failures as non-fatal (FR-011): never surface the raw backend error and defer to the next authoritative state.
-- [ ] T021 [US2] Render the presentation-only AirPlay remote-control hint without source-specific control logic in `backend/web/app.js`.
-- [ ] T022 [US2] Apply 48px minimum touch targets, visible keyboard focus, AA token contrast, and responsive control layout in `backend/web/app.css`.
+- [X] T019 [US2] Render semantic previous, play/pause, next, seek, and volume controls from `can.*` data only in `backend/web/app.js`.
+- [X] T020 [US2] Implement the shared same-origin POST command helper and connect it to capability-gated transport, seek-preview/release, and bounded volume behavior in `backend/web/app.js`. The helper MUST treat `409`, `422`, and network failures as non-fatal (FR-011): never surface the raw backend error and defer to the next authoritative state.
+- [X] T021 [US2] Render the presentation-only AirPlay remote-control hint without source-specific control logic in `backend/web/app.js`.
+- [X] T022 [US2] Apply 48px minimum touch targets, visible keyboard focus, AA token contrast, and responsive control layout in `backend/web/app.css`.
 
 **Checkpoint**: User Stories 1 and 2 work with a mocked controllable source,
 while unavailable capabilities cannot dispatch requests.
@@ -105,14 +105,14 @@ state and controls stay disabled until authoritative state returns.
 
 ### Tests for User Story 3
 
-- [ ] T023 [P] [US3] Write failing Playwright tests for startup/15-second health checks, unavailable-banner recovery, reconnect overlay, frozen controls, immediate retry, capped backoff, and recovery within ten seconds in `backend/web/tests/now-playing.spec.js`.
-- [ ] T024 [P] [US3] Add failing pure reconnect sequence and disconnected-progress tests in `backend/web/tests/client-core.test.js`.
+- [X] T023 [P] [US3] Write failing Playwright tests for startup/15-second health checks, unavailable-banner recovery, reconnect overlay, frozen controls, immediate retry, capped backoff, and recovery within ten seconds in `backend/web/tests/now-playing.spec.js`.
+- [X] T024 [P] [US3] Add failing pure reconnect sequence and disconnected-progress tests in `backend/web/tests/client-core.test.js`.
 
 ### Implementation for User Story 3
 
-- [ ] T025 [US3] Implement same-origin initial and 15-second health polling with safe availability state in `backend/web/app.js`.
-- [ ] T026 [US3] Implement immediate then capped-exponential WebSocket reconnection, frozen last-known state, overlay, and control lockout in `backend/web/app.js`.
-- [ ] T027 [US3] Style the non-secret Spotify-unavailable banner and reconnecting overlay in `backend/web/app.css`.
+- [X] T025 [US3] Implement same-origin initial and 15-second health polling with safe availability state in `backend/web/app.js`.
+- [X] T026 [US3] Implement immediate then capped-exponential WebSocket reconnection, frozen last-known state, overlay, and control lockout in `backend/web/app.js`.
+- [X] T027 [US3] Style the non-secret Spotify-unavailable banner and reconnecting overlay in `backend/web/app.css`.
 
 **Checkpoint**: User Stories 1–3 recover from all mocked health and live-state
 interruptions without page reload or backend-specific error leakage.
@@ -130,14 +130,14 @@ first interaction wakes it without emitting a command.
 
 ### Tests for User Story 4
 
-- [ ] T028 [P] [US4] Write failing Playwright tests for 800x480 and 360-430px-wide phone viewports (no horizontal scrolling, per FR-010), five-minute dim state, and wake-only pointer/keyboard interaction in `backend/web/tests/now-playing.spec.js`.
-- [ ] T029 [P] [US4] Add failing pure idle reset, non-playing eligibility, playing prevention, and wake-consumption tests in `backend/web/tests/client-core.test.js`.
+- [X] T028 [P] [US4] Write failing Playwright tests for 800x480 and 360-430px-wide phone viewports (no horizontal scrolling, per FR-010), five-minute dim state, and wake-only pointer/keyboard interaction in `backend/web/tests/now-playing.spec.js`.
+- [X] T029 [P] [US4] Add failing pure idle reset, non-playing eligibility, playing prevention, and wake-consumption tests in `backend/web/tests/client-core.test.js`.
 
 ### Implementation for User Story 4
 
-- [ ] T030 [US4] Integrate five-minute non-playing idle scheduling, interaction tracking, and wake-only event consumption in `backend/web/app.js`.
-- [ ] T031 [US4] Render a low-cost clock/art dim view with an accessible wake prompt in `backend/web/app.js`.
-- [ ] T032 [US4] Finalize dim presentation and small-screen layout without horizontal scrolling in `backend/web/app.css`.
+- [X] T030 [US4] Integrate five-minute non-playing idle scheduling, interaction tracking, and wake-only event consumption in `backend/web/app.js`.
+- [X] T031 [US4] Render a low-cost clock/art dim view with an accessible wake prompt in `backend/web/app.js`.
+- [X] T032 [US4] Finalize dim presentation and small-screen layout without horizontal scrolling in `backend/web/app.css`.
 
 **Checkpoint**: All four stories remain independently verifiable using only
 mocked browser I/O, and the dim overlay never leaks its wake event to controls.
@@ -149,9 +149,9 @@ mocked browser I/O, and the dim overlay never leaks its wake event to controls.
 **Purpose**: Validate the complete feature against contracts, performance, and
 deployment guidance.
 
-- [ ] T033 Run the Python static-route contract suite and update `backend/tests/contract/test_status_and_static_api.py` only for intentional contract failures.
-- [ ] T034 Run `npm run check`, resolve lint/format/test failures, and confirm no test accesses real services in `backend/web/`.
-- [ ] T035 Verify the final static imports and client paths against `specs/002-now-playing-touch-ui/contracts/frontend-api.md`.
+- [X] T033 Run the Python static-route contract suite and update `backend/tests/contract/test_status_and_static_api.py` only for intentional contract failures.
+- [X] T034 Run `npm run check`, resolve lint/format/test failures, and confirm no test accesses real services in `backend/web/`.
+- [X] T035 Verify the final static imports and client paths against `specs/002-now-playing-touch-ui/contracts/frontend-api.md`.
 - [ ] T036 Perform and record the Pi manual smoke/performance checks from `specs/002-now-playing-touch-ui/quickstart.md`; update `countertop_streamer_build_guide_option_b_soloist.md` only if implementation changes its operational instructions.
 
 ---

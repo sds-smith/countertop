@@ -99,3 +99,12 @@ browser entry module.
 guarantees. The only backend change is a bounded local static-asset mount and
 its contract coverage; no source, hub, authentication, secret, or loopback
 behavior changes.
+
+## Implementation Status
+
+Phase 7 automated implementation completed on 2026-10-27. Tasks T001-T035 are
+reflected in the bounded FastAPI asset mount, locally vendored Preact frontend,
+mocked Node/Playwright coverage, and frontend quality tooling. The final
+automated gates pass with 55 backend tests, 10 pure-client tests, 6 mocked
+browser tests, ESLint, Prettier, and Ruff checks. T036 remains the explicit
+physical Raspberry Pi smoke/performance gate from `quickstart.md`.
