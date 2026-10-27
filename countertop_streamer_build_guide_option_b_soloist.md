@@ -78,6 +78,7 @@ Raspberry Pi 3B+ with InnoMaker PCM5122 DAC HAT and OSOYOO 7-inch DSI touchscree
 7. **Appendix B:** Future work
 8. **Appendix C:** Reverting to Option A
 9. **Appendix D:** Backend and touch-UI updates
+10. **Appendix E:** Basic operations and diagnostics
 
 ---
 
@@ -1773,3 +1774,206 @@ systemctl --user is-active --quiet countertop
 
 Keep the runtime environment file and Spotify token cache on the Pi; neither
 belongs in a source deployment.
+
+---
+
+## Appendix E: Basic operations and diagnostics
+
+Run the user-service commands as the appliance account that owns the
+configuration files. `systemctl --user` does not control system services, and
+it will fail if the shell is attached to the wrong user session. If it cannot
+connect to the user bus, reconnect over SSH or set:
+
+```bash
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+```
+
+### E.1 Service status
+
+The application services are user services:
+
+```bash
+systemctl --user status pipewire pipewire-pulse wireplumber --no-pager
+systemctl --user status soloist shairport-sync countertop --no-pager
+systemctl --user list-units --type=service --state=failed
+```
+
+The updater is a user timer and a oneshot service:
+
+```bash
+systemctl --user status soloist-update.timer --no-pager
+systemctl --user list-timers --all
+```
+
+Avahi and tty1 are system services:
+
+```bash
+sudo systemctl status avahi-daemon --no-pager
+sudo systemctl status getty@tty1 --no-pager --full
+```
+
+### E.2 Stop, start, and restart
+
+Restart one user service without changing its boot enablement:
+
+```bash
+systemctl --user restart soloist
+systemctl --user restart shairport-sync
+systemctl --user restart countertop
+```
+
+Stop or start one service explicitly:
+
+```bash
+systemctl --user stop countertop
+systemctl --user start countertop
+systemctl --user is-active --quiet countertop
+```
+
+For a full audio/application restart, use this order so dependent processes do
+not race the audio graph:
+
+```bash
+systemctl --user stop countertop
+systemctl --user stop soloist shairport-sync
+systemctl --user restart pipewire pipewire-pulse wireplumber
+systemctl --user start soloist shairport-sync
+systemctl --user start countertop
+```
+
+To restart the LAN discovery service:
+
+```bash
+sudo systemctl restart avahi-daemon
+```
+
+After editing a user unit file, reload the user manager before restarting it:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user restart countertop
+```
+
+Enable services to start with the user manager, or disable them without
+deleting their unit files:
+
+```bash
+systemctl --user enable --now soloist shairport-sync countertop
+systemctl --user disable --now soloist-update.timer
+```
+
+Do not use `systemctl --user stop` for the kiosk itself. Chromium is launched
+from the tty1 login shell through Cage. To stop the current kiosk session from
+SSH, terminate Chromium and let tty1 autologin relaunch it:
+
+```bash
+pkill -TERM -u "$USER" -x chromium || true
+pkill -TERM -u "$USER" -x chromium-browser || true
+```
+
+If the kiosk does not relaunch, inspect `getty@tty1` and reboot after fixing
+the autologin block:
+
+```bash
+sudo systemctl restart getty@tty1
+```
+
+### E.3 Logs
+
+Show the last 100 lines for one service:
+
+```bash
+journalctl --user -u countertop -n 100 --no-pager
+journalctl --user -u soloist -n 100 --no-pager
+journalctl --user -u shairport-sync -n 100 --no-pager
+```
+
+Follow one service live while reproducing a problem:
+
+```bash
+journalctl --user -u countertop -f
+```
+
+Follow the complete application stack:
+
+```bash
+journalctl --user -u pipewire -u pipewire-pulse -u wireplumber \
+  -u soloist -u shairport-sync -u countertop -f
+```
+
+Show warnings and errors from the current boot:
+
+```bash
+journalctl --user -b -p warning..alert --no-pager
+journalctl -b -p warning..alert --no-pager
+```
+
+Do not paste logs containing environment-file paths, credentials, tokens, or
+upstream response bodies into an issue or chat. The service logs should contain
+safe status and error summaries only.
+
+### E.4 Health and connectivity
+
+Run these checks on the Pi:
+
+```bash
+curl -fsS http://127.0.0.1:8000/api/health; echo
+curl -fsS -o /dev/null -w 'landing: %{http_code}\n' \
+  http://127.0.0.1:8000/
+curl -fsS -o /dev/null -w 'assets: %{http_code}\n' \
+  http://127.0.0.1:8000/assets/app.js
+ss -ltnp | grep -E ':8000|:9090' || true
+```
+
+Port 8000 should be reachable on the trusted LAN; Soloist port 9090 must
+remain loopback-only. From a phone or laptop on the same trusted network:
+
+```text
+http://countertop.local:8000/
+http://<Pi-IP-address>:8000/
+```
+
+Use `http://` and include `:8000`. If the hostname fails, check:
+
+```bash
+systemctl is-active avahi-daemon
+hostname -I
+```
+
+### E.5 Resource and audio diagnostics
+
+Capture a compact health snapshot:
+
+```bash
+date
+uptime
+free -m
+df -h
+vcgencmd measure_temp
+vcgencmd get_throttled
+```
+
+Inspect CPU and memory interactively:
+
+```bash
+top -o %CPU
+```
+
+Or print a one-shot process summary:
+
+```bash
+ps -eo pid,ppid,%cpu,%mem,etime,comm,args --sort=-%cpu | head -20
+```
+
+Inspect PipeWire routing and live audio pressure:
+
+```bash
+wpctl status
+wpctl get-volume @DEFAULT_AUDIO_SINK@
+pw-top
+```
+
+Keep the appliance under observation while loading artwork, changing volume,
+and using the touchscreen. Record memory headroom, temperature, throttling, and
+audio xruns during the Phase 3 acceptance pass. `pw-top` is interactive; press
+`q` to exit.
