@@ -8,6 +8,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from app.artwork import spotify_artwork_path
+
 
 @dataclass(slots=True)
 class _CacheEntry:
@@ -56,9 +58,10 @@ def _image(images: Any) -> str | None:
         return None
     return next(
         (
-            str(image["url"])
+            path
             for image in images
             if isinstance(image, dict) and image.get("url")
+            if (path := spotify_artwork_path(image["url"])) is not None
         ),
         None,
     )

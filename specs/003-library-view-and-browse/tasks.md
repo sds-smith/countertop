@@ -15,9 +15,9 @@ independently implementable and testable.
 **Purpose**: Establish the feature's deterministic test fixtures and retain
 the existing no-hardware/no-network test boundary.
 
-- [ ] T001 [P] Add approved, unapproved, and missing-image Spotify browse fixtures to `backend/tests/unit/test_browse.py`
-- [ ] T002 [P] Add reusable mocked browse-item payloads and route helpers to `backend/web/tests/now-playing.spec.js`
-- [ ] T003 [P] Add deterministic browse query, response-validation, and request-state test cases to `backend/web/tests/client-core.test.js`
+- [X] T001 [P] Add approved, unapproved, and missing-image Spotify browse fixtures to `backend/tests/unit/test_browse.py`
+- [X] T002 [P] Add reusable mocked browse-item payloads and route helpers to `backend/web/tests/now-playing.spec.js`
+- [X] T003 [P] Add deterministic browse query, response-validation, and request-state test cases to `backend/web/tests/client-core.test.js`
 
 ---
 
@@ -28,13 +28,13 @@ all browse user stories require.
 
 **Checkpoint**: These tasks must complete before implementing a story.
 
-- [ ] T004 Make the artwork normalization assertions fail for approved and rejected image URLs in `backend/tests/unit/test_browse.py`
-- [ ] T005 Implement same-origin image rewriting through `spotify_artwork_path()` in `backend/app/browse.py`
-- [ ] T006 Make pure browse query trimming, safe response parsing, and collection-state transition tests fail in `backend/web/tests/client-core.test.js`
-- [ ] T007 Implement pure browse query, response-validation, and bounded request-state helpers in `backend/web/client-core.js`
-- [ ] T008 Add contract assertions for proxied browse images and unchanged Spotify endpoint payload shapes in `backend/tests/contract/test_spotify_api.py`
-- [ ] T009 Add shared root navigation, generic collection state/card/action render helpers, and safe same-origin browse-image handling in `backend/web/app.js`
-- [ ] T010 Add shared navigation, collection/card, fallback-artwork, action, retry, and responsive 48px-focus styles in `backend/web/app.css`
+- [X] T004 Make the artwork normalization assertions fail for approved and rejected image URLs in `backend/tests/unit/test_browse.py`
+- [X] T005 Implement same-origin image rewriting through `spotify_artwork_path()` in `backend/app/browse.py`
+- [X] T006 Make pure browse query trimming, safe response parsing, and collection-state transition tests fail in `backend/web/tests/client-core.test.js`
+- [X] T007 Implement pure browse query, response-validation, and bounded request-state helpers in `backend/web/client-core.js`
+- [X] T008 Add contract assertions for proxied browse images and unchanged Spotify endpoint payload shapes in `backend/tests/contract/test_spotify_api.py`
+- [X] T009 Add shared root navigation, generic collection state/card/action render helpers, and safe same-origin browse-image handling in `backend/web/app.js`
+- [X] T010 Add shared navigation, collection/card, fallback-artwork, action, retry, and responsive 48px-focus styles in `backend/web/app.css`
 
 ---
 
@@ -48,10 +48,10 @@ collection's loading/populated/empty/unavailable states and scoped Retry,
 play an item, then verify current Now Playing controls still consume live
 WebSocket state.
 
-- [ ] T011 [US1] Make mocked Home navigation, independent collection states, scoped Retry, and preserved live-playback behavior fail in `backend/web/tests/now-playing.spec.js`
-- [ ] T012 [US1] Implement Home collection loading and Retry lifecycle using `/api/spotify/recent` and `/api/spotify/playlists` in `backend/web/app.js`
-- [ ] T013 [US1] Implement Home direct-play action, concise failure copy, and successful return to Now Playing in `backend/web/app.js`
-- [ ] T014 [US1] Refine Home layout for touch targets, artwork fallback, and 800x480/phone no-overflow behavior in `backend/web/app.css`
+- [X] T011 [US1] Make mocked Home navigation, independent collection states, scoped Retry, and preserved live-playback behavior fail in `backend/web/tests/now-playing.spec.js`
+- [X] T012 [US1] Implement Home collection loading and Retry lifecycle using `/api/spotify/recent` and `/api/spotify/playlists` in `backend/web/app.js`
+- [X] T013 [US1] Implement Home direct-play action, concise failure copy, and successful return to Now Playing in `backend/web/app.js`
+- [X] T014 [US1] Refine Home layout for touch targets, artwork fallback, and 800x480/phone no-overflow behavior in `backend/web/app.css`
 
 ---
 
@@ -64,9 +64,9 @@ independent state handling and direct playback.
 loading/populated/empty/unavailable state and scoped Retry, and play a
 playlist or album without a track-list view.
 
-- [ ] T015 [US2] Make mocked Library tab selection, collection states, direct play, no drill-down, and control accessibility fail in `backend/web/tests/now-playing.spec.js`
-- [ ] T016 [US2] Implement Library tab selection, lazy collection fetch, scoped Retry, and direct playlist/album play in `backend/web/app.js`
-- [ ] T017 [US2] Add visibly active Library tab and responsive collection styles in `backend/web/app.css`
+- [X] T015 [US2] Make mocked Library tab selection, collection states, direct play, no drill-down, and control accessibility fail in `backend/web/tests/now-playing.spec.js`
+- [X] T016 [US2] Implement Library tab selection, lazy collection fetch, scoped Retry, and direct playlist/album play in `backend/web/app.js`
+- [X] T017 [US2] Add visibly active Library tab and responsive collection styles in `backend/web/app.css`
 
 ---
 
@@ -80,10 +80,10 @@ without submitting and observe no request; submit whitespace and observe a
 prompt/no request; play any kind; queue a track and receive confirmation;
 verify no-match and unavailable/retry states.
 
-- [ ] T018 [US3] Make explicit-only search, whitespace suppression, grouped state variants, play/queue requests, failure copy, Retry, and queue confirmation fail in `backend/web/tests/now-playing.spec.js`
-- [ ] T019 [US3] Implement Search draft/form submission, trimmed query validation, grouped result lifecycle, and scoped Retry in `backend/web/app.js`
-- [ ] T020 [US3] Implement Search play and track-only queue actions with safe failures and temporary accessible confirmation in `backend/web/app.js`
-- [ ] T021 [US3] Add Search form, group, action-row, and accessible confirmation styles in `backend/web/app.css`
+- [X] T018 [US3] Make explicit-only search, whitespace suppression, grouped state variants, play/queue requests, failure copy, Retry, and queue confirmation fail in `backend/web/tests/now-playing.spec.js`
+- [X] T019 [US3] Implement Search draft/form submission, trimmed query validation, grouped result lifecycle, and scoped Retry in `backend/web/app.js`
+- [X] T020 [US3] Implement Search play and track-only queue actions with safe failures and temporary accessible confirmation in `backend/web/app.js`
+- [X] T021 [US3] Add Search form, group, action-row, and accessible confirmation styles in `backend/web/app.css`
 
 ---
 
@@ -92,10 +92,10 @@ verify no-match and unavailable/retry states.
 **Purpose**: Verify contract stability, accessibility, security boundaries,
 performance constraints, and the complete feature workflow.
 
-- [ ] T022 Add Playwright assertions that browse images never issue external requests and absent artwork uses the fallback in `backend/web/tests/now-playing.spec.js`
-- [ ] T023 Add Playwright assertions for named 48px navigation/tab/card/action controls, visible focus, no horizontal overflow at 800x480, and that each of Now Playing, Home, Library, and Search is reachable from any other destination in at most two navigation-control selections (SC-001) in `backend/web/tests/now-playing.spec.js`
-- [ ] T024 [P] Document the final mocked-I/O and Raspberry Pi validation results in `specs/003-library-view-and-browse/quickstart.md`
-- [ ] T025 Run backend checks from `backend/Makefile` and frontend checks from `backend/web/package.json`; resolve failures only in planned files
+- [X] T022 Add Playwright assertions that browse images never issue external requests and absent artwork uses the fallback in `backend/web/tests/now-playing.spec.js`
+- [X] T023 Add Playwright assertions for named 48px navigation/tab/card/action controls, visible focus, no horizontal overflow at 800x480, and that each of Now Playing, Home, Library, and Search is reachable from any other destination in at most two navigation-control selections (SC-001) in `backend/web/tests/now-playing.spec.js`
+- [X] T024 [P] Document the final mocked-I/O and Raspberry Pi validation results in `specs/003-library-view-and-browse/quickstart.md`
+- [X] T025 Run backend checks from `backend/Makefile` and frontend checks from `backend/web/package.json`; resolve failures only in planned files
 
 ---
 

@@ -6,6 +6,10 @@ import pytest
 
 from app.browse import BoundedTTLCache, Browse
 
+APPROVED_IMAGE = "https://i.scdn.co/image/approved"
+APPROVED_MOSAIC = "https://mosaic.scdn.co/image/mosaic"
+UNAPPROVED_IMAGE = "https://example.test/image/rejected"
+
 
 class Clock:
     def __init__(self) -> None:
@@ -50,9 +54,21 @@ class SpotifyClient:
                 {
                     "uri": "spotify:playlist:p",
                     "name": "Mix",
-                    "images": [{"url": "playlist.jpg"}],
+                    "images": [{"url": APPROVED_IMAGE}],
                     "owner": {"display_name": "Owner"},
-                }
+                },
+                {
+                    "uri": "spotify:playlist:unsafe",
+                    "name": "Unsafe",
+                    "images": [{"url": UNAPPROVED_IMAGE}],
+                    "owner": {"display_name": "Owner"},
+                },
+                {
+                    "uri": "spotify:playlist:no-art",
+                    "name": "No art",
+                    "images": [],
+                    "owner": {"display_name": "Owner"},
+                },
             ]
         }
 
@@ -65,7 +81,7 @@ class SpotifyClient:
                     "album": {
                         "uri": "spotify:album:a",
                         "name": "Record",
-                        "images": [{"url": "album.jpg"}],
+                        "images": [{"url": APPROVED_MOSAIC}],
                         "artists": [{"name": "Artist"}],
                     }
                 }
@@ -81,7 +97,7 @@ class SpotifyClient:
                     "track": {
                         "uri": "spotify:track:t",
                         "name": "Song",
-                        "album": {"images": [{"url": "track.jpg"}]},
+                        "album": {"images": [{"url": APPROVED_IMAGE}]},
                         "artists": [{"name": "Artist"}],
                     }
                 }
@@ -118,16 +134,29 @@ async def test_browse_normalizes_and_caches_collections() -> None:
     search = await browse.search("  Query ")
     await browse.playlists()
 
-    assert playlists == [
-        {
-            "kind": "playlist",
-            "uri": "spotify:playlist:p",
-            "name": "Mix",
-            "subtitle": "Owner",
-            "image": "playlist.jpg",
-        }
-    ]
-    assert albums[0]["kind"] == "album"
-    assert recent[0]["kind"] == "track"
+    assert playlists[0] == {
+        "kind": "playlist",
+        "uri": "spotify:playlist:p",
+        "name": "Mix",
+        "subtitle": "Owner",
+        "image": "/art/spotify?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Fapproved",
+    }
+    assert albums[0]["image"] == (
+        "/art/spotify?url=https%3A%2F%2Fmosaic.scdn.co%2Fimage%2Fmosaic"
+    )
+    assert recent[0]["image"] == (
+        "/art/spotify?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Fapproved"
+    )
     assert search["tracks"][0]["name"] == "Song"
     assert client.calls["playlists"] == 1
+
+
+@pytest.mark.asyncio
+async def test_browse_rejects_unapproved_and_missing_artwork() -> None:
+    playlists = await Browse(SpotifyClient()).playlists()
+
+    assert [item["image"] for item in playlists] == [
+        "/art/spotify?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Fapproved",
+        None,
+        None,
+    ]

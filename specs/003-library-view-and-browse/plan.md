@@ -94,3 +94,13 @@ Spotify data normalization in `app/browse.py`.
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |---|---|---|
 | None | N/A | N/A |
+
+## Implementation Status
+
+Implemented on 2026-10-27 within the planned files. The backend now rewrites
+approved browse artwork through the same-origin proxy. The static Preact app
+now provides persistent Now Playing, Home, Library, and Search views with
+bounded explicit requests, safe retries and failures, direct play, track
+queueing, and responsive accessible controls. Automated backend and frontend
+checks pass with mocked external I/O; physical Raspberry Pi resource
+validation remains a deployment-time manual check.

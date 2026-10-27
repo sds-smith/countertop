@@ -20,9 +20,35 @@ const playing = {
   },
 };
 
+const browseItems = {
+  track: {
+    kind: "track",
+    uri: "spotify:track:t",
+    name: "Hard Sun",
+    subtitle: "Eddie Vedder",
+    image: "/art/spotify?url=approved-track",
+  },
+  album: {
+    kind: "album",
+    uri: "spotify:album:a",
+    name: "Into the Wild",
+    subtitle: "Eddie Vedder",
+    image: null,
+  },
+  playlist: {
+    kind: "playlist",
+    uri: "spotify:playlist:p",
+    name: "Kitchen Mix",
+    subtitle: "Countertop",
+    image: "/art/spotify?url=approved-playlist",
+  },
+};
+
 async function openWithMocks(page, options = {}) {
   const sockets = [];
   const commands = [];
+  const spotifyRequests = [];
+  const apiCalls = new Map();
   const health = options.health ?? [
     { soloist_connected: true, soloist_logged_in: true, active: "spotify" },
   ];
@@ -50,6 +76,35 @@ async function openWithMocks(page, options = {}) {
       body: JSON.stringify({ ok: options.commandStatus === undefined }),
     });
   });
+  await page.route("**/api/spotify/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const key = `${request.method()} ${url.pathname}`;
+    spotifyRequests.push({
+      key,
+      search: url.search,
+      body: request.postDataJSON?.(),
+    });
+    const callIndex = apiCalls.get(key) ?? 0;
+    apiCalls.set(key, callIndex + 1);
+    const configured = options.spotify?.[key];
+    const selected = Array.isArray(configured)
+      ? configured[Math.min(callIndex, configured.length - 1)]
+      : configured;
+    const fallback =
+      request.method() === "POST"
+        ? { status: 200, body: { ok: true } }
+        : { status: 200, body: [] };
+    const response = selected ?? fallback;
+    if (response.delay) {
+      await new Promise((resolve) => setTimeout(resolve, response.delay));
+    }
+    await route.fulfill({
+      status: response.status ?? 200,
+      contentType: "application/json",
+      body: JSON.stringify(response.body ?? {}),
+    });
+  });
   await page.routeWebSocket("**/ws", (socket) => {
     sockets.push(socket);
   });
@@ -59,6 +114,7 @@ async function openWithMocks(page, options = {}) {
   return {
     sockets,
     commands,
+    spotifyRequests,
     get healthChecks() {
       return healthIndex;
     },
@@ -67,6 +123,12 @@ async function openWithMocks(page, options = {}) {
 
 function sendState(socket, state) {
   socket.send(JSON.stringify({ type: "state", data: state }));
+}
+
+async function expectTouchTarget(locator) {
+  const box = await locator.boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(48);
+  expect(box.height).toBeGreaterThanOrEqual(48);
 }
 
 test("renders initial state, authoritative replacement, progress, and safe fallbacks", async ({
@@ -137,7 +199,7 @@ test("capability-gated controls send contract URLs and ignore rejected requests"
   await expect(page.getByText(/control playback from the originating/i)).toBeVisible();
 
   for (const name of ["Previous", "Play", "Next"]) {
-    const button = page.getByRole("button", { name });
+    const button = page.getByRole("button", { name, exact: true });
     const box = await button.boundingBox();
     expect(box.width).toBeGreaterThanOrEqual(48);
     expect(box.height).toBeGreaterThanOrEqual(48);
@@ -160,7 +222,7 @@ test("new live state wins while a control request remains in flight", async ({
   });
 
   await expect(page.getByRole("heading", { name: "The Next Source" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Play" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
 });
 
@@ -226,4 +288,246 @@ test("five-minute idle view consumes the first pointer and keyboard wake", async
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("dim-view")).toHaveCount(0);
   expect(mock.commands).toHaveLength(0);
+});
+
+test("Home loads collections independently, retries failures, and returns to live playback", async ({
+  page,
+}) => {
+  const mock = await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/recent": {
+        delay: 1_000,
+        body: [browseItems.track],
+      },
+      "GET /api/spotify/playlists": [
+        { status: 503, body: { detail: "provider secret" } },
+        { body: [browseItems.playlist] },
+      ],
+    },
+  });
+  sendState(mock.sockets[0], playing);
+
+  await page.getByRole("button", { name: "Home" }).click();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
+  await expect(page.getByText("Loading recently played...")).toBeVisible();
+  await expect(page.getByText("Playlists are unavailable.")).toBeVisible();
+  await expect(page.getByText("provider secret")).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry playlists" }).click();
+  await expect(page.getByRole("button", { name: /Play Kitchen Mix/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Play Hard Sun/ })).toBeVisible();
+
+  await page.getByRole("button", { name: /Play Kitchen Mix/ }).click();
+  await expect(page.getByRole("heading", { name: "Hard Sun" })).toBeVisible();
+  expect(mock.spotifyRequests.at(-1)).toMatchObject({
+    key: "POST /api/spotify/play",
+    body: { uri: browseItems.playlist.uri },
+  });
+  sendState(mock.sockets[0], { ...playing, title: "Still Live" });
+  await expect(page.getByRole("heading", { name: "Still Live" })).toBeVisible();
+});
+
+test("Library lazily loads tabs, retries only the selected collection, and plays cards", async ({
+  page,
+}) => {
+  const mock = await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/playlists": { body: [browseItems.playlist] },
+      "GET /api/spotify/albums": [
+        { status: 503, body: { detail: "hidden" } },
+        { body: [browseItems.album] },
+      ],
+    },
+  });
+
+  await page.getByRole("button", { name: "Library" }).click();
+  await expect(page.getByRole("tab", { name: "Playlists" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("button", { name: /Play Kitchen Mix/ })).toBeVisible();
+  expect(
+    mock.spotifyRequests.filter((request) => request.key.endsWith("/albums")),
+  ).toHaveLength(0);
+
+  await page.getByRole("tab", { name: "Albums" }).click();
+  await expect(page.getByText("Albums are unavailable.")).toBeVisible();
+  await page.getByRole("button", { name: "Retry albums" }).click();
+  await expect(page.getByRole("button", { name: /Play Into the Wild/ })).toBeVisible();
+  await expect(page.getByTestId("browse-art-placeholder")).toBeVisible();
+  await page.getByRole("button", { name: /Play Into the Wild/ }).click();
+  expect(mock.spotifyRequests.at(-1)).toMatchObject({
+    key: "POST /api/spotify/play",
+    body: { uri: browseItems.album.uri },
+  });
+});
+
+test("Search submits explicitly, groups results, queues tracks, and retries safely", async ({
+  page,
+}) => {
+  const mock = await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/search": [
+        { status: 503, body: { detail: "token value" } },
+        {
+          body: {
+            tracks: [browseItems.track],
+            albums: [browseItems.album],
+            playlists: [browseItems.playlist],
+          },
+        },
+        { body: { tracks: [], albums: [], playlists: [] } },
+      ],
+      "POST /api/spotify/queue": [
+        { status: 503, body: { detail: "queue secret" } },
+        { body: { ok: true } },
+      ],
+    },
+  });
+  await page.getByRole("button", { name: "Search" }).click();
+  const input = page.getByRole("searchbox", { name: "Search music" });
+  await input.fill("  ");
+  await page.getByRole("button", { name: "Submit search" }).click();
+  await expect(page.getByText("Enter a search phrase.")).toBeVisible();
+  expect(
+    mock.spotifyRequests.filter((request) => request.key.endsWith("/search")),
+  ).toHaveLength(0);
+
+  await input.fill("Blue Train");
+  await page.waitForTimeout(50);
+  expect(
+    mock.spotifyRequests.filter((request) => request.key.endsWith("/search")),
+  ).toHaveLength(0);
+  await page.getByRole("button", { name: "Submit search" }).click();
+  await expect(page.getByText("Search is unavailable.")).toBeVisible();
+  await expect(page.getByText("token value")).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry search" }).click();
+
+  for (const heading of ["Tracks", "Albums", "Playlists"]) {
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+  }
+  await page.getByRole("button", { name: /Queue Hard Sun/ }).click();
+  await expect(page.getByText("Could not queue that track. Try again.")).toBeVisible();
+  await expect(page.getByText("queue secret")).toHaveCount(0);
+  await page.getByRole("button", { name: /Queue Hard Sun/ }).click();
+  await expect(page.getByRole("status")).toContainText("Hard Sun queued");
+  await expect(page.getByRole("heading", { name: "Search" })).toBeVisible();
+  expect(mock.spotifyRequests.at(-1)).toMatchObject({
+    key: "POST /api/spotify/queue",
+    body: { uri: browseItems.track.uri },
+  });
+
+  for (const item of Object.values(browseItems)) {
+    await page.getByRole("button", { name: `Play ${item.name}` }).click();
+    await expect(
+      page.getByRole("button", { name: "Now Playing", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(mock.spotifyRequests.at(-1)).toMatchObject({
+      key: "POST /api/spotify/play",
+      body: { uri: item.uri },
+    });
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+  }
+
+  await input.fill("No matches");
+  await page.getByRole("button", { name: "Submit search" }).click();
+  await expect(page.getByText("No matches found.")).toBeVisible();
+});
+
+test("empty collections and failed play actions stay usable without provider detail", async ({
+  page,
+}) => {
+  await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/recent": { body: [] },
+      "GET /api/spotify/playlists": { body: [browseItems.playlist] },
+      "POST /api/spotify/play": {
+        status: 503,
+        body: { detail: "credential-shaped upstream failure" },
+      },
+    },
+  });
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(page.getByText("No recently played found.")).toBeVisible();
+  await page.getByRole("button", { name: /Play Kitchen Mix/ }).click();
+  await expect(page.getByText("Could not start playback. Try again.")).toBeVisible();
+  await expect(page.getByText("credential-shaped upstream failure")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("tab", { name: "Albums" }).click();
+  await expect(page.getByText("No albums found.")).toBeVisible();
+});
+
+test("browse images stay same-origin and primary navigation remains accessible", async ({
+  page,
+}) => {
+  const externalRequests = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).origin !== "http://127.0.0.1:4173") {
+      externalRequests.push(request.url());
+    }
+  });
+  const mock = await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/recent": {
+        body: [
+          browseItems.track,
+          { ...browseItems.album, image: "https://i.scdn.co/image/rejected" },
+        ],
+      },
+      "GET /api/spotify/playlists": { body: [] },
+      "GET /api/spotify/albums": { body: [] },
+      "GET /api/spotify/search": {
+        body: {
+          tracks: [browseItems.track],
+          albums: [],
+          playlists: [],
+        },
+      },
+    },
+  });
+  sendState(mock.sockets[0], playing);
+
+  const destinations = ["Now Playing", "Home", "Library", "Search"];
+  for (const from of destinations) {
+    await page.getByRole("button", { name: from, exact: true }).click();
+    for (const to of destinations) {
+      const control = page.getByRole("button", { name: to, exact: true });
+      await expect(control).toBeVisible();
+      await expectTouchTarget(control);
+    }
+  }
+  await page.getByRole("button", { name: "Now Playing", exact: true }).click();
+  await page.keyboard.press("Tab");
+  expect(
+    await page.locator(":focus").evaluate((element) => {
+      return getComputedStyle(element).outlineStyle;
+    }),
+  ).not.toBe("none");
+
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  const homeCard = page.getByRole("button", { name: /Play Hard Sun/ });
+  await expect(homeCard).toBeVisible();
+  await expectTouchTarget(homeCard);
+  await expect(page.getByTestId("browse-art-placeholder")).toBeVisible();
+  expect(externalRequests).toEqual([]);
+
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await expectTouchTarget(page.getByRole("tab", { name: "Playlists" }));
+  await expectTouchTarget(page.getByRole("tab", { name: "Albums" }));
+
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const searchInput = page.getByRole("searchbox", { name: "Search music" });
+  const submit = page.getByRole("button", { name: "Submit search" });
+  await expectTouchTarget(searchInput);
+  await expectTouchTarget(submit);
+  await searchInput.fill("Hard Sun");
+  await submit.click();
+  await expectTouchTarget(page.getByRole("button", { name: "Play Hard Sun" }));
+  await expectTouchTarget(page.getByRole("button", { name: "Queue Hard Sun" }));
+
+  await page.setViewportSize({ width: 800, height: 480 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBe(true);
 });

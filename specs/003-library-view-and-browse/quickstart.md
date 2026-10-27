@@ -42,3 +42,18 @@ internet access.
    while any browse view is selected.
 5. Inspect `free -m`, `top -o %CPU`, and `pw-top`; confirm browsing does not
    produce audio xruns or unacceptable memory/CPU headroom loss.
+
+## Implementation validation results
+
+Validated on 2026-10-27:
+
+- Backend: 65 mocked tests passed; Ruff lint and format checks passed.
+- Frontend: 14 Node unit tests and 11 mocked Playwright scenarios passed;
+  ESLint and Prettier checks passed.
+- Automated browser traffic remained same-origin. Spotify browse, search,
+  play, queue, health, and WebSocket behavior used route/socket mocks only.
+- The 800x480 and phone viewport checks reported no horizontal overflow, and
+  the implementation adds no dependency, polling loop, or unbounded result
+  set beyond the existing plan.
+- Physical Raspberry Pi CPU, memory, and `pw-top` validation remains pending
+  on the target appliance; automated checks do not claim hardware results.

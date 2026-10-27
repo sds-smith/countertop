@@ -10,7 +10,16 @@ from app.sources.soloist import SoloistSource
 
 class BrowseClient:
     def current_user_playlists(self, *, limit: int):
-        return {"items": []}
+        return {
+            "items": [
+                {
+                    "uri": "spotify:playlist:p",
+                    "name": "Mix",
+                    "images": [{"url": "https://i.scdn.co/image/approved"}],
+                    "owner": {"display_name": "Owner"},
+                }
+            ]
+        }
 
     def current_user_saved_albums(self, *, limit: int):
         return {"items": []}
@@ -47,7 +56,17 @@ def test_browse_and_search_success() -> None:
     client, _ = app_client()
 
     with client:
-        assert client.get("/api/spotify/playlists").json() == []
+        assert client.get("/api/spotify/playlists").json() == [
+            {
+                "kind": "playlist",
+                "uri": "spotify:playlist:p",
+                "name": "Mix",
+                "subtitle": "Owner",
+                "image": (
+                    "/art/spotify?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Fapproved"
+                ),
+            }
+        ]
         assert client.get("/api/spotify/albums").json() == []
         assert client.get("/api/spotify/recent").json() == []
         response = client.get("/api/spotify/search?q=test")
