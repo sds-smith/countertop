@@ -168,8 +168,76 @@ lifecycle behavior, deterministic mocked-I/O acceptance tests, and the Pi
 resource budget. No high-impact specification ambiguity remains; lower-level
 fetch lifecycle, component boundaries, and exact copy belong in planning.
 
+## Phase 5 Planning Outcome
+
+- Created `specs/003-library-view-and-browse/plan.md`, `research.md`,
+  `data-model.md`, `contracts/frontend-api.md`, `quickstart.md`, and
+  `tasks.md`.
+- The implementation remains intentionally small: normalize browse artwork in
+  `backend/app/browse.py`; add pure request/query helpers to
+  `backend/web/client-core.js`; extend the existing root Preact app/CSS and
+  existing pytest/Node/Playwright suites. No endpoint contract, source
+  abstraction, routing library, new runtime, persistent storage, keyboard, or
+  drill-down is planned.
+- The delivery order is test-first shared artwork/request state/navigation,
+  then independently testable Home (P1), Library (P2), and Search/Queue (P3),
+  followed by cross-cutting artwork-security, accessibility, responsive, and
+  Pi-resource validation.
+- Automated I/O remains mocked. Every browse failure is display-safe and
+  manually retried; live playback lifecycle effects stay rooted above the
+  selected view.
+
+## Phase 6 Analyze Outcome
+
+Cold-eye review of `plan.md`/`tasks.md` against `spec.md`,
+`data-model.md`, `research.md`, `contracts/frontend-api.md`, and
+`constitution.md` v1.0.0, cross-checked against the current
+`backend/app/browse.py`, `backend/app/artwork.py`, `backend/app/main.py`,
+and `backend/web/app.js` on disk.
+
+**Findings:**
+
+- 0 CRITICAL, 0 HIGH. No constitution violations; no duplicate, conflicting,
+  or orphaned requirements; no terminology drift; no unmapped tasks.
+- MEDIUM (E1) — SC-001 ("navigate ... in at most two screen selections per
+  destination") had no task/test asserting it. **Remediated**: T023 now
+  includes a Playwright assertion that Now Playing, Home, Library, and
+  Search are each reachable from any other destination in at most two
+  navigation-control selections.
+- MEDIUM (F1) — T022 and T023 were both marked `[P]` (parallelizable) while
+  both editing `backend/web/tests/now-playing.spec.js`, contradicting the
+  plan's own precedent of serializing shared-file tasks (T014/T017/T021 on
+  `app.css`). **Remediated**: removed both `[P]` markers and updated the
+  Parallel Opportunities note so T022/T023 are explicitly serialized; T024
+  (separate file) may still run alongside either.
+- LOW (B1) — "concise"/"usable" in `spec.md` are informal adjectives but each
+  instance is paired with a concrete behavioral contrast (e.g., "rather than
+  stale, blank, or technical error content"; "without horizontal page
+  scrolling"). No action taken.
+
+**Coverage**: 11/12 functional requirements and 5/6 buildable success
+criteria had direct task coverage before remediation; SC-001 gap closed by
+the T023 edit above. FR-010 (bounded scope / no keyboard, drill-down, or new
+source) is a negative scope boundary with no buildable task, which is
+expected and not a gap. Full 25-task set in `tasks.md` is otherwise
+requirement-traceable in both directions (no ghost tasks).
+
+**Verified against code-on-disk** (not just docs): confirmed
+`backend/app/browse.py::_normalize()`/`_image()` currently return raw
+Spotify CDN URLs unmodified (the T004/T005 gap the plan targets is real,
+not already done); confirmed `spotify_artwork_path()` exists in
+`backend/app/artwork.py` ready to be reused; confirmed
+`/api/spotify/{playlists,albums,recent,search,play,queue}` and
+`/art/spotify` routes in `backend/app/main.py` match
+`contracts/frontend-api.md` exactly; confirmed `backend/web/app.js` has no
+existing view/navigation state (greenfield for this feature); confirmed
+`backend/Makefile`'s `check` target and `backend/web/package.json`'s
+`check` script (referenced by T025) exist.
+
+**Confidence**: 95% — GO.
+
 ## Handoff
 
-Phase 4 clarification is complete at greater than 90% confidence. Start a
-**new session**, switch to **GPT-5.6 (Terra)**, and confirm you want to proceed
-to Plan.
+Phase 6 analysis and remediation are complete; `tasks.md` reflects the
+corrected state. Start a **new session**, switch models, and run
+`/speckit.implement` to begin Phase 7 execution.
