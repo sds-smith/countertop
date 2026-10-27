@@ -1,10 +1,17 @@
-# Context Snapshot — Phase 2: Backend & Source Adapters
+# Context Snapshot — Phase 3a: Now Playing Touch UI
 
-**Feature**: Countertop Streamer — Phase 2 of the build guide (Python backend and source adapters)  
-**Guide section**: §2.1–§2.10 of `countertop_streamer_build_guide_option_b_soloist.md`  
-**Constitution version**: 1.0.0 (ratified 2026-10-21)  
-**Snapshot written**: Updated after Phase 6 Verification (Claude Sonnet 5) — GO at 96% confidence
-**Next action**: New session → GPT-5.6 (Sol) → run `/speckit.implement`
+**Feature**: Countertop Streamer — Phase 3a (new active feature; supersedes
+the completed `001-backend-and-source-adapters` feature, whose snapshot has
+been purged from this file per Phase 2 Discovery scoping)
+**Guide section**: `## Phase 3: Chromium kiosk touch UI` (guide file
+`countertop_streamer_build_guide_option_b_soloist.md`), narrowed per the
+scope decision below — this feature covers only the Now Playing / transport
+subset of that section.
+**Constitution version**: 1.0.0 (ratified 2026-10-21) — unchanged, still
+governing.
+**Snapshot written**: After Phase 4 Clarification (GPT-5.6 Sol).
+**Next action**: Start a **new session**, switch to **GPT-5.6 (Terra)**, and
+run `/speckit.plan`.
 
 ---
 
@@ -13,258 +20,236 @@
 | Phase | Status |
 |---|---|
 | 0 — Baseline & Spotify keys | Complete (out of scope for this repo) |
-| 1 — Headless audio (PipeWire, Soloist, shairport-sync) | **Complete and validated on physical Pi** |
-| 2 — Backend & source adapters | **Plan/tasks verified (Phase 6 Analyze: GO, 96% confidence); implementation next** |
-| 3 — Chromium kiosk UI | Pending |
+| 1 — Headless audio (PipeWire, Soloist, shairport-sync) | Complete and validated on physical Pi |
+| 2 — Backend & source adapters | **Complete.** Implemented, tested, merged to `main` (branch `001-backend-and-source-adapters` fast-forwarded into `main`). All Phase 2 exit criteria satisfied. |
+| 3a — Now Playing touch UI (THIS FEATURE) | Discovery, Definition, and Clarification complete; ready for Plan |
+| 3b — Spotify browse/search + on-screen keyboard (future feature) | Not started; deliberately deferred, see below |
 | 4 — Polish & reliability | Pending |
 
 ---
 
-## Hardware & Physical Context
+## Prior Feature Context Carried Forward (Phase 2, for reference only)
 
-- **Device**: Raspberry Pi 3B+, 1 GB RAM, InnoMaker PCM5122 DAC HAT, OSOYOO 7-inch 800×480 DSI touchscreen
-- **Audio stack**: PipeWire (user service) → BossDAC
-- **Soloist**: Running as user systemd service, `--ws 127.0.0.1:9090`, build verified
-- **shairport-sync**: Running as user systemd service, metadata pipe at `/tmp/shairport-sync-metadata`
-- **Soloist WebSocket schema**: Confirmed against live build — matches the guide's schema exactly. Field paths in the guide are trustworthy.
+The backend is implemented and is the fixed foundation this feature builds
+against. Relevant, stable facts (full historical detail intentionally dropped
+— this is the new source of truth going forward):
+
+- **Backend location**: `backend/app/` (FastAPI, Python 3.11). Static files
+  served from `backend/web/` via `GET /` (currently a placeholder
+  `index.html` — this feature replaces it).
+- **Live API surface this feature consumes** (see
+  `specs/001-backend-and-source-adapters/contracts/http-api.md` for the
+  authoritative, already-implemented contract):
+  - `GET /ws` — WebSocket; server sends `{"type":"state","data":<NowPlaying>}`
+    immediately on connect and on every source-state change.
+  - `POST /api/control/{cmd}` — `cmd` ∈ `play|pause|next|prev|seek|volume`.
+    `seek` takes integer `value` ms (`0..duration_ms`); `volume` takes
+    integer `value` percent (`0..100`). Returns `404` unknown cmd, `409` no
+    active source, `422` unsupported/invalid value.
+  - `GET /api/health` → `{"soloist_connected": bool, "soloist_logged_in": bool, "active": "spotify"|"airplay"|"mpd"|"none"}`.
+  - `GET /art/airplay` → current AirPlay artwork binary, or `404` if none.
+  - Spotify browse/command endpoints (`/api/spotify/*`) exist and work, but
+    are **out of scope for this feature** (see 3b below).
+- **NowPlaying shape** (from `app/sources/base.py` / hub broadcasts):
+  includes at least `state` (`playing`/`paused`/`stopped`), `position_ms`,
+  `duration_ms`, title/artist/album fields, and a `can` capability map (e.g.
+  `can.pause`, used to gate transport controls per source — AirPlay sets
+  these `False`).
+- **Source-agnostic UI constraint (Principle II)**: the frontend must branch
+  only on `can.*` capability flags to show/hide/disable transport controls,
+  never on `active` source name, except for the one explicitly-allowed
+  cosmetic exception: showing a source badge/label (e.g. "Spotify" vs
+  "Pandora via AirPlay") and an AirPlay-specific hint text to control
+  playback from the phone app. This is display-only, not transport branching.
+- **LAN trust boundary (Phase 2, unchanged)**: HTTP/WebSocket API has no
+  application-layer auth for LAN clients; this feature does not add auth.
 
 ---
 
-## Repository Layout Decision
+## Scope Decision for This Feature (Phase 3a)
 
-```
-/workspaces/countertop/
-├── backend/                  ← Python backend root (NEW — Phase 2 scope)
-│   ├── app/
-│   │   ├── sources/
-│   │   │   ├── __init__.py
-│   │   │   ├── base.py       # Source ABC + NowPlaying dataclass
-│   │   │   ├── soloist.py    # SoloistSource (Soloist WebSocket consumer)
-│   │   │   ├── airplay.py    # AirPlaySource (shairport-sync metadata pipe)
-│   │   │   └── mpd.py        # MpdSource stub (NotImplementedError)
-│   │   ├── __init__.py
-│   │   ├── hub.py            # Hub: source registry + arbitration
-│   │   ├── browse.py         # Spotify Web API browse + bounded TTL cache
-│   │   ├── config.py         # Pydantic BaseSettings (validates env at startup)
-│   │   └── main.py           # FastAPI app entry point
-│   ├── tests/                # pytest test suite (framework details in plan)
-│   ├── web/                  # Static assets (placeholder index.html for Phase 2)
-│   └── pyproject.toml        # Python project + dependency declarations
-├── specs/                    # Spec-kit artifact copies
-├── .specify/                 # Spec-kit memory
-└── countertop_streamer_build_guide_option_b_soloist.md
-```
+Reached via Discovery interview; **confirmed/locked by the user**.
 
-**Rationale**: `backend/` subdirectory separates the Python project from future `web/` build artifacts at the repo root and gives the Python package a clean import root.
+### In scope
+- Now Playing view: album art, title, artist, progress bar with local
+  client-side interpolation between WebSocket state pushes (per the guide's
+  `currentPos()` pattern — reimplemented idiomatically, not copied verbatim
+  per the constitution's preamble), previous/play-pause/next transport
+  buttons, volume control.
+- Transport buttons gated by `can.*` capability flags from the current
+  `NowPlaying` state (Principle II — no source-name branching for behavior).
+- Source badge (display-only) and an AirPlay-specific hint when transport
+  controls are hidden/disabled.
+- Health polling (`GET /api/health`, ~15 s interval per the guide) driving a
+  visible "Spotify unavailable" (or equivalent) banner that appears when
+  Soloist is disconnected/not logged in and clears when it recovers.
+- WebSocket client with automatic reconnect on close (per the guide's
+  `ws.onclose` pattern).
+- Idle behavior: after a configurable idle timeout with nothing playing,
+  dim to a clock/art screen; first touch/interaction wakes it without
+  triggering an underlying control.
+- Responsive/phone-usable layout: the same static page must be usable both
+  as the 800×480 kiosk view and as a phone-based remote (per the guide's
+  "same page, opened on a phone, works as a remote").
+- Replaces the current placeholder `backend/web/index.html` with the real
+  Now Playing page (served by the existing, unchanged `GET /` route).
+
+### Explicitly out of scope for this feature (deferred to future "Phase 3b")
+- Spotify Home/Library/Search browsing views (`/api/spotify/playlists`,
+  `/albums`, `/recent`, `/search`) and the `POST /api/spotify/play` /
+  `/queue` UI flows.
+- On-screen keyboard (`keyboard.js`) — only needed for search/text entry,
+  which is deferred with 3b.
+- Rationale: keeps this feature's test-first surface small and independent;
+  3b is purely additive UI against already-implemented, unchanged backend
+  endpoints and can be speced later without blocking or reworking 3a.
+
+### Explicitly out of scope for this feature (stays a manual/ops activity, not repo code)
+- OS/kiosk provisioning: Cage compositor install, Chromium kiosk flags,
+  `raspi-config` autologin, `~/.bash_profile` autostart logic, systemd
+  recovery wrapper for Chromium exits. These remain **manual steps
+  documented in the guide**, consistent with how Phases 0–1 (OS imaging,
+  PipeWire/Soloist/AirPlay provisioning) were treated as out-of-repo setup
+  rather than versioned application code.
+- The guide itself is treated as a **living document**: if this feature's
+  implementation changes any detail of those manual steps (e.g. a corrected
+  Chromium flag, a different kiosk recovery approach), the guide file
+  (`countertop_streamer_build_guide_option_b_soloist.md`) should be updated
+  to match, even though the steps themselves aren't executed by this repo's
+  automated tooling.
+- Backlight/dimming hardware control (`/sys/class/backlight/`) — the guide
+  flags this as unconfirmed hardware support; this feature only needs the
+  in-page dim-screen fallback (always applicable regardless of backlight
+  hardware).
 
 ---
 
-## Locked Design Decisions
+## Technology & Testing Decisions (Locked)
 
-### FastAPI Application Lifecycle
-- Use the **lifespan context manager** (`@asynccontextmanager async def lifespan(app)`), not the deprecated `@app.on_event("startup")`.
-- Hub, Browse, and Sources are instantiated inside lifespan and stored on `app.state`.
-
-### Singleton vs Dependency Injection
-- **Hybrid `app.state` approach** (recommended by spec): Hub, Browse, SoloistSource, AirPlaySource are created once in lifespan and attached to `app.state`. Endpoints access them via `request.app.state` or a thin `Depends` helper that reads from `request.app.state`.
-- **Why**: Simpler than full FastAPI `Depends` injection for long-lived singletons; still testable because tests can set `app.state.*` before calling `TestClient`. Avoids circular import and global-state issues.
-
-### Browse Cache
-- **Bounded in-memory TTL cache**: max 256 entries total, LRU eviction when full, per-key TTL.
-- **TTL values** (from guide): 120 s for `recent`, 300 s for `playlists` and `albums`, 600 s for `search` results.
-- **Implementation**: A small custom helper class (stdlib only — no new dependency). Do NOT use an unbounded dict.
-- **Constitution compliance**: Satisfies Principle V (no unbounded in-memory structures).
-
-### AirPlay Pause
-- Implement `AirPlaySource.pause()` as `asyncio.create_subprocess_exec("systemctl", "--user", "restart", "shairport-sync")` — matching the guide's intent.
-- AirPlay is display-only; transport controls (play/pause/next/prev) that require AirPlay remote control are marked `can.pause = False`.
-- The hub calls `pause()` on AirPlay only when a competing source becomes active; this restart is the mechanism by which Soloist can take over the DAC.
-
-### Configuration
-- `backend/app/config.py` — Pydantic `BaseSettings` class:
-  - `SPOTIFY_CLIENT_ID` (required)
-  - `SPOTIFY_REDIRECT_URI` (default: `http://127.0.0.1:8888/callback`)
-  - `SOLOIST_WS` (default: `ws://127.0.0.1:9090`)
-  - `SPOTIFY_CACHE_PATH` (default: `.spotify-cache`)
-- Loaded once at startup; if required vars are missing the app fails fast with a descriptive error message.
-- Secret values are never logged.
-
-### Logging
-- Replace all `print()` calls from the guide with `stdlib logging` at appropriate levels (`DEBUG` for WS events, `WARNING` for disconnects/retries, `ERROR` for unhandled exceptions).
-- No new dependency (satisfies Principle V).
-- Structured enough to be useful in `journalctl --user -u countertop`.
-
-### Soloist WebSocket Adapter (SoloistSource)
-- Event types handled: `auth_state`, `playback_state`, `track_changed`, `playback_changed`, `position_sync`, `volume_changed`.
-- All unknown event types are silently ignored (defensive parsing).
-- Reconnect loop: infinite `while True` with `asyncio.sleep(2)` on disconnect.
-- `connected` and `logged_in` flags maintained and exposed to `/api/health`.
-- Position is anchored to local `time.monotonic()` at the moment of receipt (not server timestamp).
-
-### AirPlay Source (AirPlaySource)
-- Reads `/tmp/shairport-sync-metadata` on a `daemon=True` background thread using `threading.Thread`.
-- Emits `NowPlaying` updates via `loop.call_soon_threadsafe()` into the asyncio event loop.
-- Field codes handled: `minm` (title), `asar` (artist), `asal` (album), `PICT` (cover art to `/tmp/countertop-airplay-art`), `pbeg`/`prsm` (playing), `pend`/`pfls` (stopped/paused).
-- Falls back gracefully when the pipe does not exist (`FileNotFoundError` caught, `time.sleep(1)` retry).
-- `can.pause = False` (and all other transport caps).
-
-### MpdSource Stub
-- Inherits `Source`, sets `name = "mpd"`.
-- All abstract methods raise `NotImplementedError`.
-- Registered in the Hub's source registry so it can be activated without code changes to the hub or UI when NAS work is scheduled.
-- No logic beyond the interface registration — YAGNI (Principle IV).
-
-### Hub Arbitration
-- "Last source to start wins": when a source emits `state == "playing"` and a different source is currently active, the hub calls `pause()` on the loser.
-- If `pause()` raises, the hub logs the error and continues (Principle VII: resilience).
-- Hub state is the `NowPlaying` of the active source.
-- Hub broadcasts to all connected WebSocket clients on every state change.
-- Clients that fail to receive a broadcast are silently discarded from the client set.
-
-### API Endpoints
-| Endpoint | Purpose |
-|---|---|
-| `GET /ws` | WebSocket — pushes `{"type": "state", "data": NowPlaying}` to all clients |
-| `POST /api/control/{cmd}` | Transport for active source: `play`, `pause`, `next`, `prev`, `seek?value=ms`, `volume?value=pct` |
-| `GET /api/health` | `{"soloist_connected": bool, "soloist_logged_in": bool, "active": str}` |
-| `GET /api/spotify/playlists` | Cached list of user playlists |
-| `GET /api/spotify/albums` | Cached list of saved albums |
-| `GET /api/spotify/recent` | Cached recently played |
-| `GET /api/spotify/search?q=` | Cached search (tracks, albums, playlists) |
-| `POST /api/spotify/play` | `{"uri": "spotify:..."}` → Soloist `activate` + `play` |
-| `POST /api/spotify/queue` | `{"uri": "spotify:track:..."}` → Soloist `add_to_queue` |
-| `GET /art/airplay` | Latest AirPlay cover art binary |
-| `GET /` | Static files from `backend/web/` (placeholder for Phase 2) |
-
-### Network Bindings
-- **Soloist WS**: `127.0.0.1:9090` (loopback, not changeable by this code — Soloist's binding).
-- **FastAPI/uvicorn**: `0.0.0.0:8000` (LAN-accessible — required for phone remote access). This is the HTTP/WebSocket API, not a control surface, so it does not violate Principle VI.
-- **shairport-sync metadata pipe**: Unix pipe at `/tmp/shairport-sync-metadata` (local only).
-
-### Testing Mandate (Principle I)
-- pytest is the assumed framework; specific mocking libraries and fixtures are deferred to Phase 5 (plan).
-- Every unit of behaviour must have a failing test before the implementation (red-green-refactor).
-- All external I/O must be mocked: Soloist WS (fake server or mock websockets), metadata pipe (tmpfile), Spotify API (mocked spotipy client).
-- The test suite must run in CI with no network access, no real Pi, and no real Spotify or Soloist credentials.
-
-### Out of Scope for Phase 2
-- Spotify PKCE initial auth flow — spec assumes `.spotify-cache` already exists on the Pi.
-- Real touch UI — Phase 3. Only a placeholder `web/index.html` is delivered.
-- MpdSource implementation — stub only (see above).
-- Phase 4 polish: SD card protection, hardware watchdog, Wi-Fi power-save, security hardening.
+- **Frontend library**: Preact, vendored locally (no CDN dependency, per
+  constitution Technology & Platform Constraints and Principle V). No heavy
+  bundler/SPA toolchain.
+- **Structure** (per guide §3.4, as a starting point, not prescriptive):
+  `backend/web/index.html`, `app.css`, `app.js` (WS client, state, Now
+  Playing view, idle/dim logic). `keyboard.js` and browse views are 3b.
+- **Automated frontend tests — run on the dev machine/CI only, never on the
+  Pi**:
+  - **Unit tests**: lightweight runner (`node:test` or Vitest — exact choice
+    deferred to Plan) for pure logic: WebSocket state-message handling,
+    progress-interpolation math (`currentPos()`-equivalent), idle-timer
+    state machine, capability-gating logic (`can.*` → enabled/disabled
+    controls).
+  - **E2E smoke tests**: Playwright, headless, against the statically served
+    page (serving `backend/web/` locally, mocking/stubbing the `/ws` and
+    `/api/*` backend responses — no real Soloist/Spotify/Pi). Covers:
+    connect → render initial state, tapping transport controls calls the
+    right `/api/control/*` endpoint, unavailable banner appears/clears,
+    AirPlay source hides/disables transport per `can.pause=false`.
+  - Both suites satisfy Principle I (test-first, mocked external I/O) for
+    the *frontend* layer; they do not need and must not require the
+    physical Pi, a real Soloist instance, or live Spotify credentials.
+- **Pi/hardware verification**: remains a separate, documented **manual**
+  smoke-test checklist (mirroring the guide's existing Phase 3 "Exit
+  criteria" list — boot straight to UI, live Now Playing updates, idle
+  dimming + wake, memory under budget, no audio xruns while interacting,
+  banner appears/clears on Soloist stop/start). This is explicitly
+  sanctioned by constitution Principle I ("Real-hardware verification ... is
+  a separate, documented activity and never a substitute for automated
+  tests") and will be captured as this feature's `quickstart.md` in Plan.
+- **Resource budget**: Pi 3B+, 1 GB RAM shared with PipeWire/Soloist/
+  shairport-sync/backend/Chromium — frontend must avoid heavy
+  animation/effects (no backdrop-blur, big shadows, full-screen animated
+  gradients per guide §3.4 design rules), pre-sized/lazy-loaded images, and
+  a small DOM.
 
 ---
 
 ## Open Questions / Decisions Deferred to Plan
 
-- Exact pytest dependency: `pytest-asyncio` vs `anyio` (deferred to Phase 5 plan).
-- Whether to use `httpx` + `TestClient` or `starlette.testclient` for FastAPI endpoint tests (deferred to Phase 5 plan).
-- Exact pyproject.toml tool metadata (name, version, authors) — plan will fill in.
-- Whether `lifespan` cleanup (graceful shutdown of Hub and WS connections) needs explicit `cancel()` calls — plan will decide.
+- Exact unit-test runner choice: `node:test` (zero new dependency) vs
+  Vitest (nicer DX, one new dev dependency) — Plan should weigh against
+  Principle V's "prefer stdlib/already-used dependency" guidance, noting
+  this is a dev-only dependency (never ships to the Pi) so the bar is lower
+  than for a runtime dependency.
+- Exact idle-timeout duration (configurable — default value and whether it's
+  a backend-served setting or a frontend constant) — Plan/Spec to decide.
+- Whether progress-bar interpolation needs a dedicated reusable module or
+  can stay inline in `app.js` given the feature's small scope (YAGNI check).
+- Exact Preact vendoring mechanism (single-file ESM import vs. a small
+  `vendor/` directory) — Plan to decide, must avoid a CDN runtime fetch.
 
 ---
 
-## Constitution Cross-Check
+## Constitution Cross-Check (Preliminary — Specify/Plan to confirm in full)
 
 | Principle | Status |
 |---|---|
-| I — Test-first | Mandated in spec; framework/mocks deferred to plan |
-| II — Pluggable Source | `Source` ABC + `Hub` source-agnostic; `MpdSource` stub ready |
-| III — Separation of concerns | adapter → hub → API → frontend layers strictly maintained |
-| IV — DRY & YAGNI | `MpdSource` is a stub only; no speculative features |
-| V — Lightweight | stdlib logging, stdlib-only cache, no new heavy deps |
-| VI — Secrets discipline | `BaseSettings` validates/loads secrets; never logged |
-| VII — Resilience | Hub tolerates source `start()` failure; AirPlay pipe absence is handled; Soloist reconnects automatically |
+| I — Test-first | Unit + E2E tests planned, dev/CI-only, mocked `/ws` and `/api/*`; manual Pi checklist is the sanctioned non-automated complement |
+| II — Pluggable Source | UI branches only on `can.*` capability flags, never on source identity, except the explicitly-allowed cosmetic badge/hint |
+| III — Separation of concerns | Frontend only consumes the existing HTTP/WebSocket contract; it does not parse Soloist/AirPlay wire formats directly |
+| IV — DRY & YAGNI | 3b (browse/search/keyboard) deliberately deferred rather than built speculatively now |
+| V — Lightweight | Preact vendored, no SPA toolchain, design rules avoid heavy effects, small DOM, lazy-loaded images |
+| VI — Secrets discipline | Frontend never touches Spotify tokens/Soloist keys directly; it only calls the already-secret-safe backend API |
+| VII — Resilience | WS auto-reconnect on close; health-polling banner surfaces degraded state instead of failing silently |
+
+---
+
+## Phase 2 Discovery Record
+
+- **Completed**: 2026-10-26 by Claude Sonnet 5.
+- **Method**: Interactive multiple-choice + free-text discovery interview
+  covering scope boundary (web-app-only vs. including kiosk/OS scripts),
+  frontend stack, test strategy, and feature breadth.
+- **User explicitly confirmed intent lock** on: web-app-only scope (guide
+  treated as a living document for the manual kiosk steps), Preact
+  (vendored), unit tests + Playwright E2E run on dev machine/CI only, Pi
+  limited to manual exit-criteria smoke testing, and splitting Phase 3 into
+  3a (this feature: Now Playing/transport/health/idle) and a deferred 3b
+  (Spotify browse/search/keyboard).
+- **`.specify/memory` purge**: Per explicit user instruction, the prior
+  `001-backend-and-source-adapters` context snapshot content has been
+  removed from this file (superseded by this document). The feature's own
+  artifacts remain intact and unaffected at
+  `specs/001-backend-and-source-adapters/` for historical reference — only
+  the *active* memory snapshot was purged, not the completed feature's
+  specs.
+- **Phase 3 handoff**: Start a new session, switch to GPT-5.6 (Terra), and
+  run `/speckit.specify` to produce `spec.md` for this feature (suggested
+  feature slug: `002-now-playing-touch-ui`, continuing the existing
+  sequential numbering convention).
 
 ---
 
 ## Phase 3 Definition Record
 
-- **Completed**: 2026-10-22 by GPT-5.6 (Terra) after restoring this snapshot.
-- **Specification**: `specs/001-backend-and-source-adapters/spec.md`
-- **Quality checklist**: `specs/001-backend-and-source-adapters/checklists/requirements.md` (all checks pass; no clarification markers).
-- **Spec directory naming**: The feature directory intentionally matches the already-created Git branch: `001-backend-and-source-adapters`.
-- **Specification boundary**: `spec.md` expresses observable user and system behavior only. The detailed, locked architectural decisions in this snapshot are intentional planning input and remain authoritative unless an approved clarification changes them.
-- **Phase 4 outcome**: Clarification completed; the decisions below refine the specification while preserving the Phase 2 architecture.
+- **Completed**: 2026-10-27 by GPT-5.6 (Terra).
+- **Artifact**: `specs/002-now-playing-touch-ui/spec.md`; the active feature
+  pointer in `.specify/feature.json` now names that directory.
+- **Definition decisions captured**: This feature delivers only the Now
+  Playing display, capability-gated transport, local progress presentation,
+  service-unavailable indication and recovery, responsive countertop/phone
+  use, and a five-minute default idle dim/wake flow. Spotify browse/search,
+  keyboard/text entry, queue UI, and OS kiosk provisioning remain excluded.
+- **Quality result**: The specification quality checklist at
+  `specs/002-now-playing-touch-ui/checklists/requirements.md` passed with no
+  clarification markers. The completed feature remains compatible with the
+  fixed backend contract and all Constitution principles.
+- **Next action**: Start a new session, select **GPT-5.6 (Sol)**, and confirm
+  you want to proceed to Clarify.
 
 ---
 
 ## Phase 4 Clarification Record
 
-- **Completed**: 2026-10-22 by GPT-5.6 (Sol).
-- **Specification updated**: `specs/001-backend-and-source-adapters/spec.md`.
-- **API trust boundary**: Phase 2 HTTP and WebSocket APIs require no application authentication for clients on the trusted home LAN. Secret-bearing and internal source-control protocols remain appliance-local.
-- **Arbitration trigger**: Only a transition from a non-playing state to `playing` counts as a new playback start. Repeated updates that remain `playing` do not reclaim source priority.
-- **Spotify result bounds**: Browse responses return up to 50 playlists, 50 saved albums, 30 recent items, and 10 results per search category; pagination is out of scope.
-- **Control value domains**: Volume accepts integer percentages from 0 through 100. Seek accepts integer milliseconds from 0 through known duration and is rejected when duration is unknown.
-- **WebSocket isolation**: State sends proceed independently. A client is disconnected and removed after a send failure or a send taking longer than 2 seconds.
-- **Clarification confidence**: Greater than 90%; no remaining ambiguity blocks implementation planning.
-- **Phase 5 handoff**: Start a new session with GPT-5.6 (Terra), restore this snapshot, and confirm intent to proceed to Plan.
-
----
-
-## Phase 5 Planning and Task Generation Record
-
-- **Completed**: 2026-10-22 by GPT-5.6 (Terra).
-- **Plan**: `specs/001-backend-and-source-adapters/plan.md`.
-- **Design artifacts**: `research.md`, `data-model.md`,
-  `contracts/http-api.md`, and `quickstart.md` in the same feature directory.
-- **Task list**: `specs/001-backend-and-source-adapters/tasks.md` contains
-  42 dependency-ordered checklist tasks. All behavior work is test-first:
-  mocked tests are explicitly scheduled before their implementation tasks.
-- **Resolved planning decisions**:
-  - Python 3.11; FastAPI/Uvicorn, `websockets`, Spotipy, and Pydantic Settings
-    for runtime; pytest, pytest-asyncio, httpx, and Ruff for development.
-  - FastAPI lifespan owns app-state singletons and source-task cleanup.
-  - The Hub sends WebSocket state concurrently with a two-second send deadline
-    per client, removing only the failed/stalled client.
-  - Browse uses a stdlib `OrderedDict` TTL/LRU cache capped at 256 entries.
-  - Soloist, AirPlay pipe/filesystem, Spotipy, and subprocess interaction are
-    all mocked in automated tests; Pi verification remains manual only.
-- **Constitution check**: Passed before research and after design. No
-  complexity exception is required.
-- **Scope guardrail**: Do not add the Phase 3 kiosk interface, actual MPD/NAS
-  playback, API authentication, or Phase 4 hardening during Phase 2 execution.
-- **Phase 6 handoff**: Start a new session with Claude Sonnet 5 and confirm
-  intent to run `/speckit.analyze`. Analyze must cold-review and remediate the
-  plan/tasks against `spec.md` and the constitution before implementation.
-
----
-
-## Phase 6 Verification Record
-
-- **Completed**: 2026-10-22 by Claude Sonnet 5.
-- **Artifacts reviewed**: `spec.md`, `plan.md`, `tasks.md`, `data-model.md`,
-  `research.md`, `contracts/http-api.md`, `quickstart.md`, and
-  `.specify/memory/constitution.md` (v1.0.0).
-- **Coverage audit**: All 17 functional requirements (FR-001–FR-017) and all
-  5 buildable success criteria (SC-001–SC-005) map to at least one task in
-  `tasks.md` (42 tasks, T001–T042). No duplicate, conflicting, or ambiguous
-  requirements found. No unresolved placeholders.
-- **Constitution alignment**: PASS on all seven principles. No complexity
-  exception required.
-- **Findings surfaced and remediated directly in `plan.md`/`tasks.md`**:
-  - **C1 (coverage gap, MEDIUM)**: FR-016/Principle VI's loopback-only
-    restriction on the Soloist control surface had no explicit test task.
-    Remediated: T006/T007 (`backend/app/config.py`,
-    `backend/tests/unit/test_config.py`) now require testing and enforcing a
-    loopback-only Soloist URL; T021 (`backend/tests/unit/sources/test_soloist.py`)
-    now also requires a test for the adapter's loopback-only connection
-    target.
-  - **I1 (inconsistency, LOW)**: `plan.md` Scale/Scope claimed "nine
-    HTTP/WebSocket interface groups," which didn't match the 11 routes / 6
-    groups actually defined in `contracts/http-api.md`. Remediated: corrected
-    the count and enumerated the six groups.
-  - **M1 (underspecification, LOW)**: Principle V's expected memory/CPU
-    impact wasn't cross-referenced to where it's actually measured.
-    Remediated: the plan's Constitution Check table for Principle V now
-    points to T042's `free -m`/`pw-top` checks, and Principle VI now cites
-    T006/T007/T021 as the loopback enforcement evidence.
-- **GO/NO-GO**: **GO** at **96% confidence**. The residual 4% is the inherent
-  risk that loopback enforcement is unit-tested but not yet exercised against
-  a real Soloist instance; this is explicitly deferred to the manual Pi smoke
-  test in `quickstart.md` (covered by T042), consistent with the constitution's
-  distinction between automated and manual acceptance gates.
-- **Phase 7 handoff**: Start a new session with GPT-5.6 (Sol) and run
-  `/speckit.implement`. `tasks.md` is the strict manifest; do not modify files
-  outside its listed paths.
+- **Completed**: 2026-10-27 by GPT-5.6 (Sol).
+- **Artifact updated**: `specs/002-now-playing-touch-ui/spec.md`.
+- **Five decisions integrated**: capped exponential WebSocket reconnect with
+  recovery within 10 seconds; idle dimming for every non-playing state;
+  48-by-48 CSS-pixel accessible controls with names, focus, and WCAG AA
+  contrast; frozen last-known state with disabled controls while reconnecting;
+  and bounded request behavior for seek and volume dragging.
+- **Clarification confidence**: 94%. Remaining details such as the unit-test
+  runner, vendoring layout, health-request timeout, logging, and localization
+  are lower-risk planning decisions or explicitly deferred concerns.
+- **Next action**: Start a new session, select **GPT-5.6 (Terra)**, and run
+  `/speckit.plan`.
