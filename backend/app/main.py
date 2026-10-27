@@ -10,10 +10,11 @@ from pathlib import Path
 import spotipy
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 from pydantic import BaseModel
-from starlette.responses import FileResponse
+from starlette.responses import FileResponse, Response
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
 
+from app.artwork import ArtworkUnavailable, SpotifyArtworkProxy
 from app.browse import Browse
 from app.config import Settings
 from app.hub import Hub
@@ -56,6 +57,7 @@ def create_app(
     settings: Settings | None = None,
     sources: Sequence[Source] | None = None,
     browse: Browse | None = None,
+    artwork_proxy: SpotifyArtworkProxy | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):  # type: ignore[no-untyped-def]
@@ -81,6 +83,7 @@ def create_app(
         app.state.sources = active_sources
         app.state.hub = hub
         app.state.browse = browse or create_browse(active_settings)
+        app.state.artwork_proxy = artwork_proxy or SpotifyArtworkProxy()
 
         tasks = [
             asyncio.create_task(source.start(hub.update), name=f"{source.name}-source")
@@ -96,6 +99,7 @@ def create_app(
                 task.cancel()
             if tasks:
                 await asyncio.gather(*tasks, return_exceptions=True)
+            await app.state.artwork_proxy.close()
 
     app = FastAPI(lifespan=lifespan)
     app.mount("/assets", StaticFiles(directory=WEB_ROOT), name="assets")
@@ -232,6 +236,22 @@ def create_app(
         if not artwork.is_file():
             raise HTTPException(status_code=404, detail="Artwork unavailable")
         return FileResponse(artwork, media_type="application/octet-stream")
+
+    @app.get("/art/spotify")
+    async def spotify_artwork(
+        request: Request,
+        url: str = Query(min_length=1, max_length=2048),
+    ) -> Response:
+        proxy: SpotifyArtworkProxy = request.app.state.artwork_proxy
+        try:
+            artwork = await proxy.fetch(url)
+        except ArtworkUnavailable:
+            raise HTTPException(status_code=404, detail="Artwork unavailable") from None
+        return Response(
+            artwork.content,
+            media_type=artwork.media_type,
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
 
     @app.get("/")
     async def landing_page() -> FileResponse:

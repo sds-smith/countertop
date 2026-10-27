@@ -24,6 +24,13 @@ On close, it retries immediately, then backs off exponentially to a five-second
 maximum. Until replacement state arrives, it retains displayed data, freezes
 progress, disables controls, and exposes reconnecting status.
 
+Spotify artwork references are rewritten by the backend to the same-origin
+`GET /art/spotify?url=...` endpoint. That endpoint accepts only approved
+Spotify HTTPS image hosts, does not follow redirects, permits image media types
+only, enforces a five-second upstream timeout and a 2 MiB response limit, and
+uses a bounded 16-entry/8 MiB in-memory cache. Upstream failures return the
+existing safe artwork fallback without exposing the upstream response.
+
 ## Commands
 
 All commands are same-origin `POST` requests to:

@@ -1436,7 +1436,7 @@ short service restart. Run the transfer command from the repository root on the
 development machine:
 
 ```bash
-ssh <user>@countertop.local 'test ! -e ~/countertop/backend.next && mkdir -p ~/countertop/backend.next'
+ssh shawn-smith@countertop.local 'test ! -e ~/countertop/backend.next && mkdir -p ~/countertop/backend.next'
 rsync -a \
   --exclude '.venv/' \
   --exclude 'dist/' \
@@ -1444,7 +1444,7 @@ rsync -a \
   --exclude '.env' \
   --exclude '.env.*' \
   --exclude '.spotify-cache' \
-  backend/ <user>@countertop.local:~/countertop/backend.next/
+  backend/ shawn-smith@countertop.local:~/countertop/backend.next/
 ```
 
 Then run the following on the Pi. The temporary verification environment is

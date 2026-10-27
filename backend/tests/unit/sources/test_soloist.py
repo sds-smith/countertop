@@ -23,7 +23,12 @@ def item() -> dict[str, object]:
             "creators": [{"entity": {"decorations": {"identity": {"name": "Artist"}}}}],
             "parent": {"entity": {"decorations": {"identity": {"name": "Album"}}}},
             "visual_identity": {
-                "cover": [{"size": "default", "url": "https://img/cover"}]
+                "cover": [
+                    {
+                        "size": "default",
+                        "url": "https://i.scdn.co/image/album-cover",
+                    }
+                ]
             },
             "playback": {"duration_ms": 180_000},
         }
@@ -63,7 +68,12 @@ async def test_events_normalize_state_and_ignore_unknown(monkeypatch) -> None:
     assert source.now_playing.position_ms == 1200
     assert source.position_anchor == 12.5
     assert source.now_playing.volume == 44
+    assert source.now_playing.can["volume"] is True
     assert source.now_playing.can["seek"] is True
+    assert (
+        source.now_playing.art_url
+        == "/art/spotify?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Falbum-cover"
+    )
     assert len(emitted) == 2
 
 
@@ -81,6 +91,7 @@ async def test_granular_events_and_malformed_payloads_are_safe() -> None:
     assert source.now_playing.state == "paused"
     assert source.now_playing.position_ms == 0
     assert source.now_playing.volume == 80
+    assert source.now_playing.can["volume"] is True
 
 
 @pytest.mark.asyncio

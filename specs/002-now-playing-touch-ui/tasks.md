@@ -156,6 +156,19 @@ deployment guidance.
 
 ---
 
+## Phase 8: Post-Deployment Remediation
+
+**Purpose**: Resolve capability and artwork contract mismatches observed during
+the physical Pi acceptance pass without weakening source-agnostic controls or
+same-origin browser I/O.
+
+- [X] T037 Add a failing Soloist regression test and derive `can.volume` from valid volume telemetry for the adapter's implemented volume command in `backend/tests/unit/sources/test_soloist.py` and `backend/app/sources/soloist.py`.
+- [X] T038 Add mocked tests and a bounded Spotify artwork proxy restricted to approved HTTPS image hosts, image media types, a five-second timeout, a 2 MiB response limit, and a 16-entry/8 MiB cache in `backend/tests/unit/test_artwork.py` and `backend/app/artwork.py`.
+- [X] T039 Add contract coverage and the same-origin `/art/spotify` route in `backend/tests/contract/test_status_and_static_api.py` and `backend/app/main.py`, then rewrite Soloist artwork references to that route in `backend/app/sources/soloist.py`.
+- [X] T040 Run the complete backend and frontend test, lint, and format gates after the Pi remediation.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 
 import websockets
 
+from app.artwork import spotify_artwork_path
 from app.sources.base import (
     NowPlaying,
     Publisher,
@@ -66,7 +67,7 @@ def _item_fields(item: Any) -> dict[str, Any]:
         "title": _name(item),
         "artist": artist,
         "album": album,
-        "art_url": art_url,
+        "art_url": spotify_artwork_path(art_url),
         "duration_ms": (
             duration if isinstance(duration, int) and duration >= 0 else None
         ),
@@ -131,7 +132,8 @@ class SoloistSource(Source):
             changes.update(_item_fields(event.get("item")))
             changes.update(self._position(event.get("position")))
             volume = event.get("volume")
-            if isinstance(volume, int) and 0 <= volume <= 100:
+            has_volume = isinstance(volume, int) and 0 <= volume <= 100
+            if has_volume:
                 changes["volume"] = volume
             actions = event.get("available_actions") or {}
             if not isinstance(actions, dict):
@@ -144,7 +146,7 @@ class SoloistSource(Source):
                     "next": "skip_next" in actions,
                     "prev": "skip_prev" in actions,
                     "seek": "seek" in actions,
-                    "volume": "set_volume" in actions,
+                    "volume": has_volume,
                 }
             )
             changes["can"] = can
@@ -158,6 +160,9 @@ class SoloistSource(Source):
             volume = event.get("volume")
             if isinstance(volume, int) and 0 <= volume <= 100:
                 changes["volume"] = volume
+                can = dict(self.now_playing.can)
+                can["volume"] = True
+                changes["can"] = can
             else:
                 should_publish = False
         else:

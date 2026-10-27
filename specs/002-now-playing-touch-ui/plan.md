@@ -108,3 +108,11 @@ mocked Node/Playwright coverage, and frontend quality tooling. The final
 automated gates pass with 55 backend tests, 10 pure-client tests, 6 mocked
 browser tests, ESLint, Prettier, and Ruff checks. T036 remains the explicit
 physical Raspberry Pi smoke/performance gate from `quickstart.md`.
+
+Post-deployment Pi validation exposed two backend-contract mismatches: Soloist
+reported valid volume telemetry without advertising `set_volume`, and supplied
+external Spotify artwork URLs while the browser correctly accepted only
+same-origin paths. The remediation derives Soloist volume capability from valid
+telemetry and adds a bounded, host-restricted same-origin artwork proxy/cache.
+The resulting gate passes with 64 backend tests; T036 remains open until the
+updated runtime is redeployed and the physical checks are repeated.
