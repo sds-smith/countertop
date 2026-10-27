@@ -55,5 +55,12 @@ Validated on 2026-10-27:
 - The 800x480 and phone viewport checks reported no horizontal overflow, and
   the implementation adds no dependency, polling loop, or unbounded result
   set beyond the existing plan.
-- Physical Raspberry Pi CPU, memory, and `pw-top` validation remains pending
-  on the target appliance; automated checks do not claim hardware results.
+- A target Raspberry Pi snapshot at 16:22 EDT, after approximately 29 minutes
+  of uptime, reported load averages of 0.36/0.40/0.29, 395 MiB available of
+  905 MiB RAM, 49 MiB of 904 MiB swap in use, 19% root-filesystem use, a
+  temperature of 46.2 C, and no firmware throttling (`throttled=0x0`).
+- In that snapshot, the backend used approximately 1% CPU and 6.4% memory.
+  Soloist used approximately 7.2% CPU and 7.6% memory; Chromium remained the
+  largest consumer, as expected for the kiosk.
+- Interactive checks in steps 1-4 and `pw-top`/audio-xrun confirmation from
+  step 5 were not included in the captured output and remain pending.

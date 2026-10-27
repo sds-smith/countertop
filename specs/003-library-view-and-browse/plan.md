@@ -103,4 +103,7 @@ now provides persistent Now Playing, Home, Library, and Search views with
 bounded explicit requests, safe retries and failures, direct play, track
 queueing, and responsive accessible controls. Automated backend and frontend
 checks pass with mocked external I/O; physical Raspberry Pi resource
-validation remains a deployment-time manual check.
+validation recorded healthy load, memory headroom, temperature, disk use, and
+no firmware throttling after approximately 29 minutes of uptime. Interactive
+UI/recovery checks and `pw-top` audio-xrun confirmation remain deployment-time
+manual checks.
