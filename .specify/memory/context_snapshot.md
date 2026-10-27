@@ -9,9 +9,9 @@ scope decision below — this feature covers only the Now Playing / transport
 subset of that section.
 **Constitution version**: 1.0.0 (ratified 2026-10-21) — unchanged, still
 governing.
-**Snapshot written**: After Phase 5 Planning and Task Generation (GPT-5.6 Terra).
-**Next action**: Start a **new session**, switch to **Claude Sonnet 5**, and
-confirm you want to proceed to Analyze.
+**Snapshot written**: After Phase 6 Analysis (Claude Sonnet 5).
+**Next action**: Start a **new session** and confirm you want to proceed to
+Implement (Phase 7).
 
 ---
 
@@ -22,7 +22,7 @@ confirm you want to proceed to Analyze.
 | 0 — Baseline & Spotify keys | Complete (out of scope for this repo) |
 | 1 — Headless audio (PipeWire, Soloist, shairport-sync) | Complete and validated on physical Pi |
 | 2 — Backend & source adapters | **Complete.** Implemented, tested, merged to `main` (branch `001-backend-and-source-adapters` fast-forwarded into `main`). All Phase 2 exit criteria satisfied. |
-| 3a — Now Playing touch UI (THIS FEATURE) | Discovery, Definition, and Clarification complete; ready for Plan |
+| 3a — Now Playing touch UI (THIS FEATURE) | Discovery through Analysis complete; ready for Implement |
 | 3b — Spotify browse/search + on-screen keyboard (future feature) | Not started; deliberately deferred, see below |
 | 4 — Polish & reliability | Pending |
 
@@ -279,5 +279,42 @@ Reached via Discovery interview; **confirmed/locked by the user**.
   only tracked complexity is dev-only Playwright/ESLint/Prettier, justified by
   browser/accessibility coverage and the required JS lint/format gate. No
   runtime build pipeline or CDN is introduced.
-- **Next action**: Start a **new session**, switch to **Claude Sonnet 5**, and
-  confirm you want to proceed to Analyze.
+- **Next action**: Completed in the Phase 6 record below.
+
+---
+
+## Phase 6 Analysis Record
+
+- **Completed**: 2026-10-27 by Claude Sonnet 5.
+- **Method**: `/speckit-analyze` cross-artifact review of spec.md, plan.md,
+  tasks.md, and `.specify/memory/constitution.md`, cross-checked against the
+  already-implemented backend contract (`backend/app/main.py`,
+  `backend/app/hub.py`) and `contracts/frontend-api.md`/`data-model.md`.
+- **Findings**: 0 critical, 0 high. Two medium findings — FR-010's
+  phone-sized-screen requirement lacked a quantified breakpoint, and
+  FR-011/the control-request contract did not explicitly state non-fatal
+  handling of `409`/`422`/network failures in any task. One medium
+  coverage-quality note — SC-001, SC-002, SC-003, SC-004, and SC-006 express
+  repeated-trial/percentage thresholds that the Playwright/Node task suite
+  validates via single deterministic assertions rather than literal repeated
+  sampling. Two low findings — two edge cases (in-flight request during a
+  source change; a rejected control request) were not explicitly named in any
+  task description, and "Transport capability" (spec.md) vs. `can` (
+  data-model.md) is a cosmetic terminology variance. No constitution
+  violations, no unmapped tasks, and all 18 functional requirements/success
+  criteria trace to at least one task.
+- **Remediation applied**: `spec.md` FR-010 now specifies a 360–430 CSS-pixel
+  portrait phone range with no horizontal scrolling; FR-011 now explicitly
+  requires non-fatal handling of `409`/`422`/network control-request
+  failures. `tasks.md` T012, T017, T020, and T028 were updated to reference
+  these clarified requirements and the two previously-implicit edge cases
+  directly. `quickstart.md` now documents how the statistical success
+  criteria are validated (deterministic CI assertions plus the manual Pi
+  pass for literal repeated-trial confirmation).
+- **Analysis confidence**: 97%. Every finding from the initial pass was
+  resolved by direct edits to spec.md/tasks.md/quickstart.md in this session;
+  the only residual, by-design gap is that SC-001–SC-006's literal
+  repeated-trial statistics are fully exercised only during the manual Pi
+  quickstart pass, not by automated CI.
+- **Next action**: Start a **new session** and confirm you want to proceed to
+  Implement (Phase 7).
