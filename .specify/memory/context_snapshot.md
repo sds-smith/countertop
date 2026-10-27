@@ -9,9 +9,9 @@ scope decision below — this feature covers only the Now Playing / transport
 subset of that section.
 **Constitution version**: 1.0.0 (ratified 2026-10-21) — unchanged, still
 governing.
-**Snapshot written**: After Phase 4 Clarification (GPT-5.6 Sol).
-**Next action**: Start a **new session**, switch to **GPT-5.6 (Terra)**, and
-run `/speckit.plan`.
+**Snapshot written**: After Phase 5 Planning and Task Generation (GPT-5.6 Terra).
+**Next action**: Start a **new session**, switch to **Claude Sonnet 5**, and
+confirm you want to proceed to Analyze.
 
 ---
 
@@ -251,5 +251,33 @@ Reached via Discovery interview; **confirmed/locked by the user**.
 - **Clarification confidence**: 94%. Remaining details such as the unit-test
   runner, vendoring layout, health-request timeout, logging, and localization
   are lower-risk planning decisions or explicitly deferred concerns.
-- **Next action**: Start a new session, select **GPT-5.6 (Terra)**, and run
-  `/speckit.plan`.
+- **Next action**: Completed in the Phase 5 record below.
+
+---
+
+## Phase 5 Planning and Task Generation Record
+
+- **Completed**: 2026-10-27 by GPT-5.6 (Terra).
+- **Artifacts created**: `specs/002-now-playing-touch-ui/plan.md`,
+  `research.md`, `data-model.md`, `contracts/frontend-api.md`,
+  `quickstart.md`, and `tasks.md`; `AGENTS.md` now points to this feature.
+- **Planning decisions resolved**: Node 20's built-in test runner covers pure
+  client logic; Playwright supplies mocked-HTTP/WebSocket browser smoke tests;
+  ESLint and Prettier are dev-only quality gates; local Preact production ESM
+  assets are vendored in `backend/web/vendor/`; and FastAPI serves the
+  co-located frontend under a bounded `/assets` prefix.
+- **Implementation boundary**: Only `backend/app/main.py` (static-asset mount),
+  its contract test, and the planned `backend/web/` assets/tooling may change.
+  No source adapter, hub, API semantics, secret configuration, Soloist
+  loopback behavior, OS kiosk provisioning, browse/search, keyboard, or
+  hardware backlight control is in scope.
+- **Task plan**: 36 dependency-ordered tasks, organized as setup,
+  foundational work, then US1 view, US2 controls, US3 resilience, US4
+  idle/responsive behavior, and validation. Tests are explicitly first in each
+  behavior increment and all browser I/O is mocked.
+- **Constitution result**: Both pre-design and post-design checks pass. The
+  only tracked complexity is dev-only Playwright/ESLint/Prettier, justified by
+  browser/accessibility coverage and the required JS lint/format gate. No
+  runtime build pipeline or CDN is introduced.
+- **Next action**: Start a **new session**, switch to **Claude Sonnet 5**, and
+  confirm you want to proceed to Analyze.

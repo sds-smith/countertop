@@ -184,13 +184,16 @@ underlying control.
   clock/art view after that timeout, and require a wake-only first interaction
   before controls can be activated. Playing state MUST prevent dimming.
 - **FR-010**: The system MUST make the Now Playing display and supported
-  controls usable on both an 800 by 480 countertop display and common
-  phone-sized screens. Every interactive control MUST have an accessible name,
-  a visible keyboard-focus indicator, a minimum 48 by 48 CSS-pixel target, and
-  colors meeting WCAG AA contrast requirements.
+  controls usable on both an 800 by 480 countertop display and phone-sized
+  screens from 360 to 430 CSS pixels wide in portrait orientation, without
+  horizontal scrolling at either size. Every interactive control MUST have an
+  accessible name, a visible keyboard-focus indicator, a minimum 48 by 48
+  CSS-pixel target, and colors meeting WCAG AA contrast requirements.
 - **FR-011**: The system MUST render defined loading, unavailable, and
   missing-artwork fallbacks without exposing credentials, service keys, or
-  implementation errors.
+  implementation errors. Control requests that fail with a `409`, `422`, or
+  network error MUST be treated as non-fatal: the display MUST NOT surface the
+  raw backend error and MUST continue reflecting the next authoritative state.
 - **FR-012**: The system MUST not include music browsing, search, on-screen
   text entry, queue management, or operating-system kiosk provisioning in
   this feature.
