@@ -1,0 +1,99 @@
+import { useEffect, useRef, useState } from "../vendor/hooks.module.js";
+import {
+  EMPTY_PLAYBACK,
+  HEALTH_INTERVAL_MS,
+  normalizePlayback,
+  reconnectDelay,
+} from "../helpers/playback-helpers.js";
+
+function websocketUrl() {
+  const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${location.host}/ws`;
+}
+
+export function usePlaybackConnection() {
+  const [playback, setPlayback] = useState(EMPTY_PLAYBACK);
+  const [receivedAt, setReceivedAt] = useState(null);
+  const [connection, setConnection] = useState("connecting");
+  const [spotifyAvailable, setSpotifyAvailable] = useState(null);
+  const playbackRef = useRef(playback);
+  const connectedRef = useRef(false);
+
+  useEffect(() => {
+    playbackRef.current = playback;
+  }, [playback]);
+
+  useEffect(() => {
+    let stopped = false;
+    let socket = null;
+    let retryTimer = null;
+    let attempt = 0;
+
+    const connect = () => {
+      if (stopped) return;
+      socket = new WebSocket(websocketUrl());
+      socket.addEventListener("message", (event) => {
+        try {
+          const message = JSON.parse(event.data);
+          if (message?.type !== "state" || typeof message.data !== "object") return;
+          const state = normalizePlayback(message.data);
+          playbackRef.current = state;
+          connectedRef.current = true;
+          setPlayback(state);
+          setReceivedAt(performance.now());
+          setConnection("connected");
+          attempt = 0;
+        } catch {}
+      });
+      socket.addEventListener("close", () => {
+        if (stopped) return;
+        connectedRef.current = false;
+        setConnection("disconnected");
+        const delay = reconnectDelay(attempt);
+        attempt += 1;
+        retryTimer = setTimeout(connect, delay);
+      });
+      socket.addEventListener("error", () => socket.close());
+    };
+
+    connect();
+    return () => {
+      stopped = true;
+      clearTimeout(retryTimer);
+      socket?.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const checkHealth = async () => {
+      try {
+        const response = await fetch("/api/health");
+        if (!response.ok) throw new Error("health unavailable");
+        const health = await response.json();
+        if (active) {
+          setSpotifyAvailable(
+            health.soloist_connected === true && health.soloist_logged_in === true,
+          );
+        }
+      } catch {
+        if (active) setSpotifyAvailable(false);
+      }
+    };
+    checkHealth();
+    const timer = setInterval(checkHealth, HEALTH_INTERVAL_MS);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  return {
+    playback,
+    playbackRef,
+    receivedAt,
+    connection,
+    connectedRef,
+    spotifyAvailable,
+  };
+}
