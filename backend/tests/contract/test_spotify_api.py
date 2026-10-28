@@ -255,6 +255,7 @@ def test_contextual_play_validation_and_direct_play_compatibility() -> None:
         ("activate", {}),
         ("play", {"uri": "spotify:album:a"}),
         ("activate", {}),
+        ("set_shuffle", {"enabled": False}),
         ("play", {"uri": "spotify:playlist:p"}),
         ("skip_next", {}),
         ("skip_next", {}),

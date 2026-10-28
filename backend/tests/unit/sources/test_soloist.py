@@ -122,6 +122,11 @@ async def test_transport_commands_match_soloist_protocol() -> None:
         {"type": "command", "command": "activate"},
         {
             "type": "command",
+            "command": "set_shuffle",
+            "enabled": False,
+        },
+        {
+            "type": "command",
             "command": "play",
             "uri": "spotify:playlist:ghi",
         },

@@ -221,6 +221,7 @@ class SoloistSource(Source):
 
     async def play_context(self, context_uri: str, offset: int) -> None:
         await self._command("activate")
+        await self._command("set_shuffle", enabled=False)
         await self._command("play", uri=context_uri)
         # Soloist has no native context offset; ordered skips preserve the context.
         for _ in range(offset):
