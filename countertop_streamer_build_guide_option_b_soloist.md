@@ -1078,13 +1078,14 @@ deployment gate, not a substitute for the mocked automated suite.
 
 ## Phase 3: Chromium kiosk touch UI
 
-> **IMPLEMENTATION STATUS:** Phase 3A and the views-first Phase 3B slice are
+> **IMPLEMENTATION STATUS:** Phase 3A and the Phase 3B browse slice are
 > implemented under `backend/web/` and served by FastAPI. Phase 3B includes
-> Home, Library, Search, bounded browse requests, direct play, track queueing,
-> same-origin artwork normalization, and physical-keyboard search entry. The
-> custom kiosk keyboard and other parts of the original Phase 3 plan are
-> explicitly deferred below. Do not recreate the illustrative top-level
-> `~/countertop/web/` scaffold from older revisions of this guide.
+> Home, Library, Search, playlist/album track-list drill-down, bounded browse
+> requests, direct and contextual play, track queueing, same-origin artwork
+> normalization, and physical-keyboard search entry. The custom kiosk keyboard
+> and other deferred work are listed in Appendix B. Do not recreate the
+> illustrative top-level `~/countertop/web/` scaffold from older revisions of
+> this guide.
 
 ### Phase 3A: Now Playing touchscreen and phone remote (implemented)
 
@@ -1311,16 +1312,17 @@ images or transitions before adding dependencies or visual effects.
 * [ ] Audio does not crackle while artwork changes or controls are used.
 * [ ] The "Spotify unavailable" banner appears when you stop the Soloist service and clears when it returns.
 
-### Phase 3B: Spotify browse/search (views-first slice implemented)
+### Phase 3B: Spotify browse, search, and collection drill-down (implemented)
 
 > **STATUS:** The backend browse, search, play, and queue contracts and the
-> static Preact views are implemented and tested. The deployed slice uses a
-> physical keyboard for search entry. The original Phase 3 plan also included
-> a kiosk on-screen keyboard and deeper library browsing; those items are
-> deferred and are not acceptance criteria for this release.
+> static Preact views are implemented and tested. The deployed UI uses a
+> physical keyboard for search entry, while album and playlist cards open a
+> bounded track-list view. The custom kiosk keyboard remains deferred and is
+> listed in Appendix B.
 
 **Goal:** A listener can browse recent Spotify playback, saved albums, and
-playlists; search tracks, albums, and playlists; start a selected URI; queue a
+playlists; search tracks, albums, and playlists; open a playlist or album to
+inspect bounded track pages; start a selected collection position; queue a
 track; and enter search text with a physical keyboard or a phone's native
 keyboard.
 
@@ -1335,18 +1337,33 @@ Spotify Web API directly or expose the token cache to the browser.
 | Playlists | `GET /api/spotify/playlists` | Render up to 50 normalized playlist cards |
 | Saved albums | `GET /api/spotify/albums` | Render up to 50 normalized album cards |
 | Search | `GET /api/spotify/search?q=...` | Group up to 10 tracks, albums, and playlists per result type |
-| Play selection | `POST /api/spotify/play` with `{"uri":"spotify:..."}` | Accept track, album, or playlist URIs |
+| Collection page | `GET /api/spotify/collections/{kind}/{id}?offset=N` | Return one bounded page of up to 25 normalized entries |
+| Direct play | `POST /api/spotify/play` with `{"uri":"spotify:..."}` | Accept track, album, or playlist URIs |
+| Contextual play | `POST /api/spotify/play` with `{"uri":"spotify:album|playlist:...","offset":N}` | Start the containing collection at the selected playable position |
 | Queue track | `POST /api/spotify/queue` with `{"uri":"spotify:track:..."}` | Offer only for track results |
 
 The backend already bounds and caches these calls: recent playback for two
 minutes, playlists/albums for five minutes, and normalized search queries for
-ten minutes in a 256-entry TTL/LRU cache. The UI must fetch on entry or an
-explicit refresh, not add continuous polling.
+ten minutes in a 256-entry TTL/LRU cache. Collection metadata is cached for
+five minutes and collection pages for one minute. The UI must fetch on entry,
+Load more, Retry, or an explicit refresh, not add continuous polling or fetch
+an entire collection eagerly.
 
 Normalized browse items contain `kind`, `uri`, `name`, `subtitle`, and
 `image`. Backend normalization rewrites approved Spotify image URLs through
 the existing same-origin `/art/spotify?url=...` proxy before returning them.
 Never place arbitrary remote image URLs directly in `<img>` elements.
+
+Collection pages contain a collection header and ordered entries with
+`ordinal`, `uri`, `name`, `artist`, `duration_ms`, and `available`. Region-
+restricted, local, missing, and otherwise unplayable entries remain visible as
+disabled **Unavailable** rows so later entries retain their original
+positions. Playlist and album requests use the authenticated account market.
+Soloist's local WebSocket API does not accept a native context offset, so the
+Spotify adapter loads the collection with the supported URI command and
+advances through ordered playable entries. The UI therefore excludes
+unavailable preceding rows when calculating the number of skips; this keeps a
+selected row aligned even when regional restrictions are present.
 
 #### 3B.2 Add browse and search views without weakening Now Playing
 
@@ -1357,11 +1374,19 @@ runtime application:
   **Library**, and **Search**. Now Playing remains the default route.
 * Home shows recently played items and playlists with explicit loading, empty,
   and safe unavailable states.
-* Library provides Playlists and Albums tabs. The current backend can play a
-  selected playlist or album URI; track-list drill-down requires an additional
-  backend contract and is not implied by this phase.
+* Library provides Playlists and Albums tabs. Album and playlist cards have
+  separate Play and Open actions. Open retains the originating browse state,
+  then shows the collection header, artwork fallback, text-only track rows,
+  disabled unavailable rows, bounded Load more, and inline Retry.
 * Search groups tracks, albums, and playlists. Selecting a result exposes a
-  clear Play action; track results may also expose Queue.
+  clear Play action; album and playlist results also expose Open, while track
+  results may expose Queue.
+* Back from a collection restores the originating Home, Library, or Search
+  view, including its loaded data, tab/query, and scroll position. The
+  drill-down page is discarded so reopening requests the first page again.
+* Selecting a playable drill-down row starts its containing playlist or album
+  at that row. A failed play keeps the loaded list visible for another
+  attempt; no Queue action is added to drill-down rows.
 * Keep the existing WebSocket, health polling, reconnect overlay, and
   capability-gated Now Playing state alive while another view is open.
 * A `409`, `422`, `503`, or network failure remains non-fatal. Show concise
@@ -1390,11 +1415,12 @@ npm ci
 npm run check
 ```
 
-The current recorded results are 65 backend tests, 14 Node tests, and 11
+The current recorded results are 73 backend tests, 19 Node tests, and 14
 mocked Playwright scenarios, with Ruff, ESLint, and Prettier checks passing.
-The tests cover bounded requests, all collection states, scoped Retry, direct
-play, track queue confirmation, navigation, same-origin artwork fallback,
-accessible 48px controls, and the 800x480/phone layouts.
+The tests cover bounded collection pages, unavailable and region-restricted
+entries, playable-position offsets, all collection states, scoped Retry,
+direct/contextual play, track queue confirmation, navigation, same-origin
+artwork fallback, accessible 48px controls, and the 800x480/phone layouts.
 
 #### 3B.4 Validate Phase 3B on the Pi
 
@@ -1416,6 +1442,13 @@ Then validate by touch:
 
 * Navigate among all four views without stopping playback or losing live state.
 * Play one playlist, one album, and one track; queue one track.
+* Open one playlist and one album. Confirm the title, one collection artwork
+  fallback or image, text-only rows, disabled region-unavailable rows, and no
+  row-level Queue actions.
+* Select a playable row after an unavailable row and confirm playback starts
+  at the selected row rather than the following track. Load another page,
+  exercise later-page Retry, then use Back and confirm the originating view
+  and query/tab return intact.
 * Confirm the first interaction from the dim view only wakes the display.
 * Enter, edit, clear, and submit a query with a physical keyboard. Confirm a
   phone uses its native keyboard and has no horizontal scrolling.
@@ -1424,10 +1457,17 @@ Then validate by touch:
 
 #### Phase 3B exit criteria
 
+The automated implementation and mocked test criteria below are complete. The
+Pi-specific memory, audio, and touch checks remain unchecked until they are
+performed on the target appliance.
+
 * [ ] Home, Library, and Search have loading, empty, success, and safe failure
   states.
 * [ ] Playlist, album, and track selections invoke the intended validated play
-  command.
+  command; collection rows start at the selected playable position.
+* [ ] Playlist and album cards provide Open actions with bounded track pages,
+  unavailable-row handling, artwork fallback, Load more, Retry, and Back
+  restoration.
 * [ ] Queue is available for tracks only and invokes the validated queue command.
 * [ ] Physical-keyboard search works, and phone search uses the native keyboard
   without layout overflow.
@@ -1435,28 +1475,6 @@ Then validate by touch:
 * [ ] Now Playing state, reconnect, health, idle, and capability rules remain
   intact.
 * [ ] Pi memory/CPU remain acceptable and `pw-top` shows no audio xruns.
-
-#### 3B.5 Deferred parts of the original Phase 3 plan
-
-These items were intentionally removed from the implemented views-first slice.
-Do not report them as missing acceptance work for the current release:
-
-* **Kiosk on-screen keyboard:** A custom QWERTY Preact keyboard for the
-  800x480 touchscreen, including focus restoration, wake-only behavior, and
-  48px accessible keys. The current kiosk requires a physical keyboard for
-  search; phones use their native keyboard.
-* **Playlist and album track-list drill-down:** Opening an album or playlist
-  currently starts playback directly. A track-list screen needs an additional
-  backend contract, bounded result model, artwork/state handling, and new
-  acceptance coverage.
-* **New source-specific browse behavior:** Phase 3B does not add NAS/MPD
-  library behavior, Pandora station controls, or any other music-source
-  browsing. Playback transport remains capability-gated and source-agnostic;
-  NAS/MPD remains the separate deferred work in Appendix B.
-* **New routing or contract shapes:** The slice intentionally keeps root-level
-  in-memory view state and the existing browse/play/queue API shapes. A router,
-  history-backed navigation, or new provider contract is deferred unless a
-  later feature requires it.
 
 ---
 
@@ -1612,6 +1630,28 @@ Pandora offers no public registration for hobbyist developers, so any richer con
 * Hardware volume knob via a rotary encoder on free GPIO pins (check which pins the DAC HAT leaves exposed).
 * A second headless Soloist endpoint on a Pi Zero 2 W elsewhere in the house; each device needs its own paired session.
 
+### B.4 Kiosk on-screen keyboard
+
+The deployed kiosk uses a physical keyboard for search and phones use their
+native keyboard. A future touchscreen-only pass may add a custom QWERTY Preact
+keyboard for the 800x480 display, including focus restoration, wake-only
+behavior, and 48px accessible keys. This is deferred work, not a Phase 3
+acceptance failure.
+
+### B.5 Additional source-specific browse behavior
+
+Phase 3 does not add NAS/MPD library behavior, Pandora station controls, or
+other music-source browsing. Playback transport remains capability-gated and
+source-agnostic. NAS/MPD work is described in B.1; richer Pandora control
+remains optional because it would rely on fragile or unofficial integrations.
+
+### B.6 Routing and expanded contract shapes
+
+The current frontend intentionally keeps root-level in-memory view state and
+the existing browse/play/queue API boundaries. A router, history-backed
+navigation, or a broader provider contract remains deferred until a later
+feature requires durable URLs, deep links, or cross-source browsing.
+
 ---
 
 ## Appendix C: Reverting to Option A
@@ -1634,8 +1674,8 @@ The update procedures below apply only after section 2.6 has created and
 enabled `countertop.service` on the Pi. Do not run their `systemctl` or
 directory-swap commands on the development machine. For an initial deployment,
 continue through sections 2.3, 2.6, and Phase 3A; then complete the implemented
-Phase 3B browse/search validation. The deferred Phase 3 items are listed in
-section 3B.5 and are not required for this deployment.
+Phase 3B browse/search/drill-down validation. The deferred Phase 3 items are
+listed in Appendix B and are not required for this deployment.
 
 The touch UI is part of the backend deployment under `backend/web/`. Both
 update procedures below transfer its HTML, CSS, JavaScript, and checked-in
