@@ -107,6 +107,7 @@ async def test_transport_commands_match_soloist_protocol() -> None:
     await source.seek(123)
     await source.set_volume(50)
     await source.play_uri("spotify:album:abc")
+    await source.play_context("spotify:playlist:ghi", 12)
     await source.add_to_queue("spotify:track:def")
 
     assert websocket.sent == [
@@ -118,6 +119,13 @@ async def test_transport_commands_match_soloist_protocol() -> None:
         {"type": "command", "command": "set_volume", "volume": 50},
         {"type": "command", "command": "activate"},
         {"type": "command", "command": "play", "uri": "spotify:album:abc"},
+        {"type": "command", "command": "activate"},
+        {
+            "type": "command",
+            "command": "play",
+            "context_uri": "spotify:playlist:ghi",
+            "offset": 12,
+        },
         {
             "type": "command",
             "command": "add_to_queue",

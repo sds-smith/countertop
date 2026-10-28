@@ -219,5 +219,9 @@ class SoloistSource(Source):
         await self._command("activate")
         await self._command("play", uri=uri)
 
+    async def play_context(self, context_uri: str, offset: int) -> None:
+        await self._command("activate")
+        await self._command("play", context_uri=context_uri, offset=offset)
+
     async def add_to_queue(self, uri: str) -> None:
         await self._command("add_to_queue", uri=uri)

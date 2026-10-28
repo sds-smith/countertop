@@ -6,10 +6,12 @@ import re
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 import spotipy
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
-from pydantic import BaseModel
+from fastapi import Path as ApiPath
+from pydantic import BaseModel, Field
 from starlette.responses import FileResponse, Response
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
@@ -27,6 +29,7 @@ WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
 
 class SpotifyUri(BaseModel):
     uri: str
+    offset: int | None = Field(default=None, ge=0, strict=True)
 
 
 def create_browse(settings: Settings) -> Browse:
@@ -187,6 +190,26 @@ def create_app(
                 status_code=503, detail="Spotify search unavailable"
             ) from None
 
+    @app.get("/api/spotify/collections/{kind}/{collection_id}")
+    async def spotify_collection(
+        request: Request,
+        kind: Literal["playlist", "album"],
+        collection_id: str = ApiPath(pattern=r"^[A-Za-z0-9]+$"),
+        offset: int = Query(default=0, ge=0),
+    ):
+        browse_service: Browse = request.app.state.browse
+        try:
+            return await browse_service.collection_page(
+                kind,
+                collection_id,
+                offset=offset,
+            )
+        except Exception:
+            logger.warning("Spotify collection request failed")
+            raise HTTPException(
+                status_code=503, detail="Spotify browse unavailable"
+            ) from None
+
     def spotify_source(request: Request):
         source = request.app.state.hub.sources.get("spotify")
         if source is None or not getattr(source, "connected", False):
@@ -195,11 +218,17 @@ def create_app(
 
     @app.post("/api/spotify/play")
     async def spotify_play(request: Request, payload: SpotifyUri) -> dict[str, bool]:
-        if SPOTIFY_URI.fullmatch(payload.uri) is None:
+        match = SPOTIFY_URI.fullmatch(payload.uri)
+        if match is None or (
+            payload.offset is not None and match.group(1) not in {"album", "playlist"}
+        ):
             raise HTTPException(status_code=422, detail="Invalid Spotify URI")
         source = spotify_source(request)
         try:
-            await source.play_uri(payload.uri)
+            if payload.offset is None:
+                await source.play_uri(payload.uri)
+            else:
+                await source.play_context(payload.uri, payload.offset)
         except Exception:
             logger.warning("Spotify play request failed")
             raise HTTPException(status_code=503, detail="Spotify unavailable") from None

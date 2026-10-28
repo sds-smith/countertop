@@ -44,6 +44,34 @@ const browseItems = {
   },
 };
 
+const playlistPage = {
+  collection: {
+    kind: "playlist",
+    uri: "spotify:playlist:p",
+    name: "Kitchen Mix",
+    image: "/art/spotify?url=approved-playlist",
+  },
+  items: [
+    {
+      ordinal: 0,
+      uri: "spotify:track:t",
+      name: "Hard Sun",
+      artist: "Eddie Vedder",
+      duration_ms: 311_000,
+      available: true,
+    },
+    {
+      ordinal: 1,
+      uri: null,
+      name: "Unavailable",
+      artist: "Unknown artist",
+      duration_ms: null,
+      available: false,
+    },
+  ],
+  next_offset: 25,
+};
+
 async function openWithMocks(page, options = {}) {
   const sockets = [];
   const commands = [];
@@ -530,4 +558,184 @@ test("browse images stay same-origin and primary navigation remains accessible",
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true);
+});
+
+test("opens collection cards from browse origins and starts contextual playback", async ({
+  page,
+}) => {
+  const mock = await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/recent": { body: [] },
+      "GET /api/spotify/playlists": { body: [browseItems.playlist] },
+      "GET /api/spotify/albums": { body: [browseItems.album] },
+      "GET /api/spotify/search": {
+        body: {
+          tracks: [browseItems.track],
+          albums: [browseItems.album],
+          playlists: [browseItems.playlist],
+        },
+      },
+      "GET /api/spotify/collections/playlist/p": { body: playlistPage },
+      "GET /api/spotify/collections/album/a": {
+        body: {
+          ...playlistPage,
+          collection: {
+            ...playlistPage.collection,
+            kind: "album",
+            uri: "spotify:album:a",
+            name: "Into the Wild",
+            image: null,
+          },
+          next_offset: null,
+        },
+      },
+    },
+  });
+
+  await page.getByRole("button", { name: "Home" }).click();
+  let collectionInteractions = 0;
+  collectionInteractions += 1;
+  await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
+  await expect(page.getByRole("heading", { name: "Kitchen Mix" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play Hard Sun" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Unavailable" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /Queue/ })).toHaveCount(0);
+  collectionInteractions += 1;
+  await page.getByRole("button", { name: "Play Hard Sun" }).click();
+  expect(collectionInteractions).toBeLessThanOrEqual(3);
+  expect(mock.spotifyRequests.at(-1)).toMatchObject({
+    key: "POST /api/spotify/play",
+    body: { uri: "spotify:playlist:p", offset: 0 },
+  });
+
+  await page.getByRole("button", { name: "Back to Home" }).click();
+  await page.getByRole("button", { name: "Play Kitchen Mix" }).click();
+  expect(mock.spotifyRequests.at(-1)).toMatchObject({
+    key: "POST /api/spotify/play",
+    body: { uri: "spotify:playlist:p" },
+  });
+
+  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("tab", { name: "Albums" }).click();
+  await page.getByRole("button", { name: "Open Into the Wild" }).click();
+  await expect(page.getByRole("heading", { name: "Into the Wild" })).toBeVisible();
+  await expect(page.getByTestId("detail-art-placeholder")).toBeVisible();
+  await page.getByRole("button", { name: "Back to Library" }).click();
+  await expect(page.getByRole("tab", { name: "Albums" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("button", { name: "Open Into the Wild" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Search" }).click();
+  await page.getByRole("searchbox", { name: "Search music" }).fill("Kitchen");
+  await page.getByRole("button", { name: "Submit search" }).click();
+  await page.getByRole("button", { name: "Queue Hard Sun" }).click();
+  await expect(page.getByRole("status")).toContainText("Hard Sun queued");
+  await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
+  await expect(page.getByRole("heading", { name: "Kitchen Mix" })).toBeVisible();
+  expect(
+    mock.spotifyRequests.filter((request) => request.key === "POST /api/spotify/queue"),
+  ).toHaveLength(1);
+  await page.getByRole("button", { name: "Back to Search" }).click();
+  await expect(page.getByRole("searchbox", { name: "Search music" })).toHaveValue(
+    "Kitchen",
+  );
+  await expect(page.getByRole("button", { name: "Open Kitchen Mix" })).toBeVisible();
+});
+
+test("collection paging appends once and retries later-page failures", async ({
+  page,
+}) => {
+  const secondPage = {
+    ...playlistPage,
+    items: [
+      {
+        ...playlistPage.items[0],
+        ordinal: 25,
+        uri: "spotify:track:s",
+        name: "Society",
+      },
+    ],
+    next_offset: null,
+  };
+  const mock = await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/playlists": { body: [browseItems.playlist] },
+      "GET /api/spotify/recent": { body: [] },
+      "GET /api/spotify/collections/playlist/p": [
+        { body: playlistPage },
+        { status: 503, body: { detail: "hidden provider detail" } },
+        { body: secondPage },
+      ],
+    },
+  });
+
+  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
+  await page.getByRole("button", { name: "Load more tracks" }).click();
+  await expect(page.getByText("Could not load more tracks.")).toBeVisible();
+  await expect(page.getByText("Hard Sun")).toBeVisible();
+  await expect(page.getByText("hidden provider detail")).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry tracks" }).click();
+  await expect(page.getByRole("button", { name: "Play Society" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Load more tracks" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Play Hard Sun" })).toHaveCount(1);
+
+  expect(
+    mock.spotifyRequests.filter(
+      (request) =>
+        request.key === "GET /api/spotify/collections/playlist/p" &&
+        request.search === "?offset=25",
+    ),
+  ).toHaveLength(2);
+});
+
+test("Back restores origin state and detail recovery states remain explicit", async ({
+  page,
+}) => {
+  const mock = await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/playlists": { body: [browseItems.playlist] },
+      "GET /api/spotify/recent": { body: [] },
+      "GET /api/spotify/collections/playlist/p": [
+        { delay: 300, body: { ...playlistPage, items: [], next_offset: null } },
+        { status: 503, body: { detail: "secret" } },
+        {
+          body: {
+            ...playlistPage,
+            items: [{ ...playlistPage.items[1], ordinal: 0 }],
+            next_offset: null,
+          },
+        },
+      ],
+    },
+  });
+
+  await page.getByRole("button", { name: "Home" }).click();
+  await page.evaluate(() => {
+    document.body.style.minHeight = "1600px";
+  });
+  await page.getByRole("button", { name: "Open Kitchen Mix" }).evaluate((button) => {
+    window.scrollTo(0, 60);
+    button.click();
+  });
+  await expect(page.getByText("Loading tracks...")).toBeVisible();
+  await expect(page.getByText("This collection is empty.")).toBeVisible();
+  await page.getByRole("button", { name: "Back to Home" }).click();
+  await expect(page.getByRole("button", { name: "Open Kitchen Mix" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(60);
+
+  await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
+  await expect(page.getByText("This collection is unavailable.")).toBeVisible();
+  await expect(page.getByText("secret")).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry collection" }).click();
+  await expect(page.getByRole("button", { name: "Unavailable" })).toBeDisabled();
+  await expect(page.getByText("This collection is empty.")).toHaveCount(0);
+
+  expect(
+    mock.spotifyRequests.filter(
+      (request) => request.key === "GET /api/spotify/collections/playlist/p",
+    ),
+  ).toHaveLength(3);
 });

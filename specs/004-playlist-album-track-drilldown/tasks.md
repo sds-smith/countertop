@@ -18,7 +18,7 @@ dependency is required.
 **Purpose**: Establish the feature's executable verification baseline without
 changing runtime behavior.
 
-- [ ] T001 Verify and record the focused pytest and web test commands from `specs/004-playlist-album-track-drilldown/quickstart.md` before writing feature code.
+- [X] T001 Verify and record the focused pytest and web test commands from `specs/004-playlist-album-track-drilldown/quickstart.md` before writing feature code.
 
 ---
 
@@ -27,9 +27,9 @@ changing runtime behavior.
 **Purpose**: Prepare shared, mock-only fixtures and safe pure-function seams
 that all drill-down stories need.
 
-- [ ] T002 [P] Extend fake Spotipy response fixtures for playlist and album detail calls in `backend/tests/unit/test_browse.py`.
-- [ ] T003 [P] Extend the API test `BrowseClient` fake without external I/O in `backend/tests/contract/test_spotify_api.py`.
-- [ ] T004 [P] Extend route/WebSocket mock response selection for collection-page requests in `backend/web/tests/now-playing.spec.js`.
+- [X] T002 [P] Extend fake Spotipy response fixtures for playlist and album detail calls in `backend/tests/unit/test_browse.py`.
+- [X] T003 [P] Extend the API test `BrowseClient` fake without external I/O in `backend/tests/contract/test_spotify_api.py`.
+- [X] T004 [P] Extend route/WebSocket mock response selection for collection-page requests in `backend/web/tests/now-playing.spec.js`.
 
 **Checkpoint**: All foundations are local mocks only; no user-story runtime
 code is implemented before its focused tests fail.
@@ -49,20 +49,20 @@ Soloist command; direct card Play still calls the current URI-only contract.
 
 ### Tests for User Story 1 - write and observe failure first
 
-- [ ] T005 [P] [US1] Add failing normalization tests for first collection pages, safe artwork paths, metadata fallbacks, and unavailable ordinal retention in `backend/tests/unit/test_browse.py`.
-- [ ] T006 [P] [US1] Add failing API contract tests for `GET /api/spotify/collections/{kind}/{id}` and URI-only versus contextual `POST /api/spotify/play` validation in `backend/tests/contract/test_spotify_api.py`.
-- [ ] T007 [P] [US1] Add a failing contextual-play command test with `context_uri` and `offset` fields in `backend/tests/unit/sources/test_soloist.py`.
-- [ ] T008 [P] [US1] Add failing detail-page, entry, and same-origin artwork normalizer/state tests in `backend/web/tests/client-core.test.js`.
-- [ ] T009 [P] [US1] Add failing mocked Playwright flows for Open controls and playable/unavailable track selection from Home, Library, and Search, asserting the Open-to-contextual-playback flow completes within three listener interactions (SC-001), that drill-down track rows render with no Queue action (FR-006), and that Search's existing per-track Queue button and behavior are unaffected, in `backend/web/tests/now-playing.spec.js`.
+- [X] T005 [P] [US1] Add failing normalization tests for first collection pages, safe artwork paths, metadata fallbacks, and unavailable ordinal retention in `backend/tests/unit/test_browse.py`.
+- [X] T006 [P] [US1] Add failing API contract tests for `GET /api/spotify/collections/{kind}/{id}` and URI-only versus contextual `POST /api/spotify/play` validation in `backend/tests/contract/test_spotify_api.py`.
+- [X] T007 [P] [US1] Add a failing contextual-play command test with `context_uri` and `offset` fields in `backend/tests/unit/sources/test_soloist.py`.
+- [X] T008 [P] [US1] Add failing detail-page, entry, and same-origin artwork normalizer/state tests in `backend/web/tests/client-core.test.js`.
+- [X] T009 [P] [US1] Add failing mocked Playwright flows for Open controls and playable/unavailable track selection from Home, Library, and Search, asserting the Open-to-contextual-playback flow completes within three listener interactions (SC-001), that drill-down track rows render with no Queue action (FR-006), and that Search's existing per-track Queue button and behavior are unaffected, in `backend/web/tests/now-playing.spec.js`.
 
 ### Implementation for User Story 1
 
-- [ ] T010 [US1] Add validated collection URI parsing, first-page metadata/entry normalization, 25-entry page retrieval, and same-origin collection artwork conversion in `backend/app/browse.py`.
-- [ ] T011 [US1] Add the collection-page route, page error mapping, and optional non-negative album/playlist playback offset validation in `backend/app/main.py`.
-- [ ] T012 [US1] Add the loopback Soloist contextual-play method that activates then sends the collection URI and ordinal without changing generic `Source` transport capabilities in `backend/app/sources/soloist.py`.
-- [ ] T013 [US1] Add safe collection-detail-page normalizers and initial drill-down state transitions, named distinctly from the existing generic `beginCollectionRequest`/`completeCollectionRequest`/`failCollectionRequest` browse-list helpers (e.g. `beginDetailRequest`/`completeDetailRequest`/`failDetailRequest` operating on a `DrillDownState` shape) so the two "collection" concepts are never conflated, in `backend/web/client-core.js`.
-- [ ] T014 [US1] Add card Open affordances, origin capture, initial detail loading, title/artwork fallback, text-only track rows with no Queue action (FR-006), disabled unavailable rows, and contextual playback error retention in `backend/web/app.js`.
-- [ ] T015 [US1] Add 48px touch-safe Open, Back, collection-header, and track-row styles without per-track artwork in `backend/web/app.css`.
+- [X] T010 [US1] Add validated collection URI parsing, first-page metadata/entry normalization, 25-entry page retrieval, and same-origin collection artwork conversion in `backend/app/browse.py`.
+- [X] T011 [US1] Add the collection-page route, page error mapping, and optional non-negative album/playlist playback offset validation in `backend/app/main.py`.
+- [X] T012 [US1] Add the loopback Soloist contextual-play method that activates then sends the collection URI and ordinal without changing generic `Source` transport capabilities in `backend/app/sources/soloist.py`.
+- [X] T013 [US1] Add safe collection-detail-page normalizers and initial drill-down state transitions, named distinctly from the existing generic `beginCollectionRequest`/`completeCollectionRequest`/`failCollectionRequest` browse-list helpers (e.g. `beginDetailRequest`/`completeDetailRequest`/`failDetailRequest` operating on a `DrillDownState` shape) so the two "collection" concepts are never conflated, in `backend/web/client-core.js`.
+- [X] T014 [US1] Add card Open affordances, origin capture, initial detail loading, title/artwork fallback, text-only track rows with no Queue action (FR-006), disabled unavailable rows, and contextual playback error retention in `backend/web/app.js`.
+- [X] T015 [US1] Add 48px touch-safe Open, Back, collection-header, and track-row styles without per-track artwork in `backend/web/app.css`.
 
 **Checkpoint**: User Story 1 works independently with cards retaining direct
 Play, and all T005-T009 tests pass using mocks only.
@@ -80,18 +80,18 @@ and preserves the initial page plus inline Retry when the second request fails.
 
 ### Tests for User Story 2 - write and observe failure first
 
-- [ ] T016 [P] [US2] Add failing pagination, `next_offset`, 60-second page-cache key/TTL, and 256-entry LRU-bound tests in `backend/tests/unit/test_browse.py`.
-- [ ] T017 [P] [US2] Add failing contract tests for default/explicit offsets, 25-entry limits, final-page null offset, invalid offsets, and generic later-page failures in `backend/tests/contract/test_spotify_api.py`.
-- [ ] T018 [P] [US2] Add failing append, duplicate-pending-request, later-page-error, and retry reducer tests in `backend/web/tests/client-core.test.js`.
-- [ ] T019 [P] [US2] Add failing mocked Playwright Load more, final-page, later-page retry, and no-duplicate-row flows in `backend/web/tests/now-playing.spec.js`.
+- [X] T016 [P] [US2] Add failing pagination, `next_offset`, 60-second page-cache key/TTL, and 256-entry LRU-bound tests in `backend/tests/unit/test_browse.py`.
+- [X] T017 [P] [US2] Add failing contract tests for default/explicit offsets, 25-entry limits, final-page null offset, invalid offsets, and generic later-page failures in `backend/tests/contract/test_spotify_api.py`.
+- [X] T018 [P] [US2] Add failing append, duplicate-pending-request, later-page-error, and retry reducer tests in `backend/web/tests/client-core.test.js`.
+- [X] T019 [P] [US2] Add failing mocked Playwright Load more, final-page, later-page retry, and no-duplicate-row flows in `backend/web/tests/now-playing.spec.js`.
 
 ### Implementation for User Story 2
 
-- [ ] T020 [US2] Add offset-aware playlist/album page fetching with distinct metadata/page cache keys, 60-second page TTL, and `next_offset` calculation in `backend/app/browse.py`.
-- [ ] T021 [US2] Complete bounded page response validation and offset forwarding in `backend/app/main.py`.
-- [ ] T022 [US2] Add immutable append, in-flight request guard, later-page error, and retry state helpers in `backend/web/client-core.js`.
-- [ ] T023 [US2] Wire Load more and Retry to the next saved offset, preserving rendered rows and preventing concurrent requests in `backend/web/app.js`.
-- [ ] T024 [US2] Add responsive Load more and inline retry/error layout in `backend/web/app.css`.
+- [X] T020 [US2] Add offset-aware playlist/album page fetching with distinct metadata/page cache keys, 60-second page TTL, and `next_offset` calculation in `backend/app/browse.py`.
+- [X] T021 [US2] Complete bounded page response validation and offset forwarding in `backend/app/main.py`.
+- [X] T022 [US2] Add immutable append, in-flight request guard, later-page error, and retry state helpers in `backend/web/client-core.js`.
+- [X] T023 [US2] Wire Load more and Retry to the next saved offset, preserving rendered rows and preventing concurrent requests in `backend/web/app.js`.
+- [X] T024 [US2] Add responsive Load more and inline retry/error layout in `backend/web/app.css`.
 
 **Checkpoint**: User Stories 1 and 2 both pass their focused mock-only tests;
 the UI renders only fetched 25-entry pages and has no infinite scroll.
@@ -111,14 +111,14 @@ state without leaking provider detail.
 
 ### Tests for User Story 3 - write and observe failure first
 
-- [ ] T025 [P] [US3] Add failing client state tests that distinguish empty from all-unavailable entries and clear one visit's detail state on Back in `backend/web/tests/client-core.test.js`.
-- [ ] T026 [P] [US3] Add failing Playwright flows for preserved Home/Library/Search state and scroll, loading/empty/unavailable detail panels, Back, and collection artwork fallback in `backend/web/tests/now-playing.spec.js`.
+- [X] T025 [P] [US3] Add failing client state tests that distinguish empty from all-unavailable entries and clear one visit's detail state on Back in `backend/web/tests/client-core.test.js`.
+- [X] T026 [P] [US3] Add failing Playwright flows for preserved Home/Library/Search state and scroll, loading/empty/unavailable detail panels, Back, and collection artwork fallback in `backend/web/tests/now-playing.spec.js`.
 
 ### Implementation for User Story 3
 
-- [ ] T027 [US3] Add explicit first-page loading, empty, unavailable, and Back-reset state transitions in `backend/web/client-core.js`.
-- [ ] T028 [US3] Capture origin view/scroll before Open, restore it after Back, discard visit-only pages, and render safe recovery panels in `backend/web/app.js`.
-- [ ] T029 [US3] Add resilient detail-state and artwork-fallback styling that preserves touch targets and avoids horizontal overflow in `backend/web/app.css`.
+- [X] T027 [US3] Add explicit first-page loading, empty, unavailable, and Back-reset state transitions in `backend/web/client-core.js`.
+- [X] T028 [US3] Capture origin view/scroll before Open, restore it after Back, discard visit-only pages, and render safe recovery panels in `backend/web/app.js`.
+- [X] T029 [US3] Add resilient detail-state and artwork-fallback styling that preserves touch targets and avoids horizontal overflow in `backend/web/app.css`.
 
 **Checkpoint**: All three user stories are independently testable with no live
 Spotify, Soloist, artwork, or device I/O.
@@ -130,9 +130,9 @@ Spotify, Soloist, artwork, or device I/O.
 **Purpose**: Validate the full behavior, source boundaries, resource limits,
 and documentation before merge.
 
-- [ ] T030 [P] Run the full Python suite, Ruff lint, and Ruff format check from `backend/pyproject.toml`.
-- [ ] T031 [P] Run `npm run check` for unit, Playwright, ESLint, and Prettier verification in `backend/web/package.json`.
-- [ ] T032 Verify all response artwork remains same-origin, errors contain no upstream detail, `/api/control`, `Source`, `Hub`, and live Now Playing behavior are unchanged, and the existing `POST /api/spotify/queue` route and Search per-track Queue behavior are unaffected (FR-006) in `backend/app/main.py`.
+- [X] T030 [P] Run the full Python suite, Ruff lint, and Ruff format check from `backend/pyproject.toml`.
+- [X] T031 [P] Run `npm run check` for unit, Playwright, ESLint, and Prettier verification in `backend/web/package.json`.
+- [X] T032 Verify all response artwork remains same-origin, errors contain no upstream detail, `/api/control`, `Source`, `Hub`, and live Now Playing behavior are unchanged, and the existing `POST /api/spotify/queue` route and Search per-track Queue behavior are unaffected (FR-006) in `backend/app/main.py`.
 - [ ] T033 Perform the documented Pi 3B+ 800x480/portrait and `free -m`/`pw-top` manual acceptance checks in `specs/004-playlist-album-track-drilldown/quickstart.md`.
 
 ## Dependencies and Execution Order

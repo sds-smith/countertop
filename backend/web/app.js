@@ -3,22 +3,29 @@ import { useEffect, useRef, useState } from "./vendor/hooks.module.js";
 
 import {
   EMPTY_COLLECTION,
+  EMPTY_DRILL_DOWN,
   HEALTH_INTERVAL_MS,
   beginCollectionRequest,
+  beginDetailRequest,
+  clearDetailState,
   completeCollectionRequest,
+  completeDetailRequest,
   consumeWake,
   currentProgress,
   failCollectionRequest,
+  failDetailRequest,
   formatTime,
   idleModeAt,
   maySend,
   normalizeBrowseItems,
+  normalizeCollectionPage,
   normalizePlayback,
   normalizeSearchQuery,
   normalizeSearchResponse,
   reconnectDelay,
   releaseSeek,
   updateVolumeThrottle,
+  withPlaybackError,
 } from "./client-core.js";
 
 const EMPTY_PLAYBACK = normalizePlayback({});
@@ -47,6 +54,10 @@ function newCollection() {
   return { ...EMPTY_COLLECTION, items: [] };
 }
 
+function newDetail() {
+  return { ...EMPTY_DRILL_DOWN, items: [] };
+}
+
 function App() {
   const [view, setView] = useState("now-playing");
   const [playback, setPlayback] = useState(EMPTY_PLAYBACK);
@@ -72,6 +83,8 @@ function App() {
   });
   const [actionMessage, setActionMessage] = useState("");
   const [queueNotice, setQueueNotice] = useState("");
+  const [detail, setDetail] = useState(newDetail);
+  const [detailArtFailed, setDetailArtFailed] = useState(false);
   const playbackRef = useRef(playback);
   const connectedRef = useRef(false);
   const volumeThrottleRef = useRef(null);
@@ -79,6 +92,9 @@ function App() {
   const queueTimerRef = useRef(null);
   const lastInteractionRef = useRef(performance.now());
   const dimViewRef = useRef(null);
+  const detailRef = useRef(detail);
+  const detailVisitRef = useRef(0);
+  const detailPendingRef = useRef(false);
 
   useEffect(() => {
     playbackRef.current = playback;
@@ -87,6 +103,10 @@ function App() {
       setIdleMode("active");
     }
   }, [playback]);
+
+  useEffect(() => {
+    detailRef.current = detail;
+  }, [detail]);
 
   useEffect(() => {
     setArtFailed(false);
@@ -304,6 +324,99 @@ function App() {
     }
   };
 
+  const requestDetailPage = async (request) => {
+    if (detailPendingRef.current) return;
+    const pending = Symbol("detail request");
+    detailPendingRef.current = pending;
+    const visit = detailVisitRef.current;
+    setDetail((current) => beginDetailRequest(current, request));
+    const query = request.offset > 0 ? `?offset=${request.offset}` : "";
+    try {
+      const response = await fetch(
+        `/api/spotify/collections/${request.kind}/${request.id}${query}`,
+      );
+      if (!response.ok) throw new Error("collection unavailable");
+      const page = normalizeCollectionPage(await response.json());
+      if (page === null) throw new Error("invalid collection response");
+      if (visit === detailVisitRef.current) {
+        setDetail((current) => completeDetailRequest(current, page));
+      }
+    } catch {
+      if (visit === detailVisitRef.current) {
+        setDetail((current) => failDetailRequest(current));
+      }
+    } finally {
+      if (detailPendingRef.current === pending) {
+        detailPendingRef.current = null;
+      }
+    }
+  };
+
+  const openDetail = (item) => {
+    const match = item.uri.match(/^spotify:(playlist|album):([A-Za-z0-9]+)$/);
+    if (!match) return;
+    const origin = { view, scrollY: window.scrollY };
+    detailVisitRef.current += 1;
+    detailPendingRef.current = null;
+    setDetailArtFailed(false);
+    setActionMessage("");
+    setView("detail");
+    void requestDetailPage({
+      kind: match[1],
+      id: match[2],
+      offset: 0,
+      origin,
+    });
+  };
+
+  const loadMoreDetail = () => {
+    const current = detailRef.current;
+    const match = current.collection?.uri.match(
+      /^spotify:(playlist|album):([A-Za-z0-9]+)$/,
+    );
+    if (!match || current.nextOffset === null) return;
+    void requestDetailPage({
+      kind: match[1],
+      id: match[2],
+      offset: current.nextOffset,
+    });
+  };
+
+  const retryDetail = () => {
+    const request = detailRef.current.request;
+    if (request) void requestDetailPage(request);
+  };
+
+  const backFromDetail = () => {
+    const origin = detailRef.current.origin;
+    detailVisitRef.current += 1;
+    detailPendingRef.current = null;
+    setDetail(clearDetailState());
+    setView(origin?.view ?? "home");
+    requestAnimationFrame(() => window.scrollTo(0, origin?.scrollY ?? 0));
+  };
+
+  const playDetailEntry = async (entry) => {
+    const collection = detailRef.current.collection;
+    if (!entry.available || !collection) return;
+    setDetail((current) => withPlaybackError(current));
+    try {
+      const response = await fetch("/api/spotify/play", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          uri: collection.uri,
+          offset: entry.ordinal,
+        }),
+      });
+      if (!response.ok) throw new Error("playback unavailable");
+    } catch {
+      setDetail((current) =>
+        withPlaybackError(current, "Could not start playback. Try again."),
+      );
+    }
+  };
+
   const submitSearch = async (event, retryQuery = null) => {
     event?.preventDefault();
     const query = normalizeSearchQuery(retryQuery ?? searchDraft);
@@ -357,25 +470,26 @@ function App() {
         { class: "health-banner", role: "status" },
         "Spotify playback is unavailable",
       ),
-    h(
-      "nav",
-      { class: "primary-nav", "aria-label": "Primary navigation" },
-      VIEWS.map(([key, label]) =>
-        h(
-          "button",
-          {
-            class: `nav-button${view === key ? " active" : ""}`,
-            type: "button",
-            "aria-current": view === key ? "page" : undefined,
-            onClick: () => {
-              setActionMessage("");
-              setView(key);
+    view !== "detail" &&
+      h(
+        "nav",
+        { class: "primary-nav", "aria-label": "Primary navigation" },
+        VIEWS.map(([key, label]) =>
+          h(
+            "button",
+            {
+              class: `nav-button${view === key ? " active" : ""}`,
+              type: "button",
+              "aria-current": view === key ? "page" : undefined,
+              onClick: () => {
+                setActionMessage("");
+                setView(key);
+              },
             },
-          },
-          label,
+            label,
+          ),
         ),
       ),
-    ),
     view === "now-playing" &&
       h(
         "main",
@@ -501,6 +615,7 @@ function App() {
             "recently played",
             () => loadCollection("/api/spotify/recent", setRecent),
             performAction,
+            openDetail,
           ),
           collectionSection(
             "Playlists",
@@ -508,6 +623,7 @@ function App() {
             "playlists",
             () => loadCollection("/api/spotify/playlists", setHomePlaylists),
             performAction,
+            openDetail,
           ),
         ),
         actionMessage &&
@@ -545,6 +661,7 @@ function App() {
               libraryTab === "playlists" ? setLibraryPlaylists : setAlbums,
             ),
           performAction,
+          openDetail,
         ),
         actionMessage &&
           h("p", { class: "action-message", role: "alert" }, actionMessage),
@@ -578,7 +695,7 @@ function App() {
             submitSearch(null, searchState.query),
           ),
         searchState.status === "success" &&
-          searchResults(searchState.groups, performAction),
+          searchResults(searchState.groups, performAction, openDetail),
         actionMessage &&
           h("p", { class: "action-message", role: "alert" }, actionMessage),
         queueNotice &&
@@ -587,6 +704,16 @@ function App() {
             { class: "queue-notice", role: "status", "aria-live": "polite" },
             queueNotice,
           ),
+      ),
+    view === "detail" &&
+      detailView(
+        detail,
+        detailArtFailed,
+        () => setDetailArtFailed(true),
+        backFromDetail,
+        loadMoreDetail,
+        retryDetail,
+        playDetailEntry,
       ),
     connection === "disconnected" &&
       h(
@@ -646,7 +773,7 @@ function statePanel(message, actionLabel, action) {
   );
 }
 
-function collectionSection(title, collection, stateName, retry, action) {
+function collectionSection(title, collection, stateName, retry, action, open) {
   let content = null;
   if (collection.status === "loading") {
     content = statePanel(`Loading ${stateName}...`);
@@ -658,7 +785,7 @@ function collectionSection(title, collection, stateName, retry, action) {
     content = h(
       "div",
       { class: "card-grid" },
-      collection.items.map((item) => browseCard(item, action)),
+      collection.items.map((item) => browseCard(item, action, false, open)),
     );
   }
 
@@ -670,7 +797,7 @@ function collectionSection(title, collection, stateName, retry, action) {
   );
 }
 
-function browseCard(item, action, queue = false) {
+function browseCard(item, action, queue = false, open = null) {
   return h(
     "article",
     { class: "browse-card", key: item.uri },
@@ -700,6 +827,18 @@ function browseCard(item, action, queue = false) {
         h("span", null, item.subtitle || item.kind),
       ),
     ),
+    open &&
+      ["album", "playlist"].includes(item.kind) &&
+      h(
+        "button",
+        {
+          class: "open-button",
+          type: "button",
+          "aria-label": `Open ${item.name}`,
+          onClick: () => open(item),
+        },
+        "Open",
+      ),
     queue &&
       h(
         "button",
@@ -714,7 +853,7 @@ function browseCard(item, action, queue = false) {
   );
 }
 
-function searchResults(groups, action) {
+function searchResults(groups, action, open) {
   const total = Object.values(groups).reduce((sum, items) => sum + items.length, 0);
   if (total === 0) return statePanel("No matches found.");
   return h(
@@ -734,10 +873,134 @@ function searchResults(groups, action) {
           : h(
               "div",
               { class: "card-grid" },
-              groups[key].map((item) => browseCard(item, action, key === "tracks")),
+              groups[key].map((item) =>
+                browseCard(item, action, key === "tracks", open),
+              ),
             ),
       ),
     ),
+  );
+}
+
+function detailView(detail, artFailed, onArtError, back, loadMore, retry, playEntry) {
+  const originLabel =
+    detail.origin?.view === "library"
+      ? "Library"
+      : detail.origin?.view === "search"
+        ? "Search"
+        : "Home";
+  const backButton = h(
+    "button",
+    {
+      class: "detail-back",
+      type: "button",
+      "aria-label": `Back to ${originLabel}`,
+      onClick: back,
+    },
+    `Back to ${originLabel}`,
+  );
+
+  if (detail.status === "loading") {
+    return h(
+      "main",
+      { class: "detail-view" },
+      backButton,
+      statePanel("Loading tracks..."),
+    );
+  }
+  if (detail.status === "unavailable") {
+    return h(
+      "main",
+      { class: "detail-view" },
+      backButton,
+      statePanel("This collection is unavailable.", "Retry collection", retry),
+    );
+  }
+
+  const collection = detail.collection;
+  return h(
+    "main",
+    { class: "detail-view" },
+    backButton,
+    collection &&
+      h(
+        "header",
+        { class: "detail-header" },
+        collection.image && !artFailed
+          ? h("img", {
+              src: collection.image,
+              alt: "",
+              onError: onArtError,
+            })
+          : h(
+              "div",
+              {
+                class: "detail-art-placeholder",
+                "data-testid": "detail-art-placeholder",
+                "aria-hidden": "true",
+              },
+              "No art",
+            ),
+        h(
+          "div",
+          null,
+          h("p", { class: "eyebrow" }, collection.kind),
+          h("h1", null, collection.name),
+          h(
+            "p",
+            { class: "detail-count" },
+            `${detail.items.length} track${detail.items.length === 1 ? "" : "s"} loaded`,
+          ),
+        ),
+      ),
+    detail.status === "empty"
+      ? statePanel("This collection is empty.")
+      : h(
+          "ol",
+          { class: "track-list", "aria-label": "Collection tracks" },
+          detail.items.map((entry) =>
+            h(
+              "li",
+              { class: `track-row${entry.available ? "" : " unavailable"}` },
+              h("span", { class: "track-ordinal" }, entry.ordinal + 1),
+              h(
+                "span",
+                { class: "track-copy" },
+                h("strong", null, entry.name),
+                h("span", null, entry.artist),
+              ),
+              h("span", { class: "track-duration" }, formatTime(entry.duration_ms)),
+              h(
+                "button",
+                {
+                  class: "track-play",
+                  type: "button",
+                  disabled: !entry.available,
+                  "aria-label": entry.available ? `Play ${entry.name}` : "Unavailable",
+                  onClick: () => playEntry(entry),
+                },
+                entry.available ? "Play" : "Unavailable",
+              ),
+            ),
+          ),
+        ),
+    detail.playbackError &&
+      h("p", { class: "detail-error", role: "alert" }, detail.playbackError),
+    detail.pageStatus === "error" &&
+      statePanel("Could not load more tracks.", "Retry tracks", retry),
+    detail.pageStatus === "loading" && statePanel("Loading more tracks..."),
+    detail.nextOffset !== null &&
+      detail.pageStatus === "idle" &&
+      h(
+        "button",
+        {
+          class: "load-more-button",
+          type: "button",
+          "aria-label": "Load more tracks",
+          onClick: loadMore,
+        },
+        "Load more",
+      ),
   );
 }
 

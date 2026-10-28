@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import re
 import time
 from collections import OrderedDict
 from collections.abc import Callable
@@ -9,6 +10,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.artwork import spotify_artwork_path
+
+COLLECTION_PAGE_SIZE = 25
+COLLECTION_ID = re.compile(r"^[A-Za-z0-9]+$")
+TRACK_URI = re.compile(r"^spotify:track:[A-Za-z0-9]+$")
 
 
 @dataclass(slots=True)
@@ -105,6 +110,59 @@ def _normalize(kind: str, item: Any) -> dict[str, Any] | None:
     }
 
 
+def _collection(kind: str, collection_id: str, value: Any) -> dict[str, Any]:
+    if (
+        kind not in {"playlist", "album"}
+        or COLLECTION_ID.fullmatch(collection_id) is None
+    ):
+        raise ValueError("Invalid Spotify collection")
+    metadata = value if isinstance(value, dict) else {}
+    return {
+        "kind": kind,
+        "uri": f"spotify:{kind}:{collection_id}",
+        "name": (
+            str(metadata["name"]).strip()
+            if metadata.get("name") and str(metadata["name"]).strip()
+            else "Unknown collection"
+        ),
+        "image": _image(metadata.get("images")),
+    }
+
+
+def _collection_entry(value: Any, ordinal: int) -> dict[str, Any]:
+    track = value if isinstance(value, dict) else None
+    uri = track.get("uri") if track else None
+    available = bool(
+        track
+        and isinstance(uri, str)
+        and TRACK_URI.fullmatch(uri)
+        and track.get("is_local") is not True
+        and track.get("is_playable") is not False
+    )
+    duration = track.get("duration_ms") if track else None
+    return {
+        "ordinal": ordinal,
+        "uri": uri if available else None,
+        "name": (
+            str(track["name"]).strip()
+            if available and track.get("name") and str(track["name"]).strip()
+            else "Unknown track"
+            if available
+            else "Unavailable"
+        ),
+        "artist": (_artists(track.get("artists")) if track else None)
+        or "Unknown artist",
+        "duration_ms": (
+            duration
+            if isinstance(duration, int)
+            and not isinstance(duration, bool)
+            and duration >= 0
+            else None
+        ),
+        "available": available,
+    }
+
+
 class Browse:
     def __init__(
         self,
@@ -113,7 +171,7 @@ class Browse:
         cache: BoundedTTLCache | None = None,
     ) -> None:
         self.client = client
-        self.cache = cache or BoundedTTLCache()
+        self.cache = cache if cache is not None else BoundedTTLCache()
 
     async def _cached(
         self,
@@ -196,3 +254,70 @@ class Browse:
             return output
 
         return await self._cached(f"search:{normalized_query}", 600, fetch)
+
+    async def collection_page(
+        self,
+        kind: str,
+        collection_id: str,
+        *,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        if (
+            kind not in {"playlist", "album"}
+            or COLLECTION_ID.fullmatch(collection_id) is None
+            or isinstance(offset, bool)
+            or not isinstance(offset, int)
+            or offset < 0
+        ):
+            raise ValueError("Invalid Spotify collection request")
+
+        def fetch_metadata() -> dict[str, Any]:
+            if kind == "playlist":
+                value = self.client.playlist(
+                    collection_id,
+                    fields="name,uri,images",
+                )
+            else:
+                value = self.client.album(collection_id)
+            return _collection(kind, collection_id, value)
+
+        def fetch_page() -> dict[str, Any]:
+            if kind == "playlist":
+                response = self.client.playlist_items(
+                    collection_id,
+                    limit=COLLECTION_PAGE_SIZE,
+                    offset=offset,
+                    additional_types=("track",),
+                )
+                values = [
+                    wrapper.get("track") if isinstance(wrapper, dict) else None
+                    for wrapper in response.get("items", [])[:COLLECTION_PAGE_SIZE]
+                ]
+            else:
+                response = self.client.album_tracks(
+                    collection_id,
+                    limit=COLLECTION_PAGE_SIZE,
+                    offset=offset,
+                )
+                values = response.get("items", [])[:COLLECTION_PAGE_SIZE]
+            return {
+                "items": [
+                    _collection_entry(value, offset + index)
+                    for index, value in enumerate(values)
+                ],
+                "next_offset": (
+                    offset + COLLECTION_PAGE_SIZE if response.get("next") else None
+                ),
+            }
+
+        metadata = await self._cached(
+            f"collection:metadata:{kind}:{collection_id}",
+            300,
+            fetch_metadata,
+        )
+        page = await self._cached(
+            f"collection:page:{kind}:{collection_id}:{offset}",
+            60,
+            fetch_page,
+        )
+        return {"collection": metadata, **page}

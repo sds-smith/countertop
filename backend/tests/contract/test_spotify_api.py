@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 from fastapi.testclient import TestClient
 
 from app.browse import Browse
@@ -34,6 +36,48 @@ class BrowseClient:
             "playlists": {"items": []},
         }
 
+    def playlist(self, playlist_id: str, *, fields: str):
+        return {
+            "uri": f"spotify:playlist:{playlist_id}",
+            "name": "Kitchen Mix",
+            "images": [{"url": "https://i.scdn.co/image/approved"}],
+        }
+
+    def playlist_items(
+        self,
+        playlist_id: str,
+        *,
+        limit: int,
+        offset: int,
+        additional_types: tuple[str, ...],
+    ):
+        assert limit == 25
+        assert additional_types == ("track",)
+        return {
+            "items": [
+                {
+                    "track": {
+                        "uri": f"spotify:track:t{offset}",
+                        "name": f"Track {offset + 1}",
+                        "artists": [{"name": "Artist"}],
+                        "duration_ms": 180_000,
+                    }
+                }
+            ],
+            "next": "next" if offset == 0 else None,
+        }
+
+    def album(self, album_id: str):
+        return {
+            "uri": f"spotify:album:{album_id}",
+            "name": "Record",
+            "images": [],
+        }
+
+    def album_tracks(self, album_id: str, *, limit: int, offset: int):
+        assert limit == 25
+        return {"items": [], "next": None}
+
 
 class BrokenBrowseClient(BrowseClient):
     def current_user_playlists(self, *, limit: int):
@@ -44,6 +88,11 @@ def app_client(
     browse_client: BrowseClient | None = None,
 ) -> tuple[TestClient, SoloistSource]:
     soloist = SoloistSource("ws://127.0.0.1:9090")
+
+    async def idle_start(_publish) -> None:
+        await asyncio.Event().wait()
+
+    soloist.start = idle_start  # type: ignore[method-assign]
     app = create_app(
         settings=Settings(SPOTIFY_CLIENT_ID="client", _env_file=None),
         sources=[soloist],
@@ -130,3 +179,92 @@ def test_browse_upstream_error_is_safe() -> None:
 
     assert response.status_code == 503
     assert "upstream details" not in response.text
+
+
+def test_collection_page_contract_and_offsets() -> None:
+    client, _ = app_client()
+
+    with client:
+        first = client.get("/api/spotify/collections/playlist/p")
+        later = client.get("/api/spotify/collections/playlist/p?offset=25")
+        album = client.get("/api/spotify/collections/album/a")
+
+    assert first.status_code == 200
+    assert first.json()["collection"]["uri"] == "spotify:playlist:p"
+    assert first.json()["items"][0]["ordinal"] == 0
+    assert first.json()["next_offset"] == 25
+    assert later.json()["items"][0]["ordinal"] == 25
+    assert later.json()["next_offset"] is None
+    assert album.json()["items"] == []
+    assert album.json()["next_offset"] is None
+
+
+def test_collection_page_rejects_invalid_paths_and_offsets() -> None:
+    client, _ = app_client()
+
+    with client:
+        responses = [
+            client.get("/api/spotify/collections/artist/a"),
+            client.get("/api/spotify/collections/album/not-valid"),
+            client.get("/api/spotify/collections/album/a?offset=-1"),
+            client.get("/api/spotify/collections/album/a?offset=nope"),
+        ]
+
+    assert [response.status_code for response in responses] == [422, 422, 422, 422]
+
+
+def test_contextual_play_validation_and_direct_play_compatibility() -> None:
+    client, soloist = app_client()
+    sent = []
+
+    async def command(name: str, **fields):
+        sent.append((name, fields))
+
+    with client:
+        soloist.connected = True
+        soloist._command = command  # type: ignore[method-assign]
+        assert (
+            client.post(
+                "/api/spotify/play",
+                json={"uri": "spotify:album:a"},
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                "/api/spotify/play",
+                json={"uri": "spotify:playlist:p", "offset": 3},
+            ).status_code
+            == 200
+        )
+        invalid = [
+            {"uri": "spotify:track:t", "offset": 0},
+            {"uri": "spotify:album:a", "offset": -1},
+            {"uri": "spotify:album:a", "offset": 1.5},
+            {"uri": "spotify:album:a", "offset": True},
+        ]
+        assert [
+            client.post("/api/spotify/play", json=payload).status_code
+            for payload in invalid
+        ] == [422, 422, 422, 422]
+
+    assert sent == [
+        ("activate", {}),
+        ("play", {"uri": "spotify:album:a"}),
+        ("activate", {}),
+        ("play", {"context_uri": "spotify:playlist:p", "offset": 3}),
+    ]
+
+
+def test_collection_upstream_error_is_generic() -> None:
+    class BrokenCollectionClient(BrowseClient):
+        def playlist(self, playlist_id: str, *, fields: str):
+            raise RuntimeError("provider credential detail")
+
+    client, _ = app_client(BrokenCollectionClient())
+    with client:
+        response = client.get("/api/spotify/collections/playlist/p")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Spotify browse unavailable"}
+    assert "credential" not in response.text
