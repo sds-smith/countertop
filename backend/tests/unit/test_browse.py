@@ -313,6 +313,41 @@ async def test_collection_page_preserves_unavailable_positions() -> None:
 
 
 @pytest.mark.asyncio
+async def test_collection_page_supports_current_and_legacy_playlist_wrappers() -> None:
+    client = SpotifyClient()
+    current_track = {
+        "uri": "spotify:track:current",
+        "name": "Current",
+        "artists": [{"name": "Artist"}],
+        "duration_ms": 123_000,
+    }
+    legacy_track = {
+        "uri": "spotify:track:legacy",
+        "name": "Legacy",
+        "artists": [{"name": "Artist"}],
+        "duration_ms": 124_000,
+    }
+
+    def playlist_items(*_args, **_kwargs):
+        return {
+            "items": [
+                {"item": current_track},
+                {"track": legacy_track},
+            ],
+            "next": None,
+        }
+
+    client.playlist_items = playlist_items  # type: ignore[method-assign]
+    page = await Browse(client).collection_page("playlist", "p")
+
+    assert [item["uri"] for item in page["items"]] == [
+        "spotify:track:current",
+        "spotify:track:legacy",
+    ]
+    assert [item["available"] for item in page["items"]] == [True, True]
+
+
+@pytest.mark.asyncio
 async def test_collection_pages_use_distinct_bounded_ttl_cache_entries() -> None:
     clock = Clock()
     client = SpotifyClient()

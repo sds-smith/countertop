@@ -221,7 +221,10 @@ class SoloistSource(Source):
 
     async def play_context(self, context_uri: str, offset: int) -> None:
         await self._command("activate")
-        await self._command("play", context_uri=context_uri, offset=offset)
+        await self._command("play", uri=context_uri)
+        # Soloist has no native context offset; ordered skips preserve the context.
+        for _ in range(offset):
+            await self._command("skip_next")
 
     async def add_to_queue(self, uri: str) -> None:
         await self._command("add_to_queue", uri=uri)

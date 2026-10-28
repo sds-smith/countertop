@@ -163,6 +163,13 @@ def _collection_entry(value: Any, ordinal: int) -> dict[str, Any]:
     }
 
 
+def _playlist_item(wrapper: Any) -> Any:
+    if not isinstance(wrapper, dict):
+        return None
+    # Spotify renamed playlist entry payloads from "track" to "item" in 2026.
+    return wrapper.get("item") if "item" in wrapper else wrapper.get("track")
+
+
 class Browse:
     def __init__(
         self,
@@ -290,7 +297,7 @@ class Browse:
                     additional_types=("track",),
                 )
                 values = [
-                    wrapper.get("track") if isinstance(wrapper, dict) else None
+                    _playlist_item(wrapper)
                     for wrapper in response.get("items", [])[:COLLECTION_PAGE_SIZE]
                 ]
             else:
