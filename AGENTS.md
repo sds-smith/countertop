@@ -1,5 +1,6 @@
 <!-- SPECKIT START -->
-Current feature: frontend separation-of-concerns chore (specification pending).
+Current feature: frontend separation-of-concerns chore. The implementation
+plan is `specs/005-frontend-separation-concerns/plan.md`.
 
 Before implementation begins, read the new feature's generated `plan.md`, then
 use its linked design artifacts as the source of truth.

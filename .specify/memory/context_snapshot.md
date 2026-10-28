@@ -172,3 +172,69 @@ maps to GPT-5.6 (Sol), and confirm that you want to proceed to Clarify.
 Phase 4 Investigation is complete with greater than 90% clarification
 confidence. Next phase: Phase 5 planning in a new session using GPT-5.6
 (Terra), beginning with `/speckit.plan`.
+
+## Phase 5 Planning Outcome
+
+- Planning selected native ES modules under the existing `backend/web/` static
+  asset root: `hooks/` for stateful concerns, `helpers/` for pure rules, and
+  `views/` for presentational screens/shared markup. `app.js` remains the one
+  public browser bootstrap and thin composition root.
+- The plan preserves existing Preact, Node test runner, Playwright mocks,
+  Starlette static serving, backend/API contracts, source-agnostic capability
+  handling, same-origin artwork, and generic error behavior. It adds no
+  dependency, bundler, user-facing startup step, or backend change.
+- Browser runtime source baseline is 40,773 bytes (`app.js` 31,338 plus
+  `client-core.js` 9,435); the post-refactor maximum is 44,850 bytes.
+- Design artifacts are `plan.md`, `research.md`, `data-model.md`,
+  `contracts/frontend-module-contract.md`, and `quickstart.md` in
+  `specs/005-frontend-separation-concerns/`. AGENTS.md now references the
+  plan.
+- Next phase in this session: generate `tasks.md` from these artifacts, with
+  test-first ordering and work grouped by the three specification user
+  stories.
+
+## Phase 5 Task Generation Outcome
+
+- `specs/005-frontend-separation-concerns/tasks.md` contains 45 executable
+  tasks: 8 setup/foundational tasks, 12 US1 playback tasks, 13 US2 browse and
+  drill-down tasks, 8 US3 maintainability tasks, and 4 cross-cutting
+  validation tasks.
+- Tasks are ordered test-first for split pure helpers and retain the mocked
+  Playwright journeys. They explicitly preserve roles, labels, test IDs,
+  same-origin artwork, generic errors, source-agnostic capabilities, and
+  existing API contracts.
+- The MVP is US1 after setup/foundation. US2 follows with independently
+  testable browse/detail coverage; US3 consolidates the module ownership
+  audit. Final validation includes the <=44,850-byte runtime JavaScript cap.
+- Phase 5 is complete. Phase 6 must cold-review the spec, plan, tasks, and
+  constitution before implementation. No production code has been changed.
+
+## Phase 6 Verification Outcome
+
+- Ran the repo-local `speckit-analyze` sub-skill (read-only) against
+  `spec.md`, `plan.md`, `tasks.md`, and `constitution.md`. It found zero
+  constitution conflicts, 0 duplications, 1 ordering ambiguity, and one
+  HIGH-severity coverage gap; full requirement/success-criteria coverage was
+  otherwise 14/15 (93%) before remediation.
+- **Remediated directly in `tasks.md` (this phase, not the sub-skill):**
+  1. **T038** (HIGH) — now explicitly requires confirming every assertion in
+     `backend/web/tests/client-core.test.js` has an equivalent in the new
+     per-concern test files, then deleting that file and its
+     `package.json` (`test:unit`, `lint`) references in the same change that
+     removes `client-core.js`, so no assertion is silently dropped
+     (FR-008/SC-001 risk resolved).
+  2. **T002** — now explicitly keeps the legacy script entries wired until
+     T038 retires them, instead of silently diverging from T038's cleanup.
+  3. **T007** — reworded to explicitly create named placeholder hook/view
+     files with boundary-comment headers in Phase 2, resolving the ordering
+     ambiguity against Phase 3-5 extraction tasks.
+  4. **T041** — now also verifies `package.json` dependencies are unchanged
+     (closes the FR-009 "no new runtime dependency" validation gap).
+- **Not remediated (ADVISORY, left for the user):** using `tasks.md` itself
+  as a run-log destination in T008/T044 is unconventional but not a logic
+  gap; recommend redirecting those records to `quickstart.md` in a future
+  edit if desired.
+- Post-remediation coverage: 15/15 requirements/success-criteria have task
+  coverage; 0 CRITICAL issues remain. Confidence: 96%.
+- Phase 6 is complete. Next phase: Phase 7 Execution in a **new session**
+  using the model mapped to GPT-5.6 (Sol), starting with `/speckit.implement`.
