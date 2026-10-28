@@ -1,151 +1,127 @@
 # Context Snapshot — New Feature Initialization
 
-**Feature:** `004-playlist-album-track-drilldown`
+**Feature intent:** Separate the current monolithic `app.js` into cohesive
+modules with clear responsibilities while preserving existing behavior.
 
 ## User Intent
 
-Start a new Spec-Kit feature for Playlist and album track-list drill-down,
-implementing the deferred work identified in Phase 3B.5 of
-`countertop_streamer_build_guide_option_b_soloist.md`.
+Start a new Spec-Kit chore for decomposing the current 1000+ line frontend
+application into maintainable units using separation of concerns. The prior
+`004-playlist-album-track-drilldown` feature is no longer active and its
+conversation-specific context has been purged from `.specify/memory/`.
 
-The completed prior feature context has been purged from `.specify/memory/`.
-Its historical artifacts are not the active feature source of truth.
+## Initial Scope Anchor
 
-## Scope Anchor
-
-The feature should let a listener open a playlist or album from the existing
-library/browse UI, view a bounded track list, and perform the appropriate
-track actions. The exact backend contract, normalized data model, caching
-policy, loading/empty/unavailable behavior, navigation/state handling, and
-acceptance coverage must be established through Discovery and the subsequent
-Spec-Kit artifacts.
+The new feature should identify the responsibilities currently combined in
+`app.js`, define appropriate module boundaries, and migrate the application
+without changing user-visible behavior except where required to preserve
+existing contracts. The exact decomposition, file boundaries, migration
+sequence, compatibility constraints, and acceptance coverage must be resolved
+through Discovery and the subsequent Spec-Kit artifacts.
 
 ## Non-Negotiable Constraints
 
-- Read and follow `constitution.md`; test-first development is mandatory.
-- Automated external I/O must be mocked; tests must not contact Spotify, Soloist,
-  the Pi, or external artwork hosts.
-- Preserve source-agnostic transport controls and live Now Playing behavior.
-- Keep the Raspberry Pi 3B+/1 GB resource budget in mind: bounded responses,
-  DOM, caches, and network activity; no speculative frontend dependencies.
-- Keep artwork same-origin through the existing bounded proxy; never expose
-  secrets or place arbitrary remote artwork URLs in the browser.
-- Preserve the existing static Preact frontend architecture unless Discovery
-  and planning justify a constrained change.
+- Follow `constitution.md`; test-first development is mandatory.
+- Preserve the existing frontend architecture and avoid speculative
+  dependencies or a heavy build pipeline.
+- Preserve source-agnostic transport controls, existing backend/API behavior,
+  and same-origin artwork and secret constraints.
+- Automated external I/O remains mocked; tests must not contact Spotify,
+  Soloist, the Pi, or external artwork hosts.
+- Keep the Raspberry Pi 3B+/1 GB resource budget in mind, including bundle
+  size, runtime memory, DOM weight, and startup behavior.
+
+## Current Architecture Snapshot (as of Discovery)
+
+- `backend/web/app.js` (1022 lines): a single `App()` Preact component holding
+  ~15 `useState`/`useRef` hooks and ~10 `useEffect`s covering: WebSocket
+  connection/reconnect + health polling ("live state"), now-playing transport
+  (seek/volume/play-pause/next/prev), idle/dim-screen timing, browse data
+  loading for Home/Library/Search, the collection drill-down ("detail")
+  request/paginate/play flow, and all view-rendering (`h()` markup) for every
+  screen (now-playing, home, library, search, detail) plus shared view
+  helpers (`browseCard`, `collectionSection`, `statePanel`, `detailView`,
+  etc.). `index.html` loads it as the sole ES module entry point
+  (`<script type="module" src="/assets/app.js">`), served statically by
+  Starlette's `StaticFiles` mount at `/assets` (`backend/app/main.py`) — no
+  bundler/build step.
+- `backend/web/client-core.js` (338 lines): framework-free pure helpers and
+  normalizers (playback/collection/search normalization, idle-mode timing,
+  volume throttling, detail-request reducers, formatting) consumed by
+  `app.js`. Has its own colocated unit test file,
+  `backend/web/tests/client-core.test.js` (Node's built-in test runner).
+- Also present: `backend/web/tests/now-playing.spec.js` (Playwright E2E),
+  `app.css`, `eslint.config.js`, `.prettierrc.json`, `playwright.config.js`,
+  `package.json` (`test:unit`, `test:e2e`, `test`, `lint`, `format`, `check`
+  scripts — no build/bundle script besides a one-time `vendor` step that
+  copies Preact into `vendor/`).
 
 ## Intent Lock (confirmed with user)
 
-1. **Card behavior (everywhere — Home, Library, Search):** Playlist/album
-   cards keep today's existing direct "Play" action (`POST
-   /api/spotify/play` with the playlist/album URI, unchanged) **plus** a new
-   open affordance (e.g. tap/chevron) that navigates into a new track-list
-   drill-down screen. This applies uniformly across all three existing views
-   that render playlist/album cards, not just Library.
-2. **Track-list screen:**
-   - Header shows one large playlist/album artwork image (proxied
-     same-origin through the existing `/art/spotify?url=...` proxy); track
-     rows are text-only (track name, artist, duration) — explicitly NO
-     per-row artwork, to keep DOM/network weight down (Principle V).
-   - Tracks are paginated with a "Load more" control — bounded per-page
-     fetch, not a single unbounded list and not infinite scroll.
-   - Tapping a track triggers **contextual play**: it plays the whole
-     album/playlist starting at that track's position (Spotify
-     `context_uri` + `offset` semantics), NOT just that single track's URI
-     in isolation.
-   - No per-track Queue action in this feature (Search's existing per-track
-     Queue action is unaffected and unchanged; drill-down tracks are
-     play-only).
-   - Back navigation returns to whichever view (Home/Library/Search)
-     originated the drill-down. No in-memory persistence of previously
-     fetched tracks or scroll position — reopening the same playlist/album
-     re-fetches (subject to the new backend cache's TTL).
-3. **Backend contract (new):** One or more new endpoints to fetch a
-   playlist's or album's tracks, paginated (offset/limit or Spotify's native
-   pagination cursor — exact shape deferred to research/plan). Whether this
-   is implemented as two endpoints (`GET
-   /api/spotify/playlist/{id}/tracks`, `GET
-   /api/spotify/album/{id}/tracks`) or one generic endpoint parameterized by
-   URI is an open planning decision — not locked by the user, explicitly
-   deferred to `/speckit.plan` research. Response items should follow the
-   existing normalized browse-item shape conventions where applicable
-   (`kind`, `uri`, `name`, `subtitle`, `image`) plus whatever additional
-   fields contextual play requires (e.g. position/offset, duration).
-4. **Caching:** New track endpoint(s) MUST use the existing
-   `BoundedTTLCache`/LRU pattern already implemented for
-   playlists/albums/recent in `backend/app/browse.py` (same architectural
-   approach; TTL value and cache key design, e.g. keyed by
-   `(uri, page/offset)`, are planning-phase details). This was presented as
-   a recommendation grounded in Principle IV (DRY — reuse existing cache
-   abstraction) and Principle V (Pi resource budget — avoid redundant
-   Spotify API calls on every open/back/reopen cycle) and accepted by the
-   user without modification.
-5. **Play contract extension:** `POST /api/spotify/play` currently accepts
-   `{"uri": "spotify:..."}` for direct card-level play (track, album, or
-   playlist URIs) — this shape and behavior is explicitly preserved
-   unchanged for card-level Play. Contextual play from a track row inside
-   drill-down will likely require extending this endpoint's accepted
-   request body (e.g. an optional `context_uri` + `offset` pair) or adding
-   a new endpoint — the user confirmed this split (existing endpoint/shape
-   untouched for cards; new contextual capability needed only for
-   in-drill-down track taps) but the exact request/response contract shape
-   is explicitly NOT decided here and must be resolved in
-   `/speckit.specify` and `/speckit.plan` against the real Spotify Web API
-   playback-context semantics.
-6. **Everything else carries over from the constitution and the shipped
-   `003-library-view-and-browse` feature's established patterns**: test-first
-   development with failing tests before implementation (Principle I);
-   mock-only automated I/O — no automated test may contact Spotify, Soloist,
-   the Pi, or an external artwork host; source-agnostic transport controls
-   (`can.*` capability map) remain completely untouched by this
-   Spotify-specific content feature (Principle II); layering stays intact —
-   frontend does not parse Spotify wire formats, only consumes normalized
-   backend JSON (Principle III); no new frontend dependency, router,
-   bundler, or runtime — extend the existing single-file Preact app
-   (`backend/web/app.js`, `client-core.js`, `app.css`) and existing
-   pytest/Node/Playwright test suites, following the same
-   loading/empty/success/`503`-unavailable state pattern already
-   established for Home/Library/Search (Principle V, VII); artwork stays
-   same-origin via the existing proxy, never a raw remote URL in the DOM
-   (Principle VI).
+1. **Split axis — Hybrid.** Split the data/state layer by concern into
+   separate hook modules: connection/live-state (WebSocket + health +
+   reconnect), transport (seek/volume/play-pause/next/prev/capability gating),
+   browse/collections (Home/Library/Search data loading), detail/drill-down
+   (collection paging + contextual play), and idle/dim-screen timing. Pair
+   this with view modules split by screen/route: now-playing, home, library,
+   search, and detail views, plus a shared view-helpers module for markup
+   reused across screens (`browseCard`, `collectionSection`, `statePanel`,
+   `pageHeader`, `controlButton`, `searchResults`). `app.js` becomes a thin
+   composition root: it instantiates the concern hooks and renders the
+   current screen's view component, passing down state/actions as props.
+2. **State pattern — Custom Preact hooks.** Each concern area above becomes a
+   custom hook (e.g. `usePlaybackConnection`, `useTransportControls`,
+   `useBrowseCollections`, `useDrillDown`, `useIdleMode`) returning
+   `{ state..., actions... }`, composed inside `App()`. No state moves outside
+   Preact's hook model; this matches the app's existing idiom.
+3. **client-core.js — Split by concern, recommended and accepted.**
+   `client-core.js` is split into per-concern pure-helper modules that mirror
+   the new hook/view boundaries (e.g. `playback-helpers.js`,
+   `collection-helpers.js`, `detail-helpers.js`, plus any genuinely
+   cross-cutting primitives like `formatTime`/`clamp` kept in a small shared
+   `format-helpers.js` or similar if more than one concern needs them —
+   exact file names/boundaries are a planning-phase detail). Each new helper
+   module gets its own colocated test file split out of
+   `tests/client-core.test.js`, preserving all existing assertions/coverage
+   under the new file(s).
+4. **Refactor bounds — Pure, behavior-preserving refactor.**
+   - No new build tooling, bundler, or TypeScript; no change to the
+     `vendor/` Preact copy mechanism.
+   - `index.html` keeps a single `<script type="module" src="/assets/app.js">`
+     bootstrap entry; `app.js` imports the new modules via native ES module
+     `import` statements (already supported — Starlette serves the whole
+     `backend/web` directory, so new sibling files are reachable at
+     `/assets/<name>.js` with no server-side change required).
+   - No user-visible behavior change and no backend/API contract change.
+   - Existing Playwright (`tests/now-playing.spec.js`) and Node
+     (`tests/client-core.test.js`) test suites keep the same assertions and
+     total coverage. Import paths may be updated for moved helpers, and the
+     Node test file may be split into multiple colocated files per (3) above,
+     but no test's expected behavior changes and no coverage is dropped.
+   - `eslint.config.js`'s `files: ["**/*.js"]` glob and `package.json`'s
+     `lint`/`format` script file lists already generalize or will need a
+     trivial update (e.g. `lint` currently names `app.js client-core.js
+     tests/*.js` explicitly) once new files exist — tracked as a
+     planning-phase task, not a product decision.
 
 ## Explicitly Deferred / Open (NOT decided in Discovery)
 
-- Exact new backend endpoint shape(s) (one generic vs. two
-  resource-specific endpoints).
-- Exact pagination mechanics (offset/limit vs. Spotify API's native cursor
-  pagination) and the per-page bound size.
-- Exact cache TTL value and cache key design for the new track cache.
-- Exact `POST /api/spotify/play` contextual-play request/response contract
-  change (or new endpoint) needed to support "play from track N" semantics.
-- Exact open-affordance UI treatment on cards (chevron icon vs. whole-card
-  tap-to-open with a separate Play button zone, etc.) — a plan/UI-detail
-  decision, not a product-intent decision.
+- Exact file/directory layout and naming for the new hook, view, and helper
+  modules (e.g. a `hooks/`, `views/`, and `helpers/` subdirectory under
+  `backend/web/` vs. flat sibling files).
+- Exact boundary for any residual cross-cutting pure helpers (e.g.
+  `formatTime`, `clamp`) that more than one new helper module needs.
+- Exact prop/interface shape each hook exposes to its consuming view
+  component(s).
+- Migration sequencing (e.g. extract client-core.js helpers first vs.
+  extract hooks first vs. extract views first) and whether it lands as one
+  change or several incremental, independently-testable steps.
+- Whether `package.json`'s `lint`/`format` script file-glob arguments need
+  updating to pick up the new files, and exact mechanics of that update.
 
-These are intentionally left open for `/speckit.specify` and
-`/speckit.plan` to resolve against the real Spotify Web API and the
-existing codebase, not because they're unresolved product decisions.
-
-## Phase 4 Clarification Decisions
-
-The Phase 4 investigation resolved five behavior and recovery ambiguities in
-`spec.md`:
-
-1. Unavailable or unplayable entries remain visible as disabled
-   "Unavailable" rows. Their original ordinal positions are retained so later
-   playable tracks use correct contextual playback offsets.
-2. A failed Load more request preserves already displayed tracks and shows an
-   inline error with a listener-controlled Retry action; it does not replace
-   the whole list or retry indefinitely.
-3. Back restores the originating browse view's existing browse data, filters
-   or search query, results, and scroll position. The no-persistence rule
-   applies only to drill-down tracks and drill-down scroll.
-4. A collection whose entries are all unavailable still shows those disabled
-   rows. Empty is reserved for a collection with zero entries.
-5. A contextual playback failure preserves the track list, shows an explicit
-   playback error, and permits another track selection attempt.
-
-The remaining open items are implementation decisions intentionally deferred
-to planning, not unresolved product behavior. Clarification confidence is 95%.
+These are implementation-detail decisions intentionally deferred to
+`/speckit-specify` and `/speckit-plan` against the real codebase structure,
+not unresolved product behavior.
 
 ## Phase State
 
@@ -153,120 +129,46 @@ Phase 1 anchor is complete: `constitution.md` was read and its Immutable Laws
 are acknowledged for this feature. Phase 2 Discovery is complete: intent was
 explicitly confirmed with the user (see Intent Lock above).
 
-Phase 3 Definition is complete. The durable feature specification is at
-`specs/004-playlist-album-track-drilldown/spec.md`, with its completed quality
-checklist at `specs/004-playlist-album-track-drilldown/checklists/requirements.md`.
-It translates the intent lock into prioritized listener journeys, testable
-functional requirements, bounded paging and resource outcomes, recovery
-states, scope exclusions, and assumptions. The specification deliberately
-defers implementation decisions about the collection-detail interface,
-pagination representation and bound, cache expiry/key design, and contextual
-playback request shape to planning.
+## Phase 3 Definition Outcome
 
-Phase 4 Investigation is complete. Five accepted clarifications were encoded
-in the specification, and the feature has reached 95% clarification
-confidence.
+- Specification created at
+  `specs/005-frontend-separation-concerns/spec.md`; its quality checklist is
+  complete at
+  `specs/005-frontend-separation-concerns/checklists/requirements.md`.
+- Feature directory resolution is persisted in `.specify/feature.json`.
+- The specification converts the intent lock into nine testable functional
+  requirements. It preserves playback, capability-gated transport, live
+  recovery, all browse areas, collection drill-down/paging/contextual play,
+  idle behavior, backend/provider contracts, mocked external I/O, same-origin
+  artwork/secrets, and the Pi resource budget.
+- The specification intentionally leaves module names, directory layout,
+  exact hook/view/helper interfaces, shared-helper ownership, migration
+  ordering, and lint/format command mechanics to planning, as these do not
+  change product behavior.
 
-Next phase: Phase 5 Manifest & Roadmap. Start a new session with GPT-5.6
-(Terra) and confirm that you want to proceed to Plan.
+## Phase State
 
-## Phase 5 Plan and Tasks Decisions
+Phase 3 Definition is complete. The specification has no open clarification
+markers and passed its requirements-quality validation. Next phase: Phase 4
+Investigation. Start a **new session**, switch to the model your environment
+maps to GPT-5.6 (Sol), and confirm that you want to proceed to Clarify.
 
-Phase 5 is complete for `004-playlist-album-track-drilldown`. The generated
-artifacts are the active source of truth:
+## Phase 4 Clarification Outcome
 
-- `specs/004-playlist-album-track-drilldown/plan.md`
-- `specs/004-playlist-album-track-drilldown/research.md`
-- `specs/004-playlist-album-track-drilldown/data-model.md`
-- `specs/004-playlist-album-track-drilldown/contracts/frontend-api.md`
-- `specs/004-playlist-album-track-drilldown/quickstart.md`
-- `specs/004-playlist-album-track-drilldown/tasks.md`
+- Clarification completed on 2026-10-28 with one question answered.
+- The Raspberry Pi resource constraint is now measurable: the combined size
+  of first-party JavaScript served to the browser after decomposition must be
+  no more than 110% of the pre-refactor combined `app.js` and
+  `client-core.js` byte size. Unchanged vendored dependencies and test files
+  are excluded.
+- The clarification was integrated into `FR-009` and new success criterion
+  `SC-006` in `specs/005-frontend-separation-concerns/spec.md`.
+- No other high-impact product or architecture ambiguities remain. Exact
+  module layout, interfaces, shared-helper placement, and extraction sequence
+  remain intentionally deferred to planning.
 
-The plan resolved the intentional implementation choices as follows:
+## Current Phase State
 
-1. Use `GET /api/spotify/collections/{kind}/{collection_id}?offset=N` for
-   both collection kinds. `kind` is `playlist` or `album`, `offset` defaults
-   to zero, and the server fixes page size to 25.
-2. Normalize provider data into a collection header and ordered entries. Each
-   entry includes `ordinal`, `uri`, `name`, `artist`, `duration_ms`, and
-   `available`; unavailable entries remain in the response with their original
-   ordinal. Collection art is always a same-origin proxy path or null.
-3. Return `next_offset` (or null) to drive listener-controlled Load more.
-   Store collection metadata and page values in the existing 256-entry
-   `BoundedTTLCache`; use distinct keys, 300-second metadata TTL, and
-   60-second page TTL. Never fetch an entire collection eagerly.
-4. Preserve `POST /api/spotify/play` with a URI-only body for direct card
-   Play. Extend it with an optional non-negative `offset` only for album/
-   playlist contextual play. Route it to a Spotify/Soloist-specific loopback
-   contextual command; do not add a generic `Source` transport capability or
-   alter `Hub`, `/api/control`, `can.*`, or live Now Playing behavior.
-5. The static Preact app retains Home, Library, and Search state while a
-   one-visit detail view stores its origin and scroll position. Back restores
-   the origin then discards detail pages/state; reopening requests the first
-   page again, subject only to the short backend TTL.
-6. Tests remain mock-only: fake Spotipy clients, mocked Soloist commands,
-   Node pure-helper tests, and Playwright route/WebSocket mocks. No test
-   contacts a live provider, artwork host, Pi, or playback service.
-
-`tasks.md` contains 33 checklist-format tasks: 11 for US1, 9 for US2, and 5
-for US3, plus setup/foundational/polish tasks. Each story starts with required
-failing tests before runtime implementation. The generated plan’s
-post-design Constitution Check passes; no complexity exception is needed.
-
-The plan setup script produced the plan template and the task setup script
-confirmed all Phase 1 design documents. There is no agent-context update
-script under `.specify/scripts`; the mandated `AGENTS.md` marker was updated
-directly to point to the generated plan. Checklist validation confirms all 33
-tasks follow the required syntax, and `git diff --check` passes.
-
-Next phase: Phase 6 Validation Pause. Start a new session, switch to Claude
-Sonnet 5 (Claude Sonnet 4.6 per the workflow entry gate), and confirm that you
-want to proceed to Analyze.
-
-## Phase 6 Analysis and Remediation
-
-Phase 6 is complete for `004-playlist-album-track-drilldown`. `/speckit-analyze`
-(read-only) found one CRITICAL gap and two lower-severity findings against
-`spec.md`/`plan.md`/`tasks.md`/`constitution.md`:
-
-1. **CRITICAL (resolved)**: FR-006 ("no Queue action on drill-down track rows;
-   existing Search Queue behavior unchanged") had zero associated test task,
-   violating Constitution Principle I (test-first for every behavior).
-   Remediated by amending `tasks.md`: T009 now asserts no Queue action on
-   drill-down rows and an unchanged Search Queue regression, plus an
-   SC-001 interaction-count assertion; T014 explicitly calls out "no Queue
-   action"; T032 explicitly re-verifies `/api/spotify/queue` and Search Queue
-   behavior are unaffected.
-2. **MEDIUM (resolved)**: Terminology drift — the existing generic
-   `beginCollectionRequest`/`completeCollectionRequest`/`failCollectionRequest`
-   helpers in `client-core.js` (used for any fetched browse list) could be
-   conflated with the new domain-specific "Collection" entity from
-   `data-model.md`. Remediated by amending `tasks.md` T013 and `plan.md`'s
-   Project Structure to require distinct naming (`DrillDownState`,
-   `beginDetailRequest`/`completeDetailRequest`/`failDetailRequest`).
-3. **LOW (resolved)**: SC-001's "≤3 interactions" outcome had no explicit
-   assertion. Folded into the amended T009 Playwright task.
-
-`plan.md`'s Constitution Check gained a "Post-analysis re-check (Phase 6):
-PASS" entry documenting the above. No other constitution violation,
-duplication, inconsistency, or coverage gap was found; requirement coverage
-is 20/20 after remediation.
-
-**Process note**: The project's own `speckit-analyze` skill
-(`.devin/skills/speckit-analyze/SKILL.md`) is documented as strictly
-read-only (report findings, offer remediation, require approval). The global
-spec-kit skill's Phase 6 was clarified (at the user's direction) so that the
-sub-skill still runs read-only under its own contract, but Phase 6 itself —
-not the sub-skill — owns and performs the remediation edit step immediately
-afterward. That clarification was written back into the global skill file at
-`~/.codeium/windsurf/skills/spec-kit/SKILL.md` (Phase 6 Action/Remediation
-Execution text, plus a "Conflict precedence" paragraph in §0) so future
-sessions don't need to re-resolve this ambiguity.
-
-GO/NO-GO: **GO — confidence 95%** post-remediation.
-
-Next phase: Phase 7 Execution. Start a new session, select GPT-5.6 (Sol /
-the model your environment maps to "Sol" — functionally, whichever model you
-run `/speckit.implement` from), and run `/speckit.implement`. `tasks.md`
-records this Phase 6 confidence score (95%, ≥90% threshold) as the gate
-precondition for that command.
+Phase 4 Investigation is complete with greater than 90% clarification
+confidence. Next phase: Phase 5 planning in a new session using GPT-5.6
+(Terra), beginning with `/speckit.plan`.
