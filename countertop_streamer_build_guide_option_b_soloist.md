@@ -53,7 +53,7 @@ Raspberry Pi 3B+ with InnoMaker PCM5122 DAC HAT and OSOYOO 7-inch DSI touchscree
 | **0** | Baseline, backup, Spotify keys | 1 hour |
 | **1** | Headless audio: DAC, PipeWire, Soloist, shairport-sync, auto-update | 2 evenings |
 | **2** | Python backend and source adapters | 2 to 3 evenings |
-| **3** | Chromium kiosk: Now Playing, Spotify browse/search, keyboard | 3 to 4 evenings |
+| **3** | Chromium kiosk: Now Playing and Spotify browse/search | 3 to 4 evenings |
 | **4** | Reliability, security, acceptance tests | 1 to 2 evenings |
 
 ---
@@ -1078,12 +1078,13 @@ deployment gate, not a substitute for the mocked automated suite.
 
 ## Phase 3: Chromium kiosk touch UI
 
-> **IMPLEMENTATION STATUS:** Phase 3A, the versioned Now Playing UI, is
-> implemented under `backend/web/` and served by FastAPI. Phase 3B, Spotify
-> browse/search plus the kiosk on-screen keyboard, remains a required planned
-> increment and is documented after the Phase 3A validation steps. Do not
-> recreate the illustrative top-level `~/countertop/web/` scaffold from older
-> revisions of this guide.
+> **IMPLEMENTATION STATUS:** Phase 3A and the views-first Phase 3B slice are
+> implemented under `backend/web/` and served by FastAPI. Phase 3B includes
+> Home, Library, Search, bounded browse requests, direct play, track queueing,
+> same-origin artwork normalization, and physical-keyboard search entry. The
+> custom kiosk keyboard and other parts of the original Phase 3 plan are
+> explicitly deferred below. Do not recreate the illustrative top-level
+> `~/countertop/web/` scaffold from older revisions of this guide.
 
 ### Phase 3A: Now Playing touchscreen and phone remote (implemented)
 
@@ -1310,16 +1311,18 @@ images or transitions before adding dependencies or visual effects.
 * [ ] Audio does not crackle while artwork changes or controls are used.
 * [ ] The "Spotify unavailable" banner appears when you stop the Soloist service and clears when it returns.
 
-### Phase 3B: Spotify browse/search and on-screen keyboard (planned)
+### Phase 3B: Spotify browse/search (views-first slice implemented)
 
-> **STATUS:** The backend browse, search, play, and queue contracts are
-> implemented and tested. The browser views and on-screen keyboard described
-> here are not implemented yet. Phase 3A remains independently deployable while
-> this increment is developed.
+> **STATUS:** The backend browse, search, play, and queue contracts and the
+> static Preact views are implemented and tested. The deployed slice uses a
+> physical keyboard for search entry. The original Phase 3 plan also included
+> a kiosk on-screen keyboard and deeper library browsing; those items are
+> deferred and are not acceptance criteria for this release.
 
 **Goal:** A listener can browse recent Spotify playback, saved albums, and
 playlists; search tracks, albums, and playlists; start a selected URI; queue a
-track; and enter search text on the kiosk without a physical keyboard.
+track; and enter search text with a physical keyboard or a phone's native
+keyboard.
 
 #### 3B.1 Use the existing bounded backend contract
 
@@ -1341,10 +1344,9 @@ ten minutes in a 256-entry TTL/LRU cache. The UI must fetch on entry or an
 explicit refresh, not add continuous polling.
 
 Normalized browse items contain `kind`, `uri`, `name`, `subtitle`, and
-`image`. As part of Phase 3B, update backend normalization to rewrite approved
-Spotify image URLs through the existing same-origin
-`/art/spotify?url=...` proxy before returning them. Never place arbitrary
-remote image URLs directly in `<img>` elements.
+`image`. Backend normalization rewrites approved Spotify image URLs through
+the existing same-origin `/art/spotify?url=...` proxy before returning them.
+Never place arbitrary remote image URLs directly in `<img>` elements.
 
 #### 3B.2 Add browse and search views without weakening Now Playing
 
@@ -1372,49 +1374,29 @@ Keep card counts and DOM size bounded. Use lazy images and inexpensive
 opacity/transform transitions; do not add a bundler, runtime CDN, or another
 browser framework.
 
-#### 3B.3 Add a kiosk-only on-screen keyboard
+#### 3B.3 Preserve test-first and mocked-I/O boundaries
 
-Cage does not provide a system keyboard. Implement a small Preact keyboard
-component for the kiosk search field with:
+The implemented slice was delivered test-first. Backend unit and contract
+tests, Node client-core tests, and Playwright browser tests mock all Spotify,
+Soloist, health, WebSocket, and artwork traffic. No automated test contacts
+Spotify, the Pi, or an external artwork host. Run the gates from the
+development machine or CI:
 
-* a QWERTY letter grid plus Shift, Space, Backspace, Clear, Search, and Close;
-* minimum 48x48 CSS-pixel keys, accessible names, visible focus, and WCAG AA
-  contrast;
-* local text editing with one explicit Search submission rather than a request
-  for every keystroke;
-* safe query construction with `URLSearchParams`, trimming empty input before
-  any request;
-* focus restoration to the search field when the keyboard closes;
-* wake-only integration so the first event on a dimmed display never types a
-  character or submits a search.
+```bash
+cd backend
+make check
+cd web
+npm ci
+npm run check
+```
 
-The custom keyboard is for the 800x480 kiosk presentation. At the 360-430 CSS
-pixel phone breakpoint, keep a normal text input and let the phone provide its
-native keyboard; do not stack both keyboards.
+The current recorded results are 65 backend tests, 14 Node tests, and 11
+mocked Playwright scenarios, with Ruff, ESLint, and Prettier checks passing.
+The tests cover bounded requests, all collection states, scoped Retry, direct
+play, track queue confirmation, navigation, same-origin artwork fallback,
+accessible 48px controls, and the 800x480/phone layouts.
 
-Physical keyboard entry must continue to work for development and
-accessibility. Keyboard state belongs to the Search view and must be cleared
-or deliberately preserved on navigation—never stored in backend state.
-
-#### 3B.4 Preserve test-first and mocked-I/O boundaries
-
-Implement Phase 3B as a separate spec/task increment. Before browser code:
-
-1. Add pure tests for query normalization, keyboard editing, result grouping,
-   and view-state transitions.
-2. Add Playwright tests with mocked `/api/spotify/*`, `/art/spotify`, and
-   WebSocket traffic for loading, success, empty, `503`, play, queue, keyboard,
-   focus, 48px targets, and phone-native-input behavior.
-3. Verify no automated test contacts Spotify, Soloist, the Pi, or any external
-   artwork host.
-4. Run `make check` and `npm run check` before deployment.
-
-Reuse `backend/web/client-core.js` for framework-independent rules and keep
-rendering/lifecycle code in the Preact layer. Add files only when they provide
-a tested separation of concerns; a keyboard component is justified, a generic
-application framework or router dependency is not.
-
-#### 3B.5 Validate Phase 3B on the Pi
+#### 3B.4 Validate Phase 3B on the Pi
 
 Check endpoint status without printing private library contents:
 
@@ -1434,9 +1416,9 @@ Then validate by touch:
 
 * Navigate among all four views without stopping playback or losing live state.
 * Play one playlist, one album, and one track; queue one track.
-* Enter, edit, clear, and submit a query entirely with the kiosk keyboard.
 * Confirm the first interaction from the dim view only wakes the display.
-* Confirm a phone uses its native keyboard and has no horizontal scrolling.
+* Enter, edit, clear, and submit a query with a physical keyboard. Confirm a
+  phone uses its native keyboard and has no horizontal scrolling.
 * Repeat `free -m`, `top -o %CPU`, and `pw-top` while scrolling result cards and
   loading artwork.
 
@@ -1447,13 +1429,34 @@ Then validate by touch:
 * [ ] Playlist, album, and track selections invoke the intended validated play
   command.
 * [ ] Queue is available for tracks only and invokes the validated queue command.
-* [ ] The kiosk keyboard supports complete search entry with accessible 48px
-  keys.
-* [ ] Phone search uses the native keyboard without layout overflow.
+* [ ] Physical-keyboard search works, and phone search uses the native keyboard
+  without layout overflow.
 * [ ] Browse artwork remains same-origin through the bounded proxy.
 * [ ] Now Playing state, reconnect, health, idle, and capability rules remain
   intact.
 * [ ] Pi memory/CPU remain acceptable and `pw-top` shows no audio xruns.
+
+#### 3B.5 Deferred parts of the original Phase 3 plan
+
+These items were intentionally removed from the implemented views-first slice.
+Do not report them as missing acceptance work for the current release:
+
+* **Kiosk on-screen keyboard:** A custom QWERTY Preact keyboard for the
+  800x480 touchscreen, including focus restoration, wake-only behavior, and
+  48px accessible keys. The current kiosk requires a physical keyboard for
+  search; phones use their native keyboard.
+* **Playlist and album track-list drill-down:** Opening an album or playlist
+  currently starts playback directly. A track-list screen needs an additional
+  backend contract, bounded result model, artwork/state handling, and new
+  acceptance coverage.
+* **New source-specific browse behavior:** Phase 3B does not add NAS/MPD
+  library behavior, Pandora station controls, or any other music-source
+  browsing. Playback transport remains capability-gated and source-agnostic;
+  NAS/MPD remains the separate deferred work in Appendix B.
+* **New routing or contract shapes:** The slice intentionally keeps root-level
+  in-memory view state and the existing browse/play/queue API shapes. A router,
+  history-backed navigation, or new provider contract is deferred unless a
+  later feature requires it.
 
 ---
 
@@ -1630,12 +1633,13 @@ If the Phase 1 go/no-go check fails (memory, crackle, or the update chore is not
 The update procedures below apply only after section 2.6 has created and
 enabled `countertop.service` on the Pi. Do not run their `systemctl` or
 directory-swap commands on the development machine. For an initial deployment,
-continue through sections 2.3, 2.6, and Phase 3A; complete Phase 3B when that
-planned increment is implemented.
+continue through sections 2.3, 2.6, and Phase 3A; then complete the implemented
+Phase 3B browse/search validation. The deferred Phase 3 items are listed in
+section 3B.5 and are not required for this deployment.
 
 The touch UI is part of the backend deployment under `backend/web/`. Both
 update procedures below transfer its HTML, CSS, JavaScript, and checked-in
-Preact modules automatically, including future Phase 3B files. Do not copy
+Preact modules automatically, including the implemented Phase 3B views. Do not copy
 files to the obsolete top-level `~/countertop/web/`, and do not install Node.js
 or run `npm` on the Pi.
 
@@ -1752,8 +1756,9 @@ systemctl --user is-active --quiet countertop
 Run the same landing, asset, and health requests shown in the Git procedure.
 Reload Chromium or reboot when `backend/web/` changed, then complete the Phase
 3A touchscreen, phone, artwork, volume, reconnect, memory, CPU, and `pw-top`
-checks. Once Phase 3B is implemented, also repeat its browse, search, keyboard,
-play, and queue validation after every related update.
+checks. Repeat the implemented Phase 3B browse, physical-keyboard search, play,
+and queue validation after every related update. Do not validate the deferred
+custom kiosk keyboard or track-list drill-down until a later feature adds them.
 
 If the final start fails, run this in the same shell to restore the known-good
 directory, then reinstall and start it:
