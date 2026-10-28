@@ -26,6 +26,7 @@ import {
   releaseSeek,
   updateVolumeThrottle,
   withPlaybackError,
+  contextPlaybackOffset,
 } from "../client-core.js";
 
 const browseItem = {
@@ -351,4 +352,20 @@ test("detail playback errors preserve rows and Back clears one visit", () => {
     ...EMPTY_DRILL_DOWN,
     items: [],
   });
+});
+
+test("context playback offset counts only playable preceding entries", () => {
+  const items = [
+    collectionPage.items[0],
+    collectionPage.items[1],
+    {
+      ...collectionPage.items[0],
+      ordinal: 2,
+      uri: "spotify:track:next",
+      name: "Next",
+    },
+  ];
+
+  assert.equal(contextPlaybackOffset(items, items[0]), 0);
+  assert.equal(contextPlaybackOffset(items, items[2]), 1);
 });

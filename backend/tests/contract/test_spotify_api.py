@@ -50,9 +50,11 @@ class BrowseClient:
         limit: int,
         offset: int,
         additional_types: tuple[str, ...],
+        market: str,
     ):
         assert limit == 25
         assert additional_types == ("track",)
+        assert market == "from_token"
         return {
             "items": [
                 {
@@ -74,8 +76,9 @@ class BrowseClient:
             "images": [],
         }
 
-    def album_tracks(self, album_id: str, *, limit: int, offset: int):
+    def album_tracks(self, album_id: str, *, limit: int, offset: int, market: str):
         assert limit == 25
+        assert market == "from_token"
         return {"items": [], "next": None}
 
 

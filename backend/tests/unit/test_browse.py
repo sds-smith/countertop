@@ -139,11 +139,13 @@ class SpotifyClient:
         limit: int,
         offset: int,
         additional_types: tuple[str, ...],
+        market: str,
     ):
         self.calls[f"playlist_page:{offset}"] += 1
         assert playlist_id == "p"
         assert limit == 25
         assert additional_types == ("track",)
+        assert market == "from_token"
         items = [
             {
                 "track": {
@@ -168,10 +170,11 @@ class SpotifyClient:
             "images": [{"url": UNAPPROVED_IMAGE}],
         }
 
-    def album_tracks(self, album_id: str, *, limit: int, offset: int):
+    def album_tracks(self, album_id: str, *, limit: int, offset: int, market: str):
         self.calls[f"album_page:{offset}"] += 1
         assert album_id == "a"
         assert limit == 25
+        assert market == "from_token"
         return {
             "items": [
                 {
@@ -294,6 +297,13 @@ async def test_collection_page_preserves_unavailable_positions() -> None:
                 },
                 {
                     "track": {
+                        "uri": "spotify:track:restricted",
+                        "name": "Region blocked",
+                        "restrictions": {"reason": "market"},
+                    }
+                },
+                {
+                    "track": {
                         "uri": "spotify:track:yes",
                         "name": "Playable",
                         "artists": [{"name": "Artist"}],
@@ -307,9 +317,14 @@ async def test_collection_page_preserves_unavailable_positions() -> None:
     client.playlist_items = playlist_items  # type: ignore[method-assign]
     page = await Browse(client).collection_page("playlist", "p")
 
-    assert [item["ordinal"] for item in page["items"]] == [0, 1, 2]
-    assert [item["available"] for item in page["items"]] == [False, False, True]
-    assert page["items"][2]["duration_ms"] is None
+    assert [item["ordinal"] for item in page["items"]] == [0, 1, 2, 3]
+    assert [item["available"] for item in page["items"]] == [
+        False,
+        False,
+        False,
+        True,
+    ]
+    assert page["items"][3]["duration_ms"] is None
 
 
 @pytest.mark.asyncio

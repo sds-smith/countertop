@@ -138,6 +138,7 @@ def _collection_entry(value: Any, ordinal: int) -> dict[str, Any]:
         and TRACK_URI.fullmatch(uri)
         and track.get("is_local") is not True
         and track.get("is_playable") is not False
+        and not track.get("restrictions")
     )
     duration = track.get("duration_ms") if track else None
     return {
@@ -295,6 +296,7 @@ class Browse:
                     limit=COLLECTION_PAGE_SIZE,
                     offset=offset,
                     additional_types=("track",),
+                    market="from_token",
                 )
                 values = [
                     _playlist_item(wrapper)
@@ -305,6 +307,7 @@ class Browse:
                     collection_id,
                     limit=COLLECTION_PAGE_SIZE,
                     offset=offset,
+                    market="from_token",
                 )
                 values = response.get("items", [])[:COLLECTION_PAGE_SIZE]
             return {

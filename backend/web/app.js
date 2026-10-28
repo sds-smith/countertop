@@ -10,6 +10,7 @@ import {
   clearDetailState,
   completeCollectionRequest,
   completeDetailRequest,
+  contextPlaybackOffset,
   consumeWake,
   currentProgress,
   failCollectionRequest,
@@ -406,7 +407,7 @@ function App() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           uri: collection.uri,
-          offset: entry.ordinal,
+          offset: contextPlaybackOffset(detailRef.current.items, entry),
         }),
       });
       if (!response.ok) throw new Error("playback unavailable");

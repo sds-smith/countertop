@@ -68,6 +68,14 @@ const playlistPage = {
       duration_ms: null,
       available: false,
     },
+    {
+      ordinal: 2,
+      uri: "spotify:track:next",
+      name: "Pictures of You",
+      artist: "The Cure",
+      duration_ms: 228_000,
+      available: true,
+    },
   ],
   next_offset: 25,
 };
@@ -606,6 +614,11 @@ test("opens collection cards from browse origins and starts contextual playback"
   expect(mock.spotifyRequests.at(-1)).toMatchObject({
     key: "POST /api/spotify/play",
     body: { uri: "spotify:playlist:p", offset: 0 },
+  });
+  await page.getByRole("button", { name: "Play Pictures of You" }).click();
+  expect(mock.spotifyRequests.at(-1)).toMatchObject({
+    key: "POST /api/spotify/play",
+    body: { uri: "spotify:playlist:p", offset: 1 },
   });
 
   await page.getByRole("button", { name: "Back to Home" }).click();

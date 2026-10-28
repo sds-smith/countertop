@@ -222,6 +222,11 @@ export function withPlaybackError(detail, message = null) {
   return { ...detail, playbackError: message };
 }
 
+export function contextPlaybackOffset(items, entry) {
+  if (!Array.isArray(items) || !entry?.available) return 0;
+  return items.filter((item) => item.available && item.ordinal < entry.ordinal).length;
+}
+
 export function clearDetailState() {
   return { ...EMPTY_DRILL_DOWN, items: [] };
 }
