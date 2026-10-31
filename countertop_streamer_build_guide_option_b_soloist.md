@@ -1396,8 +1396,8 @@ runtime application:
   transport remains authorized exclusively by the live `can.*` map.
 
 Keep card counts and DOM size bounded. Use lazy images and inexpensive
-opacity/transform transitions; do not add a bundler, runtime CDN, or another
-browser framework.
+opacity/transform transitions; use the mandated esbuild production bundle and
+minification step, but do not add a runtime CDN or another browser framework.
 
 #### 3B.3 Preserve test-first and mocked-I/O boundaries
 

@@ -1,32 +1,30 @@
 <!--
 Sync Impact Report
 ==================
-Version change: TEMPLATE (unversioned) → 1.0.0
-Rationale: Initial ratification. MAJOR version per semantic versioning policy
-for the first concrete constitution derived from a placeholder template.
+Version change: 1.0.0 -> 1.1.0
+Rationale: MINOR. Principle V now establishes mandatory, measurable esbuild
+production-build discipline for the Pi frontend.
 
-Modified principles: N/A (initial adoption; template placeholders replaced)
+Modified principles:
+- V. Lightweight & Resource-Conscious Builds -> V. Lightweight, Resource-
+  Conscious Production Builds
 
-Added sections:
-- Core Principles I-VII (Test-First Development, Pluggable Source Abstraction,
-  Separation of Concerns & Encapsulation, Code Quality: DRY & YAGNI,
-  Lightweight & Resource-Conscious Builds, Secrets & Security Discipline,
-  Resilience & Graceful Degradation)
-- Technology & Platform Constraints
-- Development Workflow & Quality Gates
-- Governance
+Added sections: None.
 
-Removed sections: None (template placeholders only)
+Removed sections: None.
 
 Templates requiring updates:
-- .specify/templates/plan-template.md: ✅ no changes needed (Constitution
-  Check gate already reads dynamically from this file)
-- .specify/templates/spec-template.md: ✅ no changes needed (generic,
-  technology-agnostic by design)
-- .specify/templates/tasks-template.md: ✅ no changes needed (test-first
-  ordering already matches Principle I)
-- .specify/templates/checklist-template.md: ✅ no changes needed
-- AGENTS.md: ✅ no changes needed (defers to current plan)
+- .specify/templates/plan-template.md: ✅ updated
+- .specify/templates/spec-template.md: ✅ updated
+- .specify/templates/tasks-template.md: ✅ updated
+- .specify/templates/checklist-template.md: ✅ no change needed
+- .specify/templates/commands/*.md: ✅ no command-template files present
+
+Runtime guidance:
+- countertop_streamer_build_guide_option_b_soloist.md: ✅ updated
+- backend/README.md: ✅ no frontend build or deployment guidance to update
+- AGENTS.md: ✅ no change needed; it correctly limits the active completed
+  decomposition feature to its existing plan
 
 Follow-up TODOs: None.
 -->
@@ -93,21 +91,29 @@ complexity MUST be justified in the plan's Complexity Tracking section.
 Rationale: constrained hardware and a single-maintainer appliance punish
 speculative generality and copy-pasted logic equally.
 
-### V. Lightweight & Resource-Conscious Builds
+### V. Lightweight, Resource-Conscious Production Builds
 The target device is a Raspberry Pi 3B+ with 1 GB of RAM shared between
 PipeWire, Soloist, `shairport-sync`, the Python backend, and the Chromium
 kiosk. New dependencies (Python packages, JS libraries, build tooling) MUST be
 justified against this budget; prefer the standard library or an already-used
-dependency over adding a new one. The frontend MUST avoid heavy build
-pipelines, large JS frameworks, and bundle bloat (a lightweight library such as
-Preact, vendored or minimally bundled, is acceptable; frameworks requiring a
-full SPA toolchain are not, unless a documented need emerges). Backend and
-frontend code MUST avoid unnecessary polling, large in-memory caches, or
-unbounded background tasks. Any change expected to materially raise idle or
-active memory/CPU use MUST record expected impact in the plan and be validated
-against `free -m` / `pw-top` style checks before merging.
+dependency over adding a new one. Production frontend JavaScript and CSS MUST
+be bundled and minified by esbuild from documented entry points. The deployed
+server MUST serve only those build outputs, never development source modules,
+and production output MUST omit source maps. The build MUST be reproducible
+through a package script and run in CI or the documented pre-deployment gate;
+esbuild is a build-time dependency and MUST NOT run in the kiosk browser.
+Runtime CDNs, large JS frameworks, and additional bundlers are prohibited
+unless a plan records a constitution exception. Every frontend production-build
+change MUST state its raw and gzip-compressed output sizes, compare them with
+the prior approved baseline or a declared budget, and run automated browser
+verification against the built assets. Backend and frontend code MUST avoid
+unnecessary polling, large in-memory caches, or unbounded background tasks.
+Any change expected to materially raise idle or active memory/CPU use MUST
+record expected impact in the plan and be validated against `free -m` /
+`pw-top` style checks before merging.
 Rationale: the guide's own go/no-go gates show this hardware is memory- and
-CPU-constrained; lightweight is a hard constraint, not a preference.
+CPU-constrained. A deliberately small, reproducible esbuild bundle removes
+module-request and source-byte overhead without introducing a runtime toolchain.
 
 ### VI. Secrets & Security Discipline
 Code MUST NOT read, log, print, or transmit secret material (Spotify Client
@@ -146,8 +152,10 @@ for an unattended kitchen device.
 - **Frontend**: Served as static assets to a Chromium kiosk running in a
   minimal Wayland compositor. Preact (or an equally small alternative) is the
   default UI library; vanilla JS is acceptable where it reduces footprint
-  further. No reliance on a CDN or internet access at runtime — the device
-  must work fully offline for local playback control.
+  further. esbuild is the mandated production bundler/minifier; it MUST emit
+  the static assets served by the backend from documented entry points. No
+  reliance on a CDN or internet access at runtime — the device must work fully
+  offline for local playback control.
 - **Target hardware**: Raspberry Pi 3B+, 1 GB RAM, 800x480 touchscreen. All
   UI and backend work MUST be validated against this budget, not against
   developer-workstation resource availability.
@@ -165,7 +173,13 @@ for an unattended kitchen device.
   but MUST NOT require the physical Pi or live Spotify/Pandora accounts to
   pass in CI.
 - Pull requests/changes MUST state, where relevant, the expected memory/CPU
-  impact (Principle V) and which layer(s) they touch (Principle III).
+  impact (Principle V), production raw/gzip asset sizes and baseline/budget
+  comparison for frontend build changes, and which layer(s) they touch
+  (Principle III).
+- A frontend production-build change MUST add a failing automated verification
+  before the corresponding build configuration or deployment-path change. The
+  release gate MUST run the reproducible esbuild command and browser checks
+  against its output; source-module-only verification is insufficient.
 - Linting/formatting MUST be configured for both the Python backend and the
   JS frontend before non-trivial feature work begins, and CI (or local
   pre-merge checks) MUST run tests plus lint/format checks.
@@ -196,4 +210,4 @@ gate before design work and re-check it after Phase 1 design, per
 development, break source abstraction, or regress the memory/CPU budget
 without justification.
 
-**Version**: 1.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-10-21
+**Version**: 1.1.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-10-31

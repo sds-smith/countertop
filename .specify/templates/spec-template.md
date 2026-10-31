@@ -95,6 +95,21 @@
 - **FR-006**: System MUST authenticate users via [NEEDS CLARIFICATION: auth method not specified - email/password, SSO, OAuth?]
 - **FR-007**: System MUST retain user data for [NEEDS CLARIFICATION: retention period not specified]
 
+### Production Asset Requirements *(include for frontend production changes)*
+
+<!--
+  ACTION REQUIRED: For a Countertop frontend production change, state the
+  esbuild entry point(s), production output/deployment boundary, measurable
+  raw and gzip size budget or baseline, and verification against built assets.
+  Omit this section when the feature does not alter frontend production assets.
+-->
+
+- **PAR-001**: [System MUST build the identified frontend entry point(s) with
+  esbuild and serve only the generated production assets.]
+- **PAR-002**: [Production JavaScript and CSS MUST remain within the stated raw
+  and gzip-compressed size budget.]
+- **PAR-003**: [Automated browser verification MUST exercise the built output.]
+
 ### Key Entities *(include if feature involves data)*
 
 - **[Entity 1]**: [What it represents, key attributes without implementation]

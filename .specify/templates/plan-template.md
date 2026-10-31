@@ -27,11 +27,20 @@
 **Constraints**: [domain-specific, e.g., <200ms p95, <100MB memory, offline-capable or NEEDS CLARIFICATION]  
 **Scale/Scope**: [domain-specific, e.g., 10k users, 1M LOC, 50 screens or NEEDS CLARIFICATION]
 
+**Frontend Build Impact**: [for frontend production changes: esbuild entry
+points, served output location, raw/gzip baseline or budget, and browser
+verification against built assets; otherwise N/A]
+
 ## Constitution Check
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
 [Gates determined based on constitution file]
+
+For Countertop frontend production changes, the gate MUST identify the esbuild
+entry points and output path, confirm only generated assets are deployed with
+source maps excluded, define raw and gzip size baselines/budgets, and require
+tests to run first plus browser verification against the built output.
 
 ## Project Structure
 
