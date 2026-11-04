@@ -294,6 +294,19 @@ physical-Pi hardware acceptance (Principle V's resource-budget validation
 against real memory/CPU, per the Development Workflow gates) has not been run
 in this session and remains a separate, required activity before deployment.
 
+## Phase 7 Re-validation (2026-11-04)
+
+- Re-ran the backend suite through the repository virtual environment:
+  88/88 pytest tests passed and Ruff lint/format checks were clean.
+- Re-ran `npm run check`: 33/33 unit tests and 15/15 development-asset
+  Playwright tests passed; ESLint and Prettier checks were clean.
+- Re-ran `npm run verify:release`: the 15/15 production-asset Playwright tests
+  passed and generated sizes remained exactly 33,659/12,365 bytes for
+  JavaScript and 11,512/3,271 bytes for CSS (raw/gzip).
+- Added missing Python generated-artifact exclusions to `.gitignore` and
+  removed previously tracked `__pycache__` and package `*.egg-info` output
+  from the working tree.
+
 ## Next Phase
 
 The Phase 7 mandatory entry gate is cleared: a fresh `/speckit-analyze`
