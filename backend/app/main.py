@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import os
 import re
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
@@ -11,7 +13,7 @@ from typing import Literal
 import spotipy
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 from fastapi import Path as ApiPath
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from starlette.responses import FileResponse, Response
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
@@ -25,6 +27,10 @@ from app.sources.base import Source
 logger = logging.getLogger(__name__)
 SPOTIFY_URI = re.compile(r"^spotify:(track|album|playlist):[A-Za-z0-9]+$")
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
+PRODUCTION_MANIFEST = {
+    "files": ["index.html", "app.js", "app.css"],
+    "version": 1,
+}
 
 
 class SpotifyUri(BaseModel):
@@ -55,6 +61,49 @@ def _log_task_result(task: asyncio.Task[None]) -> None:
         logger.exception("Source monitor stopped unexpectedly")
 
 
+def _production_assets_enabled(settings: Settings | None) -> bool:
+    if settings is not None:
+        return settings.production_assets
+    try:
+        return TypeAdapter(bool).validate_python(
+            os.environ.get("COUNTERTOP_PRODUCTION_ASSETS", "false")
+        )
+    except ValidationError as error:
+        raise RuntimeError("Invalid COUNTERTOP_PRODUCTION_ASSETS value") from error
+
+
+def _validated_production_root(web_root: Path) -> Path:
+    root = web_root / "dist"
+    manifest_path = root / "manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise RuntimeError(
+            f"Invalid production asset manifest: {manifest_path}"
+        ) from error
+
+    if manifest != PRODUCTION_MANIFEST:
+        raise RuntimeError("Invalid production asset manifest schema")
+
+    expected = {*PRODUCTION_MANIFEST["files"], "manifest.json"}
+    try:
+        actual = {entry.name for entry in root.iterdir()}
+    except OSError as error:
+        raise RuntimeError(f"Invalid production asset directory: {root}") from error
+    if actual != expected:
+        missing = sorted(expected - actual)
+        extra = sorted(actual - expected)
+        raise RuntimeError(
+            f"Invalid production asset set: missing={missing}, undeclared={extra}"
+        )
+
+    for filename in PRODUCTION_MANIFEST["files"]:
+        output = root / filename
+        if not output.is_file() or output.is_symlink():
+            raise RuntimeError(f"Invalid production asset output: {filename}")
+    return root
+
+
 def create_app(
     *,
     settings: Settings | None = None,
@@ -62,6 +111,9 @@ def create_app(
     browse: Browse | None = None,
     artwork_proxy: SpotifyArtworkProxy | None = None,
 ) -> FastAPI:
+    production_assets = _production_assets_enabled(settings)
+    asset_root = _validated_production_root(WEB_ROOT) if production_assets else WEB_ROOT
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):  # type: ignore[no-untyped-def]
         active_settings = settings or Settings()
@@ -105,7 +157,13 @@ def create_app(
             await app.state.artwork_proxy.close()
 
     app = FastAPI(lifespan=lifespan)
-    app.mount("/assets", StaticFiles(directory=WEB_ROOT), name="assets")
+    app.mount("/assets", StaticFiles(directory=asset_root), name="assets")
+    if not production_assets:
+        app.mount(
+            "/node_modules",
+            StaticFiles(directory=WEB_ROOT / "node_modules", check_dir=False),
+            name="node_modules",
+        )
 
     @app.post("/api/control/{cmd}")
     async def control(
@@ -284,7 +342,7 @@ def create_app(
 
     @app.get("/")
     async def landing_page() -> FileResponse:
-        return FileResponse(WEB_ROOT / "index.html", media_type="text/html")
+        return FileResponse(asset_root / "index.html", media_type="text/html")
 
     return app
 

@@ -70,13 +70,13 @@ historical record (not deleted), per explicit user instruction.
 4. **Scope — JS and CSS.** esbuild bundles/minifies both the JS entry point
    (`app.js` and its module graph) and `app.css` into `dist/`. No source maps
    in the production output.
-5. **Size budget — baseline from current combined size.** The baseline is
-   the current combined byte size of first-party `backend/web` JS and CSS
-   (`app.js`, `hooks/*.js`, `helpers/*.js`, `views/*.js`, `app.css`),
-   excluding vendored Preact and test files, measured fresh during planning.
-   The esbuild production bundle's raw and gzip sizes MUST be reported and
-   compared against this baseline (expected well under it, since minification
-   removes whitespace/comments and tree-shakes unused code).
+5. **Size budget — approved production-only limits.** Release verification
+   measures only generated `dist/app.js` and `dist/app.css` against checked-in
+   raw/gzip limits. The first deterministic build establishes the initial
+   limits: JavaScript 33,659 raw / 12,365 gzip bytes and CSS 11,512 raw /
+   3,271 gzip bytes. Development-source size is not part of this production
+   resource gate. Raising a limit requires an explicit source-controlled
+   change.
 6. **Build verification — reuse existing Playwright suite.** The existing
    `tests/now-playing.spec.js` E2E suite is run a second time against a
    server instance configured to serve `backend/web/dist/` (production mode),
@@ -99,9 +99,8 @@ historical record (not deleted), per explicit user instruction.
 - Dev-mode replacement mechanism for Preact now that `vendor/` is retired
   (e.g. an import map, a dev-only copy step, or another approach) — must
   keep dev mode bundler-free per decision 1.
-- Exact freshly-measured baseline byte figures (to be measured against the
-  current `backend/web` tree during planning, not assumed from the prior
-  005 baseline of 44,850 bytes, since the tree has changed since then).
+- Exact production size limits (resolved after the first deterministic build;
+  see the 2026-11-04 amendment below).
 - CI wiring specifics for running the shared release-verification command
   (e.g. a new CI job vs. extending an existing one).
 
@@ -126,9 +125,10 @@ intent was explicitly confirmed with the user (see Intent Lock above).
 Five clarifications were accepted and integrated into
 `specs/006-esbuild-production-build/spec.md`:
 
-1. The raw and gzip size baselines are enforced release limits for each
-   generated JavaScript and CSS output; exceeding any corresponding baseline
-   fails release verification.
+1. The raw and gzip size limits are enforced for each generated JavaScript and
+   CSS output; exceeding any corresponding approved limit fails release
+   verification. The original source-relative interpretation was superseded
+   by the 2026-11-04 production-only amendment below.
 2. A production asset set is valid at startup only when its deterministic
    build-completion manifest and every output declared by that manifest exist.
 3. Unchanged inputs must produce byte-for-byte identical generated files,
@@ -143,10 +143,87 @@ Five clarifications were accepted and integrated into
 Clarification confidence is above 90%. Remaining choices are implementation
 details appropriate for planning: production-mode configuration mechanics,
 esbuild configuration shape and script names, the unbundled dev-mode Preact
-resolution mechanism, concrete baseline measurements, and CI job layout.
+resolution mechanism, concrete production limits, and CI job layout.
+
+## Phase 5 Planning (complete)
+
+- The implementation plan is `specs/006-esbuild-production-build/plan.md`;
+  its research, data model, asset-delivery contract, and quickstart are beside
+  it.
+- A checked-in Node ESM script using esbuild's API creates a deterministic
+  manifest and safely stages/replaces `backend/web/dist/`.
+- `COUNTERTOP_PRODUCTION_ASSETS` explicitly selects production mode. FastAPI
+  validates `manifest.json` and every declared output before it mounts assets,
+  and cannot fall back to development modules.
+- Development retains raw browser modules through an import map and a
+  development-only static mount of installed Preact modules. Production bundles
+  Preact and does not expose that mount.
+- Planning measured first-party development sources as JavaScript 44,773 raw /
+  10,412 gzip bytes and CSS 14,608 raw / 3,487 gzip bytes. These figures are
+  retained as historical planning measurements, not release limits.
+- No existing CI workflow was found. The plan adds GitHub Actions wiring for
+  the shared release-verification command plus backend checks.
 
 ## Next Phase
 
-Phase 4 Investigation is complete. Begin Phase 5 planning only in a new
-session with GPT-5.6 (Terra) by confirming that you want to proceed to
-`/speckit.plan`.
+## Phase 5 Task Generation (complete)
+
+- `specs/006-esbuild-production-build/tasks.md` contains 26 dependency-ordered
+  tasks: 9 setup/foundation, 5 US1, 4 US2, 5 US3, and 3 cross-cutting tasks.
+- Tasks require tests to fail before every build, server, or release-gate
+  implementation; they keep the existing browser suite mock-only in both
+  asset modes.
+- The planned MVP is Phases 1-3: staged production build plus validated
+  production asset serving and browser coverage.
+
+## Phase 6 Verification (complete)
+
+- `/speckit-analyze` (repo-local, read-only) cross-referenced `spec.md`,
+  `plan.md`, and `tasks.md` against `constitution.md` v1.1.0. Result: 0
+  CRITICAL, 0 HIGH, 3 LOW findings; no constitution violations; 19/19
+  functional/production-asset/buildable-success-criteria requirements map to
+  at least one task (18 directly, FR-009 indirectly via the reused Playwright
+  suite).
+- Remediation applied directly to `tasks.md` for all three LOW findings
+  (Phase 6 owns remediation per the spec-kit lifecycle; the sub-skill itself
+  stays read-only and only reports):
+  1. T002 reworded from "script directories" to name the two concrete script
+     file placeholders (`build-production.mjs`, `verify-release.mjs`), matching
+     the Project Structure tree in `plan.md`.
+  2. T025 now explicitly directs verifying `backend/web/dist/` is already
+     covered by the existing pathless `dist/` `.gitignore` pattern (e.g. via
+     `git check-ignore`) instead of assuming a new `.gitignore` line is
+     needed.
+  3. T014 now explicitly notes it doubles as the FR-009 (preserved transport
+     controls/artwork/secret-handling behavior) regression check, since it
+     reruns the existing, unmodified Playwright/contract suites against the
+     production asset set.
+- No edits were needed in `spec.md`, `plan.md`, `data-model.md`,
+  `contracts/production-assets.md`, `research.md`, or `quickstart.md`; the
+  LOW findings were tasks.md wording/traceability gaps only.
+- **Confidence: 97%** (post-remediation at that time). This score is
+  superseded and no longer authorizes implementation after the 2026-11-04
+  requirement amendment below.
+
+## Phase 7 Discovery and Production-Budget Amendment (2026-11-04)
+
+- Implementation produced deterministic assets measuring JavaScript 33,659
+  raw / 12,365 gzip bytes and CSS 11,512 raw / 3,271 gzip bytes.
+- The source-relative JavaScript gate failed because the production bundle
+  embeds Preact while the first-party development-source baseline excluded it:
+  12,365 gzip bytes versus the 10,497-byte source measurement observed during
+  implementation.
+- The user clarified that the resource gate is concerned only with production.
+  `spec.md`, `plan.md`, `research.md`, `data-model.md`, the production-assets
+  contract, `quickstart.md`, and `tasks.md` now consistently define checked-in
+  approved production limits rather than development-source comparisons.
+- T019, T020, and T022 are reopened because their implementation/tests/docs
+  still reflect the superseded source-baseline model. T023 and T026 remain
+  pending. No implementation code was changed as part of this amendment.
+
+## Next Phase
+
+The prior 97% Phase 6 confidence is invalidated by the amended requirement.
+Start a new session with the Phase 6 analysis model and run
+`/speckit.analyze`. Do not resume `/speckit.implement` until analysis completes,
+all findings are remediated, and the new confidence score is at least 90%.

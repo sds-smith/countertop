@@ -1,9 +1,16 @@
 export default [
   {
-    ignores: ["node_modules/", "vendor/", "playwright-report/", "test-results/"],
+    ignores: [
+      "node_modules/",
+      "dist/",
+      "build/",
+      "coverage/",
+      "playwright-report/",
+      "test-results/",
+    ],
   },
   {
-    files: ["**/*.js"],
+    files: ["**/*.{js,mjs}"],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "module",
@@ -24,6 +31,16 @@ export default [
     },
     rules: {
       "no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+    },
+  },
+  {
+    files: ["scripts/*.mjs", "tests/*.js", "playwright.config.js"],
+    languageOptions: {
+      globals: {
+        Buffer: "readonly",
+        console: "readonly",
+        process: "readonly",
+      },
     },
   },
 ];

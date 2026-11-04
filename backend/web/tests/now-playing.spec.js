@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+const productionAssets = process.env.COUNTERTOP_WEB_ASSET_ROOT === "dist";
+
 const playing = {
   source: "spotify",
   state: "playing",
@@ -166,6 +168,24 @@ async function expectTouchTarget(locator) {
   expect(box.width).toBeGreaterThanOrEqual(48);
   expect(box.height).toBeGreaterThanOrEqual(48);
 }
+
+test("loads the expected development or production asset graph", async ({ page }) => {
+  await page.goto("/");
+
+  const importMapCount = await page.locator('script[type="importmap"]').count();
+  const source = await page.request.get("/assets/app.js");
+  const sourceText = await source.text();
+
+  expect(source.ok()).toBe(true);
+  if (productionAssets) {
+    expect(importMapCount).toBe(0);
+    expect(sourceText).not.toContain('from "preact"');
+    expect(sourceText).not.toContain("sourceMappingURL");
+  } else {
+    expect(importMapCount).toBe(1);
+    expect(sourceText).toContain('from "preact"');
+  }
+});
 
 test("renders initial state, authoritative replacement, progress, and safe fallbacks", async ({
   page,

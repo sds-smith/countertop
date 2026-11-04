@@ -1,0 +1,39 @@
+name: Verify
+
+on:
+  pull_request:
+  push:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: backend/web/package-lock.json
+      - name: Install backend dependencies
+        working-directory: backend
+        run: python -m pip install -e ".[dev]"
+      - name: Install frontend dependencies
+        working-directory: backend/web
+        run: npm ci
+      - name: Install Playwright Chromium
+        working-directory: backend/web
+        run: npx playwright install --with-deps chromium
+      - name: Check backend
+        working-directory: backend
+        run: make check
+      - name: Check development frontend
+        working-directory: backend/web
+        run: npm run check
+      - name: Verify production release
+        working-directory: backend/web
+        run: npm run verify:release

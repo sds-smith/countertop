@@ -1,4 +1,4 @@
-import { h } from "../vendor/preact.module.js";
+import { h } from "preact";
 import { formatTime } from "../helpers/shared-helpers.js";
 import { maySend } from "../helpers/playback-helpers.js";
 import { controlButton } from "./shared.js";

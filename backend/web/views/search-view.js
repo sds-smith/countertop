@@ -1,4 +1,4 @@
-import { h } from "../vendor/preact.module.js";
+import { h } from "preact";
 import { pageHeader, searchResults, statePanel } from "./shared.js";
 
 export function searchView({

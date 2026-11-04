@@ -1,4 +1,4 @@
-import { h } from "../vendor/preact.module.js";
+import { h } from "preact";
 
 export function navigationView({ views, view, onSelect }) {
   return h(

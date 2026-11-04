@@ -1,8 +1,8 @@
 # Countertop Streamer Build Guide (Option B: Soloist)
 
 **Countertop Streamer**  
-*Option B: Spotify Soloist edition*  
-*Step-by-step build guide, Phases 0 to 4*  
+_Option B: Spotify Soloist edition_  
+_Step-by-step build guide, Phases 0 to 4_
 
 Raspberry Pi 3B+ with InnoMaker PCM5122 DAC HAT and OSOYOO 7-inch DSI touchscreen. Spotify plays through the official Spotify Soloist client and is controlled over its local WebSocket API. The Spotify Web API is used only for browsing and search. Pandora arrives over AirPlay, and a Chromium kiosk provides the touch UI. NAS support is deferred but designed in.
 
@@ -10,51 +10,51 @@ Raspberry Pi 3B+ with InnoMaker PCM5122 DAC HAT and OSOYOO 7-inch DSI touchscree
 
 ## How Option B Differs from Option A
 
-| Area | Option A (Raspotify) | Option B (this guide) |
-| :--- | :--- | :--- |
-| **Spotify player** | Raspotify/librespot (community, reverse-engineered) | Spotify Soloist (official Spotify client for Linux) |
-| **Playback state and control** | Spotify Web API polling over the internet | Soloist local WebSocket on `127.0.0.1` (instant events) |
-| **Web API developer app** | Playback control and browsing | Browsing and search only (smaller quota use) |
-| **Audio stack** | ALSA with a dmix software mixer | PipeWire (Soloist requires PipeWire or PulseAudio) |
-| **Service model** | System services | User services with linger (PipeWire is per-user) |
-| **Maintenance** | Occasional `apt` updates | Soloist builds expire after 90 days, so an auto-update timer is required |
-| **Biggest risk** | Unofficial player; API polling and quota | Build expiry; PipeWire and Chromium sharing 1 GB RAM |
+| Area                           | Option A (Raspotify)                                | Option B (this guide)                                                    |
+| :----------------------------- | :-------------------------------------------------- | :----------------------------------------------------------------------- |
+| **Spotify player**             | Raspotify/librespot (community, reverse-engineered) | Spotify Soloist (official Spotify client for Linux)                      |
+| **Playback state and control** | Spotify Web API polling over the internet           | Soloist local WebSocket on `127.0.0.1` (instant events)                  |
+| **Web API developer app**      | Playback control and browsing                       | Browsing and search only (smaller quota use)                             |
+| **Audio stack**                | ALSA with a dmix software mixer                     | PipeWire (Soloist requires PipeWire or PulseAudio)                       |
+| **Service model**              | System services                                     | User services with linger (PipeWire is per-user)                         |
+| **Maintenance**                | Occasional `apt` updates                            | Soloist builds expire after 90 days, so an auto-update timer is required |
+| **Biggest risk**               | Unofficial player; API polling and quota            | Build expiry; PipeWire and Chromium sharing 1 GB RAM                     |
 
 ---
 
 ## Hardware and Prerequisites
 
-| Item | Detail |
-| :--- | :--- |
-| **Computer** | Raspberry Pi 3B+ (1 GB RAM, 2.4/5 GHz Wi-Fi, Ethernet over USB 2) |
-| **DAC** | InnoMaker HiFi DAC HAT, PCM5122, uses the `allo-boss-dac-pcm512x-audio` overlay |
-| **Display** | OSOYOO 7-inch DSI capacitive touchscreen, 800x480 |
-| **Storage** | New microSD card, 16 GB or larger, A1/A2 rated (keep the moode card as your rollback) |
-| **Power** | Quality 5V/3A supply (Pi + DAC + display) |
-| **Accounts** | Spotify Premium (required for both the Soloist key and the Web API app owner); free Pandora account on your iPhone |
-| **Your computer** | Raspberry Pi Imager, an SSH client, and a text editor |
+| Item              | Detail                                                                                                             |
+| :---------------- | :----------------------------------------------------------------------------------------------------------------- |
+| **Computer**      | Raspberry Pi 3B+ (1 GB RAM, 2.4/5 GHz Wi-Fi, Ethernet over USB 2)                                                  |
+| **DAC**           | InnoMaker HiFi DAC HAT, PCM5122, uses the `allo-boss-dac-pcm512x-audio` overlay                                    |
+| **Display**       | OSOYOO 7-inch DSI capacitive touchscreen, 800x480                                                                  |
+| **Storage**       | New microSD card, 16 GB or larger, A1/A2 rated (keep the moode card as your rollback)                              |
+| **Power**         | Quality 5V/3A supply (Pi + DAC + display)                                                                          |
+| **Accounts**      | Spotify Premium (required for both the Soloist key and the Web API app owner); free Pandora account on your iPhone |
+| **Your computer** | Raspberry Pi Imager, an SSH client, and a text editor                                                              |
 
 ---
 
 ## The Build at a Glance
 
-| Source | How it plays | How it is controlled |
-| :--- | :--- | :--- |
-| **Spotify** | Soloist as a Spotify Connect device, audio through PipeWire | Soloist WebSocket for playback; Web API for browse and search |
-| **Pandora** | iPhone casts over AirPlay to `shairport-sync`, audio through PipeWire | Pandora app on the phone; track info on the touchscreen |
-| **NAS/local (deferred)** | MPD over SMB/NFS | Same source interface, added later |
+| Source                   | How it plays                                                          | How it is controlled                                          |
+| :----------------------- | :-------------------------------------------------------------------- | :------------------------------------------------------------ |
+| **Spotify**              | Soloist as a Spotify Connect device, audio through PipeWire           | Soloist WebSocket for playback; Web API for browse and search |
+| **Pandora**              | iPhone casts over AirPlay to `shairport-sync`, audio through PipeWire | Pandora app on the phone; track info on the touchscreen       |
+| **NAS/local (deferred)** | MPD over SMB/NFS                                                      | Same source interface, added later                            |
 
 ---
 
 ## Time Estimates
 
-| Phase | Scope | Effort |
-| :---: | :--- | :--- |
-| **0** | Baseline, backup, Spotify keys | 1 hour |
-| **1** | Headless audio: DAC, PipeWire, Soloist, shairport-sync, auto-update | 2 evenings |
-| **2** | Python backend and source adapters | 2 to 3 evenings |
-| **3** | Chromium kiosk: Now Playing and Spotify browse/search | 3 to 4 evenings |
-| **4** | Reliability, security, acceptance tests | 1 to 2 evenings |
+| Phase | Scope                                                               | Effort          |
+| :---: | :------------------------------------------------------------------ | :-------------- |
+| **0** | Baseline, backup, Spotify keys                                      | 1 hour          |
+| **1** | Headless audio: DAC, PipeWire, Soloist, shairport-sync, auto-update | 2 evenings      |
+| **2** | Python backend and source adapters                                  | 2 to 3 evenings |
+| **3** | Chromium kiosk: Now Playing and Spotify browse/search               | 3 to 4 evenings |
+| **4** | Reliability, security, acceptance tests                             | 1 to 2 evenings |
 
 ---
 
@@ -62,13 +62,14 @@ Raspberry Pi 3B+ with InnoMaker PCM5122 DAC HAT and OSOYOO 7-inch DSI touchscree
 
 `<user>` means the username you create when flashing. `countertop` is the hostname used throughout.
 
-* **VERIFY** boxes flag details I could not confirm for your exact hardware or current software versions. Check them against the commands shown before relying on them.
-* **CAUTION** boxes flag steps that can lose data, expose secrets, or cause loud audio.
-* Commands run on the Pi over SSH unless stated otherwise.
+- **VERIFY** boxes flag details I could not confirm for your exact hardware or current software versions. Check them against the commands shown before relying on them.
+- **CAUTION** boxes flag steps that can lose data, expose secrets, or cause loud audio.
+- Commands run on the Pi over SSH unless stated otherwise.
 
 > **Note:** Spotify Soloist is new. This guide follows its official documentation at `developer.spotify.com/documentation/soloist`; re-check that page if behaviour differs from what is written here.
 
 ### Contents
+
 1. **Phase 0:** Baseline, backup, and Spotify keys
 2. **Phase 1:** Headless audio foundation (PipeWire, Soloist, AirPlay)
 3. **Phase 2:** Backend and source adapters
@@ -91,6 +92,7 @@ Raspberry Pi 3B+ with InnoMaker PCM5122 DAC HAT and OSOYOO 7-inch DSI touchscree
 Your rig currently runs moode, so the hardware is already proven. Before replacing the OS, capture everything that works today. This also gives you the exact display and DAC overlay lines, which I could not confirm for the OSOYOO panel.
 
 ### 0.1 Capture the working configuration from moode
+
 1. SSH into the moode system.
 2. Find the boot config (newer images use `/boot/firmware/config.txt`, older use `/boot/config.txt`) and save diagnostics:
    ```bash
@@ -115,6 +117,7 @@ Your rig currently runs moode, so the hardware is already proven. Before replaci
 > **NOTE:** If `amixer -c BossDAC` fails, run `aplay -l` and use the card name it shows. The vendor-documented card name is `BossDAC`, but confirm it on your unit.
 
 ### 0.2 Preserve a rollback
+
 The simplest rollback is to leave the moode card untouched and flash Raspberry Pi OS onto a new card. If you must reuse one card, image it first:
 
 ```bash
@@ -130,18 +133,22 @@ sudo dd if=/dev/sdX of=moode-backup.img bs=4M status=progress conv=fsync
 > **CAUTION:** Triple-check the device name before running `dd`. Reading from the wrong device is harmless; writing to it destroys data.
 
 ### 0.3 Record network details
-* Wired Ethernet is more reliable than Wi-Fi for streaming. If you can run a cable to the Pi, do. AirPlay and Spotify Connect both rely on local-network discovery (mDNS/Bonjour). Both fail on guest networks or isolated VLANs. Soloist documentation also requires the Spotify app and the Pi to be on the same local network.
-* Optional: reserve a fixed IP for the Pi in your router so the touchscreen and phone remote always find it.
+
+- Wired Ethernet is more reliable than Wi-Fi for streaming. If you can run a cable to the Pi, do. AirPlay and Spotify Connect both rely on local-network discovery (mDNS/Bonjour). Both fail on guest networks or isolated VLANs. Soloist documentation also requires the Spotify app and the Pi to be on the same local network.
+- Optional: reserve a fixed IP for the Pi in your router so the touchscreen and phone remote always find it.
 
 ### 0.4 Create the two Spotify credentials
+
 This build uses two separate credentials from the same Spotify for Developers dashboard. Both require the account owner to have Premium.
 
 #### A. Soloist API key (playback)
+
 1. Log in to `developer.spotify.com/dashboard` with your Premium account.
 2. Open the Spotify Soloist API Key page (`developer.spotify.com/dashboard/soloist`) and generate a key.
 3. Save it in a password manager now. Treat it as a secret: do not share it, post it in public issues, or put it in git. Each user must generate their own key.
 
 #### B. Web API app (browsing and search only)
+
 1. In the dashboard, create an app (for example, `Countertop`). Choose the Web API.
 2. Add the redirect URI `http://127.0.0.1:8888/callback`. Spotify requires the loopback IP literal, not the word `localhost`.
 3. Save and copy the Client ID. The PKCE flow used in Phase 2 does not need the client secret.
@@ -150,14 +157,16 @@ This build uses two separate credentials from the same Spotify for Developers da
 > **NOTE:** Development-mode apps allow up to 5 allowlisted users, and requests count against a quota shared by all your development-mode apps. Exceeding it returns a 429 with reason `QUOTA_EXCEEDED`. Extended quota is limited to organizations, so plan to stay in development mode and cache browse results (Phase 2).
 
 ### 0.5 Check your architecture and gather materials
-* After flashing in Phase 1, `uname -m` returns `aarch64` (64-bit OS, uses the arm64 Soloist build) or `armv7l` (32-bit OS, uses the arm32 build). Both are supported.
-* New microSD card, 5 V/3 A power supply, optional Ethernet cable.
+
+- After flashing in Phase 1, `uname -m` returns `aarch64` (64-bit OS, uses the arm64 Soloist build) or `armv7l` (32-bit OS, uses the arm32 build). Both are supported.
+- New microSD card, 5 V/3 A power supply, optional Ethernet cable.
 
 ### Exit criteria
-* [ ] `moode` config, audio listings, and display diagnostics saved off the Pi.
-* [ ] A rollback card or image exists.
-* [ ] Soloist API key stored in a password manager.
-* [ ] Web API app created with Client ID noted and your account on the allowlist.
+
+- [ ] `moode` config, audio listings, and display diagnostics saved off the Pi.
+- [ ] A rollback card or image exists.
+- [ ] Soloist API key stored in a password manager.
+- [ ] Web API app created with Client ID noted and your account on the allowlist.
 
 ---
 
@@ -172,12 +181,14 @@ This build uses two separate credentials from the same Spotify for Developers da
 **Goal:** The Pi appears as a Spotify Connect device (Soloist) and as an AirPlay speaker (`shairport-sync`). Both play through the DAC via PipeWire, with no custom code yet. This phase ends with a go/no-go check on memory and stability.
 
 ### 1.1 Flash Raspberry Pi OS Lite
+
 1. Open Raspberry Pi Imager. Choose your Pi model (Raspberry Pi 3), then Raspberry Pi OS Lite (64-bit), the current release offered by Imager. If memory feels tight later, 32-bit Lite is the lower-RAM alternative (it uses the arm32 Soloist build).
 2. Open the customisation settings: hostname `countertop`, your username and a strong password, Wi-Fi credentials and country (if not using Ethernet), locale and time zone, and enable SSH (public-key authentication is best).
 3. Write the card, insert it in the Pi, and power on. Wait a couple of minutes for first boot.
 4. Connect: `ssh <user>@countertop.local`.
 
 ### 1.2 Update the system
+
 ```bash
 sudo apt update
 sudo apt full-upgrade -y
@@ -185,14 +196,17 @@ sudo reboot
 ```
 
 ### 1.3 Enable the DAC and display
+
 Edit `/boot/firmware/config.txt`:
+
 ```bash
 sudo nano /boot/firmware/config.txt
 ```
-* Find `dtparam=audio=on` and change it to `dtparam=audio=off` (disables the 3.5 mm jack and onboard audio).
-* Add the DAC overlay below.
-* If `dtoverlay=vc4-kms-v3d` is present, add `,noaudio` so HDMI audio does not appear as a second output.
-* Add the display and touch lines you copied from moode in Phase 0.
+
+- Find `dtparam=audio=on` and change it to `dtparam=audio=off` (disables the 3.5 mm jack and onboard audio).
+- Add the DAC overlay below.
+- If `dtoverlay=vc4-kms-v3d` is present, add `,noaudio` so HDMI audio does not appear as a second output.
+- Add the display and touch lines you copied from moode in Phase 0.
 
 ```ini
 dtparam=audio=off
@@ -211,19 +225,23 @@ sudo reboot
 ```
 
 ### 1.4 Verify the DAC with ALSA
+
 Confirm the hardware works before adding PipeWire on top.
+
 ```bash
 aplay -l
 amixer -c BossDAC scontrols
 speaker-test -D plughw:CARD=BossDAC,DEV=0 -c 2 -t wav -l 1
 ```
-* Expect a card named `BossDAC` in `aplay -l`.
-* Note the mixer control names (likely Digital and/or Analogue).
-* Start with the amplifier or headphones at low volume, then raise it.
+
+- Expect a card named `BossDAC` in `aplay -l`.
+- Note the mixer control names (likely Digital and/or Analogue).
+- Start with the amplifier or headphones at low volume, then raise it.
 
 > **CAUTION:** Turn amplifier volume down before running `speaker-test`. Test noise can be loud.
 
 ### 1.5 Install PipeWire as a user service
+
 Soloist plays audio through PipeWire or PulseAudio, so the sound server must run in your user session. On Raspberry Pi OS Lite it is not installed by default. "Linger" keeps your user services running at boot without anyone logging in.
 
 ```bash
@@ -232,13 +250,15 @@ sudo loginctl enable-linger $USER
 systemctl --user enable --now pipewire pipewire-pulse wireplumber
 wpctl status
 ```
-* `wpctl status` should list the `BossDAC` under Sinks. With onboard audio off and HDMI audio disabled it should be the only sink and therefore the default.
-* If more than one sink appears, set the default: `wpctl set-default <sink-id>`.
-* Test through PipeWire at low volume: `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.3` then `speaker-test -D default -c 2 -t wav -l 1`.
+
+- `wpctl status` should list the `BossDAC` under Sinks. With onboard audio off and HDMI audio disabled it should be the only sink and therefore the default.
+- If more than one sink appears, set the default: `wpctl set-default <sink-id>`.
+- Test through PipeWire at low volume: `wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.3` then `speaker-test -D default -c 2 -t wav -l 1`.
 
 > **VERIFY:** If `systemctl --user` reports it cannot connect to the bus, log out and SSH in again after enabling linger, or run `export XDG_RUNTIME_DIR=/run/user/$(id -u)` for that session. Package names can differ slightly between Raspberry Pi OS releases; use `apt search pipewire` to check.
 
 #### Stability and sample-rate settings (recommended)
+
 Spotify and AirPlay are both 44.1 kHz. A fixed 44.1 kHz graph avoids resampling to 48 kHz, and a larger buffer helps the Pi 3B+ avoid dropouts.
 
 ```bash
@@ -247,6 +267,7 @@ nano ~/.config/pipewire/pipewire.conf.d/10-countertop.conf
 ```
 
 Paste the following content:
+
 ```conf
 context.properties = {
     default.clock.rate          = 44100
@@ -265,7 +286,9 @@ pw-top  # watch for ERR (xrun) counts while audio plays
 > **VERIFY:** Treat these values as a starting point. If you hear crackles, raise the quantum values; if latency matters more, lower them. Confirm the 44.1 kHz rate is applied with `pw-top` or `pw-metadata -n settings`.
 
 ### 1.6 Install Spotify Soloist
+
 1. Check your architecture and download the matching build from Spotify (stable archive names):
+
    ```bash
    uname -m  # aarch64 or armv7l
    mkdir -p ~/.local/bin ~/soloist-dl && cd ~/soloist-dl
@@ -281,6 +304,7 @@ pw-top  # watch for ERR (xrun) counts while audio plays
    install -m 755 soloist ~/.local/bin/soloist
    ~/.local/bin/soloist --version
    ```
+
 2. Add `~/.local/bin` to your `PATH` if needed (Raspberry Pi OS adds it on login when the folder exists).
 3. Store the API key in a private env file:
    ```bash
@@ -312,12 +336,14 @@ pw-top  # watch for ERR (xrun) counts while audio plays
 > **VERIFY:** Soloist documents `--initial-volume` and says that, if omitted, it uses the audio system current volume. Check how Soloist volume maps to the PipeWire/DAC volume by changing volume from the Spotify app and watching `wpctl get-volume @DEFAULT_AUDIO_SINK@` and `alsamixer -c BossDAC`.
 
 #### Run Soloist as a user service
+
 ```bash
 mkdir -p ~/.config/systemd/user
 nano ~/.config/systemd/user/soloist.service
 ```
 
 Paste the following content:
+
 ```ini
 [Unit]
 Description=Spotify Soloist
@@ -345,6 +371,7 @@ journalctl --user -u soloist -f
 > **NOTE:** The WebSocket is bound to `127.0.0.1` on purpose. It has no authentication or TLS, so only local processes (your backend) should reach it. Never bind it to `0.0.0.0`.
 
 ### 1.7 Keep Soloist from expiring (auto-update)
+
 Soloist builds expire 90 days after their build date, and an expired build exits with code 10 and will not start. Because this is an appliance you want to forget about, set up a weekly updater that downloads the current build from Spotify, checks that it runs, and swaps it in.
 
 ```bash
@@ -352,6 +379,7 @@ nano ~/.local/bin/soloist-update.sh
 ```
 
 Paste the script:
+
 ```bash
 #!/bin/sh
 set -eu
@@ -384,6 +412,7 @@ nano ~/.config/systemd/user/soloist-update.service
 ```
 
 Paste the unit configuration:
+
 ```ini
 [Unit]
 Description=Update Spotify Soloist build
@@ -398,6 +427,7 @@ nano ~/.config/systemd/user/soloist-update.timer
 ```
 
 Paste the timer configuration:
+
 ```ini
 [Unit]
 Description=Weekly Soloist update
@@ -422,6 +452,7 @@ soloist --version                             # note the build timestamp
 > **VERIFY:** The updater assumes Spotify republishes the stable download URL regularly. After the first run, compare the build timestamp in `soloist --version` with today. If the published build is itself close to 90 days old, the timer cannot help, and you should watch Spotify Soloist documentation and GitHub issues for guidance. Phase 2 adds an on-screen warning if Soloist stops.
 
 ### 1.8 Install shairport-sync (AirPlay for Pandora)
+
 The packaged `shairport-sync` runs as a system service, but PipeWire runs in your user session. Run `shairport-sync` as a user service instead so it can reach PipeWire.
 
 ```bash
@@ -437,6 +468,7 @@ sudo nano /etc/shairport-sync.conf
 ```
 
 Set or update the configuration:
+
 ```conf
 general = {
     name = "Countertop";
@@ -460,6 +492,7 @@ nano ~/.config/systemd/user/shairport-sync.service
 ```
 
 Paste the following:
+
 ```ini
 [Unit]
 Description=shairport-sync AirPlay receiver
@@ -487,17 +520,21 @@ On your iPhone, play Pandora, tap the AirPlay icon in the app or Control Center,
 > **VERIFY:** Debian-style packages may run `shairport-sync` with its own default config or as a different user. Because it now runs as you, the metadata pipe in `/tmp` is owned by your user, which is what the backend needs. If `shairport-sync` cannot open the audio device, try `output_device = "pipewire"` or check `aplay -L | grep -i pipewire`.
 
 ### 1.9 Both sources share the DAC through PipeWire
+
 PipeWire mixes the Soloist and `shairport-sync` streams, so neither blocks the other and there is no "device busy" error. That also means both could play at once, so the Phase 2 backend decides which source is active and pauses the other. When you add hi-res local playback later (MPD from a NAS), see Appendix B for the exclusive-DAC tradeoff.
 
 ### 1.10 Confirm metadata from AirPlay
+
 ```bash
 timeout 10 cat /tmp/shairport-sync-metadata | head -c 1500
 ls -l /tmp/shairport-sync-metadata
 ```
-* While Pandora plays over AirPlay you should see XML-like `<item>...</item>` entries with hex type and code fields and base64 data (title, artist, album, cover art).
-* The pipe should be owned by your user, which lets the backend read it with no extra permissions.
+
+- While Pandora plays over AirPlay you should see XML-like `<item>...</item>` entries with hex type and code fields and base64 data (title, artist, album, cover art).
+- The pipe should be owned by your user, which lets the backend read it with no extra permissions.
 
 ### 1.11 Reboot and go/no-go check
+
 ```bash
 sudo reboot
 # after boot, with no one logged in:
@@ -506,6 +543,7 @@ free -m
 ```
 
 Play Spotify for several minutes, then Pandora over AirPlay, and record memory and CPU:
+
 ```bash
 free -m
 top -b -n 1 | head -n 15
@@ -517,11 +555,12 @@ pw-top                 # xruns should stay near zero
 > **CAUTION:** This is the go/no-go point for Option B. If audio crackles constantly, or free memory is already very low before the Chromium UI is added, stop and consider Option A (Appendix C). A 1 GB Pi must also fit Chromium in Phase 3.
 
 ### Exit criteria
-* [ ] `wpctl status` shows `BossDAC` as the default sink, and Soloist and AirPlay both play through it.
-* [ ] Soloist survives a reboot, shows as a Spotify Connect device, and `soloist ctl status` works.
-* [ ] Pandora plays via AirPlay and the metadata pipe shows title and artist.
-* [ ] The weekly update timer exists and a manual run of the update script succeeds.
-* [ ] With no UI yet, memory use is comfortable (aim for several hundred MB free) and xruns are rare.
+
+- [ ] `wpctl status` shows `BossDAC` as the default sink, and Soloist and AirPlay both play through it.
+- [ ] Soloist survives a reboot, shows as a Spotify Connect device, and `soloist ctl status` works.
+- [ ] Pandora plays via AirPlay and the metadata pipe shows title and artist.
+- [ ] The weekly update timer exists and a manual run of the update script succeeds.
+- [ ] With no UI yet, memory use is comfortable (aim for several hundred MB free) and xruns are rare.
 
 ---
 
@@ -561,17 +600,17 @@ the later kiosk and phone UI.
 
 The implementation lives in `backend/app/`:
 
-| Path | Responsibility |
-| :--- | :--- |
-| `config.py` | Typed runtime settings and loopback-only Soloist URL validation |
-| `sources/base.py` | Immutable normalized `NowPlaying` state and common source contract |
-| `sources/soloist.py` | Loopback WebSocket monitoring, reconnect, playback, and queue commands |
-| `sources/airplay.py` | Resilient metadata-pipe reader and atomic artwork persistence |
-| `sources/mpd.py` | Registered placeholder that explicitly rejects unavailable playback |
-| `hub.py` | Last-started-source arbitration and independent two-second WebSocket delivery |
-| `browse.py` | Spotify browse/search normalization and bounded TTL/LRU cache |
-| `artwork.py` | Host-restricted, size-limited Spotify artwork proxy and bounded cache |
-| `main.py` | FastAPI lifespan, API validation, health, artwork, and static UI routes |
+| Path                 | Responsibility                                                                |
+| :------------------- | :---------------------------------------------------------------------------- |
+| `config.py`          | Typed runtime settings and loopback-only Soloist URL validation               |
+| `sources/base.py`    | Immutable normalized `NowPlaying` state and common source contract            |
+| `sources/soloist.py` | Loopback WebSocket monitoring, reconnect, playback, and queue commands        |
+| `sources/airplay.py` | Resilient metadata-pipe reader and atomic artwork persistence                 |
+| `sources/mpd.py`     | Registered placeholder that explicitly rejects unavailable playback           |
+| `hub.py`             | Last-started-source arbitration and independent two-second WebSocket delivery |
+| `browse.py`          | Spotify browse/search normalization and bounded TTL/LRU cache                 |
+| `artwork.py`         | Host-restricted, size-limited Spotify artwork proxy and bounded cache         |
+| `main.py`            | FastAPI lifespan, API validation, health, artwork, and static UI routes       |
 
 Soloist remains a loopback-only dependency. The backend may listen on the
 trusted home LAN; it has no application authentication in this phase.
@@ -760,19 +799,19 @@ when updating `backend/`.
 
 ### 2.5 HTTP and WebSocket interface
 
-| Interface | Behavior |
-| :--- | :--- |
-| `GET /ws` | Immediately sends `{"type":"state","data":...}` and subsequent active-state updates |
+| Interface                                                   | Behavior                                                                                                   |
+| :---------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------- |
+| `GET /ws`                                                   | Immediately sends `{"type":"state","data":...}` and subsequent active-state updates                        |
 | `POST /api/control/{play\|pause\|next\|prev\|seek\|volume}` | Routes a supported action to the active source; `seek` and `volume` use an integer `value` query parameter |
-| `GET /api/health` | Returns Soloist connection/sign-in booleans and the active source name |
-| `GET /api/spotify/playlists`, `/albums`, `/recent` | Returns the bounded cached Spotify collections |
-| `GET /api/spotify/search?q=...` | Returns categorized `tracks`, `albums`, and `playlists` results |
-| `POST /api/spotify/play` | Accepts a validated Spotify track, album, or playlist URI |
-| `POST /api/spotify/queue` | Accepts a validated Spotify track URI only |
-| `GET /art/airplay` | Returns the latest artwork or `404` if none has arrived |
-| `GET /` | Returns the implemented `backend/web/index.html` Now Playing UI |
-| `GET /assets/{path}` | Serves the locally vendored static UI assets |
-| `GET /art/spotify?url=...` | Proxies approved Spotify artwork through a bounded same-origin cache |
+| `GET /api/health`                                           | Returns Soloist connection/sign-in booleans and the active source name                                     |
+| `GET /api/spotify/playlists`, `/albums`, `/recent`          | Returns the bounded cached Spotify collections                                                             |
+| `GET /api/spotify/search?q=...`                             | Returns categorized `tracks`, `albums`, and `playlists` results                                            |
+| `POST /api/spotify/play`                                    | Accepts a validated Spotify track, album, or playlist URI                                                  |
+| `POST /api/spotify/queue`                                   | Accepts a validated Spotify track URI only                                                                 |
+| `GET /art/airplay`                                          | Returns the latest artwork or `404` if none has arrived                                                    |
+| `GET /`                                                     | Returns the implemented `backend/web/index.html` Now Playing UI                                            |
+| `GET /assets/{path}`                                        | Serves the locally vendored static UI assets                                                               |
+| `GET /art/spotify?url=...`                                  | Proxies approved Spotify artwork through a bounded same-origin cache                                       |
 
 Unknown controls return `404`; an absent active source returns `409`; unsupported
 controls or invalid seek/volume values return `422`. Spotify browse and command
@@ -895,6 +934,7 @@ commands advertised as `true` in `can`.
    integer millisecond value no greater than the current `duration_ms`, for
    example `curl -i -X POST "$BASE/api/control/seek?value=30000"`. Do not test
    seek when duration is `null`.
+
 4. Verify validation without changing playback: an unknown command must return
    `404`; an unsupported command or invalid value such as
    `volume?value=101` must return `422`; controls with no active source return
@@ -993,6 +1033,7 @@ and `pipe_name` is `/tmp/shairport-sync-metadata`.
 
    Expect `200` when artwork arrived and `404` before it has. A `200` response
    alone is sufficient; do not copy the artwork file from the Pi.
+
 4. If AirPlay reaches `playing` but title, artist, album, or artwork remain
    empty, inspect one metadata session without a competing FIFO reader. On the
    **Pi**, stop the backend, start or change AirPlay playback, collect a short
@@ -1015,6 +1056,7 @@ and `pipe_name` is `/tmp/shairport-sync-metadata`.
    the WebSocket remains empty after the backend restart, inspect
    `journalctl --user -u countertop -n 50 --no-pager` and preserve the sample
    locally for parser troubleshooting.
+
 5. Verify source arbitration in both directions:
    - While AirPlay is playing, start Spotify. The next active state must be
      `source: "spotify"` and `state: "playing"`; shairport-sync is restarted to
@@ -1068,11 +1110,12 @@ recorded in `specs/001-backend-and-source-adapters/quickstart.md`. They are a
 deployment gate, not a substitute for the mocked automated suite.
 
 ### Exit criteria
-* [ ] `make check` passes from the full source repository on a development machine or in CI before deployment.
-* [ ] `countertop` starts at boot as a user service and keeps Soloist loopback-only.
-* [ ] Spotify state, supported controls, browse/search, play, and queue work on the target.
-* [ ] AirPlay metadata/artwork and both source-switch directions work on the target.
-* [ ] Soloist and AirPlay recovery, `free -m`, and `pw-top` observations are recorded.
+
+- [ ] `make check` passes from the full source repository on a development machine or in CI before deployment.
+- [ ] `countertop` starts at boot as a user service and keeps Soloist loopback-only.
+- [ ] Spotify state, supported controls, browse/search, play, and queue work on the target.
+- [ ] AirPlay metadata/artwork and both source-switch directions work on the target.
+- [ ] Soloist and AirPlay recovery, `free -m`, and `pw-top` observations are recorded.
 
 ---
 
@@ -1240,23 +1283,23 @@ curl -fsS -o /dev/null -w 'javascript: %{http_code}\n' \
 
 All three must report `200`. On the touchscreen:
 
-* Confirm Spotify and AirPlay metadata update without reloading.
-* Confirm previous, play/pause, next, seek, and volume are enabled only when
+- Confirm Spotify and AirPlay metadata update without reloading.
+- Confirm previous, play/pause, next, seek, and volume are enabled only when
   their corresponding `can.*` values are true.
-* Confirm a Spotify state with valid volume telemetry exposes
+- Confirm a Spotify state with valid volume telemetry exposes
   `can.volume: true` and that changing the slider updates volume.
-* Confirm Spotify artwork loads through the same-origin `/art/spotify` proxy.
+- Confirm Spotify artwork loads through the same-origin `/art/spotify` proxy.
   The proxy permits only approved Spotify HTTPS image hosts and image media
   types, does not follow redirects, enforces a five-second/2 MiB download
   bound, and keeps a 16-entry/8 MiB memory cache.
-* Confirm AirPlay artwork loads through `/art/airplay`; unavailable artwork
+- Confirm AirPlay artwork loads through `/art/airplay`; unavailable artwork
   uses the stable fallback.
-* Confirm AirPlay without transport capabilities shows the originating-device
+- Confirm AirPlay without transport capabilities shows the originating-device
   control hint and cannot send local transport commands.
-* Stop and restart Soloist. The unavailable/reconnecting presentation must be
+- Stop and restart Soloist. The unavailable/reconnecting presentation must be
   visible, controls must remain disabled while disconnected, and live state
   must recover without a page reload.
-* Leave paused/stopped playback inactive for five minutes. The dim clock view
+- Leave paused/stopped playback inactive for five minutes. The dim clock view
   must appear, and its first pointer or keyboard interaction must wake only.
 
 #### 3A.6 Verify the phone remote
@@ -1301,16 +1344,16 @@ images or transitions before adding dependencies or visual effects.
 
 #### Phase 3A exit criteria
 
-* [ ] Pi boots to the UI with no keyboard or login prompt.
-* [ ] Now Playing updates live for Spotify and AirPlay.
-* [ ] Capability-gated transport, seek, and volume controls behave correctly.
-* [ ] Spotify and AirPlay artwork render, with a safe fallback when unavailable.
-* [ ] The phone URL works at 360-430 CSS pixels without horizontal scrolling.
-* [ ] Idle dimming works and the first interaction only wakes the display.
-* [ ] Memory stays comfortably below the 1 GB limit during use, with Soloist,
-  PipeWire, `shairport-sync`, the backend, and Chromium all running.
-* [ ] Audio does not crackle while artwork changes or controls are used.
-* [ ] The "Spotify unavailable" banner appears when you stop the Soloist service and clears when it returns.
+- [ ] Pi boots to the UI with no keyboard or login prompt.
+- [ ] Now Playing updates live for Spotify and AirPlay.
+- [ ] Capability-gated transport, seek, and volume controls behave correctly.
+- [ ] Spotify and AirPlay artwork render, with a safe fallback when unavailable.
+- [ ] The phone URL works at 360-430 CSS pixels without horizontal scrolling.
+- [ ] Idle dimming works and the first interaction only wakes the display.
+- [ ] Memory stays comfortably below the 1 GB limit during use, with Soloist,
+      PipeWire, `shairport-sync`, the backend, and Chromium all running.
+- [ ] Audio does not crackle while artwork changes or controls are used.
+- [ ] The "Spotify unavailable" banner appears when you stop the Soloist service and clears when it returns.
 
 ### Phase 3B: Spotify browse, search, and collection drill-down (implemented)
 
@@ -1331,16 +1374,16 @@ keyboard.
 Phase 3B consumes the existing same-origin endpoints; it must not call the
 Spotify Web API directly or expose the token cache to the browser.
 
-| Action | Backend contract | UI behavior |
-| :--- | :--- | :--- |
-| Recent playback | `GET /api/spotify/recent` | Render up to 30 normalized track cards |
-| Playlists | `GET /api/spotify/playlists` | Render up to 50 normalized playlist cards |
-| Saved albums | `GET /api/spotify/albums` | Render up to 50 normalized album cards |
-| Search | `GET /api/spotify/search?q=...` | Group up to 10 tracks, albums, and playlists per result type |
-| Collection page | `GET /api/spotify/collections/{kind}/{id}?offset=N` | Return one bounded page of up to 25 normalized entries |
-| Direct play | `POST /api/spotify/play` with `{"uri":"spotify:..."}` | Accept track, album, or playlist URIs |
-| Contextual play | `POST /api/spotify/play` with `{"uri":"spotify:album|playlist:...","offset":N}` | Start the containing collection at the selected playable position |
-| Queue track | `POST /api/spotify/queue` with `{"uri":"spotify:track:..."}` | Offer only for track results |
+| Action          | Backend contract                                             | UI behavior                                                  |
+| :-------------- | :----------------------------------------------------------- | :----------------------------------------------------------- | ----------------------------------------------------------------- |
+| Recent playback | `GET /api/spotify/recent`                                    | Render up to 30 normalized track cards                       |
+| Playlists       | `GET /api/spotify/playlists`                                 | Render up to 50 normalized playlist cards                    |
+| Saved albums    | `GET /api/spotify/albums`                                    | Render up to 50 normalized album cards                       |
+| Search          | `GET /api/spotify/search?q=...`                              | Group up to 10 tracks, albums, and playlists per result type |
+| Collection page | `GET /api/spotify/collections/{kind}/{id}?offset=N`          | Return one bounded page of up to 25 normalized entries       |
+| Direct play     | `POST /api/spotify/play` with `{"uri":"spotify:..."}`        | Accept track, album, or playlist URIs                        |
+| Contextual play | `POST /api/spotify/play` with `{"uri":"spotify:album         | playlist:...","offset":N}`                                   | Start the containing collection at the selected playable position |
+| Queue track     | `POST /api/spotify/queue` with `{"uri":"spotify:track:..."}` | Offer only for track results                                 |
 
 The backend already bounds and caches these calls: recent playback for two
 minutes, playlists/albums for five minutes, and normalized search queries for
@@ -1370,28 +1413,28 @@ selected row aligned even when regional restrictions are present.
 Extend the existing Preact page rather than creating a second frontend or
 runtime application:
 
-* Add large, persistent navigation between **Now Playing**, **Home**,
+- Add large, persistent navigation between **Now Playing**, **Home**,
   **Library**, and **Search**. Now Playing remains the default route.
-* Home shows recently played items and playlists with explicit loading, empty,
+- Home shows recently played items and playlists with explicit loading, empty,
   and safe unavailable states.
-* Library provides Playlists and Albums tabs. Album and playlist cards have
+- Library provides Playlists and Albums tabs. Album and playlist cards have
   separate Play and Open actions. Open retains the originating browse state,
   then shows the collection header, artwork fallback, text-only track rows,
   disabled unavailable rows, bounded Load more, and inline Retry.
-* Search groups tracks, albums, and playlists. Selecting a result exposes a
+- Search groups tracks, albums, and playlists. Selecting a result exposes a
   clear Play action; album and playlist results also expose Open, while track
   results may expose Queue.
-* Back from a collection restores the originating Home, Library, or Search
+- Back from a collection restores the originating Home, Library, or Search
   view, including its loaded data, tab/query, and scroll position. The
   drill-down page is discarded so reopening requests the first page again.
-* Selecting a playable drill-down row starts its containing playlist or album
+- Selecting a playable drill-down row starts its containing playlist or album
   at that row. A failed play keeps the loaded list visible for another
   attempt; no Queue action is added to drill-down rows.
-* Keep the existing WebSocket, health polling, reconnect overlay, and
+- Keep the existing WebSocket, health polling, reconnect overlay, and
   capability-gated Now Playing state alive while another view is open.
-* A `409`, `422`, `503`, or network failure remains non-fatal. Show concise
+- A `409`, `422`, `503`, or network failure remains non-fatal. Show concise
   unavailable/try-again copy, never raw upstream responses or credentials.
-* Do not infer transport capability from a browse item's Spotify identity.
+- Do not infer transport capability from a browse item's Spotify identity.
   Browse actions are Spotify-specific content operations; Now Playing
   transport remains authorized exclusively by the live `can.*` map.
 
@@ -1440,19 +1483,19 @@ curl -fsS -G -o /dev/null -w 'search: %{http_code}\n' \
 
 Then validate by touch:
 
-* Navigate among all four views without stopping playback or losing live state.
-* Play one playlist, one album, and one track; queue one track.
-* Open one playlist and one album. Confirm the title, one collection artwork
+- Navigate among all four views without stopping playback or losing live state.
+- Play one playlist, one album, and one track; queue one track.
+- Open one playlist and one album. Confirm the title, one collection artwork
   fallback or image, text-only rows, disabled region-unavailable rows, and no
   row-level Queue actions.
-* Select a playable row after an unavailable row and confirm playback starts
+- Select a playable row after an unavailable row and confirm playback starts
   at the selected row rather than the following track. Load another page,
   exercise later-page Retry, then use Back and confirm the originating view
   and query/tab return intact.
-* Confirm the first interaction from the dim view only wakes the display.
-* Enter, edit, clear, and submit a query with a physical keyboard. Confirm a
+- Confirm the first interaction from the dim view only wakes the display.
+- Enter, edit, clear, and submit a query with a physical keyboard. Confirm a
   phone uses its native keyboard and has no horizontal scrolling.
-* Repeat `free -m`, `top -o %CPU`, and `pw-top` while scrolling result cards and
+- Repeat `free -m`, `top -o %CPU`, and `pw-top` while scrolling result cards and
   loading artwork.
 
 #### Phase 3B exit criteria
@@ -1461,20 +1504,20 @@ The automated implementation and mocked test criteria below are complete. The
 Pi-specific memory, audio, and touch checks remain unchecked until they are
 performed on the target appliance.
 
-* [ ] Home, Library, and Search have loading, empty, success, and safe failure
-  states.
-* [ ] Playlist, album, and track selections invoke the intended validated play
-  command; collection rows start at the selected playable position.
-* [ ] Playlist and album cards provide Open actions with bounded track pages,
-  unavailable-row handling, artwork fallback, Load more, Retry, and Back
-  restoration.
-* [ ] Queue is available for tracks only and invokes the validated queue command.
-* [ ] Physical-keyboard search works, and phone search uses the native keyboard
-  without layout overflow.
-* [ ] Browse artwork remains same-origin through the bounded proxy.
-* [ ] Now Playing state, reconnect, health, idle, and capability rules remain
-  intact.
-* [ ] Pi memory/CPU remain acceptable and `pw-top` shows no audio xruns.
+- [ ] Home, Library, and Search have loading, empty, success, and safe failure
+      states.
+- [ ] Playlist, album, and track selections invoke the intended validated play
+      command; collection rows start at the selected playable position.
+- [ ] Playlist and album cards provide Open actions with bounded track pages,
+      unavailable-row handling, artwork fallback, Load more, Retry, and Back
+      restoration.
+- [ ] Queue is available for tracks only and invokes the validated queue command.
+- [ ] Physical-keyboard search works, and phone search uses the native keyboard
+      without layout overflow.
+- [ ] Browse artwork remains same-origin through the bounded proxy.
+- [ ] Now Playing state, reconnect, health, idle, and capability rules remain
+      intact.
+- [ ] Pi memory/CPU remain acceptable and `pw-top` shows no audio xruns.
 
 ---
 
@@ -1483,27 +1526,32 @@ performed on the target appliance.
 **Goal:** A device you can plug in and forget. It restarts services on failure, protects the SD card, stays secure on your LAN, and passes a written acceptance test.
 
 ### 4.1 Service resilience
-* Every service has `Restart=always`. Soloist, `shairport-sync`, and the backend are user services from Phases 1 and 2; confirm with `systemctl --user cat <service>`.
-* Test failure handling: `systemctl --user kill -s KILL countertop`, then confirm it restarts. Repeat for `soloist` and `shairport-sync`.
-* Confirm user services start at boot with nobody logged in: `loginctl show-user $USER | grep Linger` should say `yes`.
-* Confirm the kiosk recovers if Chromium exits (the `exec cage` approach ends the session; add a simple loop or switch to a systemd unit if you see this).
+
+- Every service has `Restart=always`. Soloist, `shairport-sync`, and the backend are user services from Phases 1 and 2; confirm with `systemctl --user cat <service>`.
+- Test failure handling: `systemctl --user kill -s KILL countertop`, then confirm it restarts. Repeat for `soloist` and `shairport-sync`.
+- Confirm user services start at boot with nobody logged in: `loginctl show-user $USER | grep Linger` should say `yes`.
+- Confirm the kiosk recovers if Chromium exits (the `exec cage` approach ends the session; add a simple loop or switch to a systemd unit if you see this).
 
 ### 4.2 Soloist build expiry
+
 Soloist builds stop working 90 days after their build date, so this is the one maintenance item unique to this version.
-* Confirm the weekly timer is active: `systemctl --user list-timers soloist-update.timer`, and review the last run with `journalctl --user -u soloist-update`.
-* Check the installed build any time with `soloist --version` and note the build timestamp. It should be recent after each update.
-* If Soloist stops with exit code 10, the service will not restart on its own (by design). Run `systemctl --user start soloist-update.service` manually, then `systemctl --user status soloist`.
-* The on-screen "Spotify unavailable" banner from Phase 3 is your early warning. Check `systemctl --user status soloist` when you see it.
-* Keep a reminder (calendar entry every 60 days) to confirm the updater is still delivering fresh builds, and re-check the Soloist documentation page for changes to the download process.
+
+- Confirm the weekly timer is active: `systemctl --user list-timers soloist-update.timer`, and review the last run with `journalctl --user -u soloist-update`.
+- Check the installed build any time with `soloist --version` and note the build timestamp. It should be recent after each update.
+- If Soloist stops with exit code 10, the service will not restart on its own (by design). Run `systemctl --user start soloist-update.service` manually, then `systemctl --user status soloist`.
+- The on-screen "Spotify unavailable" banner from Phase 3 is your early warning. Check `systemctl --user status soloist` when you see it.
+- Keep a reminder (calendar entry every 60 days) to confirm the updater is still delivering fresh builds, and re-check the Soloist documentation page for changes to the download process.
 
 > **VERIFY:** If Spotify stops publishing updated builds at the stable URL, or changes the process, the updater will silently keep installing an old build. This is why the periodic manual check matters.
 
 ### 4.3 Wi-Fi stability (if not using Ethernet)
+
 ```bash
 sudo nano /etc/NetworkManager/conf.d/wifi-powersave-off.conf
 ```
 
 Add:
+
 ```ini
 [connection]
 wifi.powersave = 2
@@ -1516,6 +1564,7 @@ sudo systemctl restart NetworkManager
 > **NOTE:** Disabling Wi-Fi power saving prevents the stutter and slow wake-up that cause "device not found" moments on Connect and AirPlay.
 
 ### 4.4 Protect the SD card
+
 1. Keep logs in RAM: set `Storage=volatile` in `/etc/systemd/journald.conf` and restart `journald`.
 2. Add `noatime` to the root filesystem options in `/etc/fstab`.
 3. Install `log2ram` if you still write many logs.
@@ -1524,80 +1573,88 @@ sudo systemctl restart NetworkManager
 > **VERIFY:** A fully read-only root (`raspi-config` overlay file system) gives the best protection but would discard the Spotify token cache and settings on reboot. Only enable it after moving those to a separate writable partition. Start with the three steps above.
 
 ### 4.5 Hardware watchdog
+
 Edit `/boot/firmware/config.txt`:
+
 ```ini
 dtparam=watchdog=on
 ```
 
 Edit `/etc/systemd/system.conf`:
+
 ```ini
 RuntimeWatchdogSec=15
 ```
+
 Reboot. If the system hangs, the watchdog restarts it automatically.
 
 ### 4.6 Security on your LAN
-* **SSH:** Keys only. Set `PasswordAuthentication no` in `/etc/ssh/sshd_config` once your key works.
-* The backend listens on all interfaces so phones can use it. Add a simple shared PIN or token for control endpoints if others share your network, or bind it to localhost and use a reverse proxy.
-* **File permissions:** `~/countertop/.env`, `.spotify-cache`, and `~/.config/soloist/env` must be mode 600. Never commit them or paste the Soloist key into screenshots or shared logs.
-* Confirm the Soloist WebSocket is local only: `ss -ltnp | grep 9090` must show `127.0.0.1`, never `0.0.0.0` or a LAN address.
-* Remember the Soloist key appears on the process command line; this is acceptable on a single-user appliance but do not run `ps` output into public posts.
-* Keep the Pi off guest networks (AirPlay and Spotify Connect need normal LAN discovery anyway).
-* Enable automatic security updates: `sudo apt install unattended-upgrades`.
+
+- **SSH:** Keys only. Set `PasswordAuthentication no` in `/etc/ssh/sshd_config` once your key works.
+- The backend listens on all interfaces so phones can use it. Add a simple shared PIN or token for control endpoints if others share your network, or bind it to localhost and use a reverse proxy.
+- **File permissions:** `~/countertop/.env`, `.spotify-cache`, and `~/.config/soloist/env` must be mode 600. Never commit them or paste the Soloist key into screenshots or shared logs.
+- Confirm the Soloist WebSocket is local only: `ss -ltnp | grep 9090` must show `127.0.0.1`, never `0.0.0.0` or a LAN address.
+- Remember the Soloist key appears on the process command line; this is acceptable on a single-user appliance but do not run `ps` output into public posts.
+- Keep the Pi off guest networks (AirPlay and Spotify Connect need normal LAN discovery anyway).
+- Enable automatic security updates: `sudo apt install unattended-upgrades`.
 
 ### 4.7 Update and backup strategy
-* Commit your code and config files (PipeWire conf, `/etc/shairport-sync.conf`, the systemd user units) to a private git repo, excluding the key and token files.
-* Soloist updates come from the weekly timer, not `apt`. Update `shairport-sync` and PipeWire deliberately, and re-run the Phase 1 exit checks afterwards.
-* When everything works, image the SD card (as in section 0.2) and label it with the date.
+
+- Commit your code and config files (PipeWire conf, `/etc/shairport-sync.conf`, the systemd user units) to a private git repo, excluding the key and token files.
+- Soloist updates come from the weekly timer, not `apt`. Update `shairport-sync` and PipeWire deliberately, and re-run the Phase 1 exit checks afterwards.
+- When everything works, image the SD card (as in section 0.2) and label it with the date.
 
 ### 4.8 Final acceptance test
 
-| # | Test | Pass condition |
-| :---: | :--- | :--- |
-| **1** | Cold boot with no keyboard | UI appears within about 60 to 90 seconds |
-| **2** | Spotify Connect from phone | Countertop (Soloist) is listed, audio plays, art and title appear on screen within about a second |
-| **3** | Browse and play Spotify on-screen | Playlist, album, and search playback work by touch |
-| **4** | Pandora over AirPlay from iPhone | Audio plays; title, artist, and art appear on screen |
-| **5** | Source switching | Starting Spotify during AirPlay (and the reverse) leaves one source playing |
-| **6** | Volume | Phone and on-screen volume both change DAC output |
-| **7** | Power cycle during playback | Device recovers without manual steps |
-| **8** | Network drop and return | Services reconnect within about a minute |
-| **9** | Kill each service | Each restarts automatically |
-| **10** | Four-hour soak test | No stutter, no memory growth, no xruns in `pw-top`, temperature stable |
-| **11** | Soloist stopped | UI shows "Spotify unavailable", then recovers when Soloist returns |
-| **12** | Soloist update run | The updater runs cleanly and `soloist --version` shows a recent build |
-| **13** | Local-only WebSocket | `ss -ltnp | grep 9090` shows only `127.0.0.1` |
+|   #    | Test                              | Pass condition                                                                                    |
+| :----: | :-------------------------------- | :------------------------------------------------------------------------------------------------ | ------------------------------- |
+| **1**  | Cold boot with no keyboard        | UI appears within about 60 to 90 seconds                                                          |
+| **2**  | Spotify Connect from phone        | Countertop (Soloist) is listed, audio plays, art and title appear on screen within about a second |
+| **3**  | Browse and play Spotify on-screen | Playlist, album, and search playback work by touch                                                |
+| **4**  | Pandora over AirPlay from iPhone  | Audio plays; title, artist, and art appear on screen                                              |
+| **5**  | Source switching                  | Starting Spotify during AirPlay (and the reverse) leaves one source playing                       |
+| **6**  | Volume                            | Phone and on-screen volume both change DAC output                                                 |
+| **7**  | Power cycle during playback       | Device recovers without manual steps                                                              |
+| **8**  | Network drop and return           | Services reconnect within about a minute                                                          |
+| **9**  | Kill each service                 | Each restarts automatically                                                                       |
+| **10** | Four-hour soak test               | No stutter, no memory growth, no xruns in `pw-top`, temperature stable                            |
+| **11** | Soloist stopped                   | UI shows "Spotify unavailable", then recovers when Soloist returns                                |
+| **12** | Soloist update run                | The updater runs cleanly and `soloist --version` shows a recent build                             |
+| **13** | Local-only WebSocket              | `ss -ltnp                                                                                         | grep 9090`shows only`127.0.0.1` |
 
 ### Exit criteria
-* [ ] All thirteen acceptance tests pass.
-* [ ] Configuration is in git and the SD card is imaged.
-* [ ] You have a short note of the Web API Client ID, device name, file locations, and the date of your last Soloist update.
+
+- [ ] All thirteen acceptance tests pass.
+- [ ] Configuration is in git and the SD card is imaged.
+- [ ] You have a short note of the Web API Client ID, device name, file locations, and the date of your last Soloist update.
 
 ---
 
 ## Appendix A: Troubleshooting
 
-| Symptom | Likely cause and fix |
-| :--- | :--- |
-| **Countertop not visible in the Spotify app** | Phone and Pi on different networks or guest Wi-Fi. Check `systemctl --user status soloist` and `journalctl --user -u soloist`. Re-pair if needed (section 1.6). |
-| **Soloist exits immediately with code 10** | Build expired. Run `systemctl --user start soloist-update.service` or reinstall from the official download page (section 1.7). |
-| **Soloist exits with code 1** | Check the log for the cause: bad arguments or key, unwritable data/cache directory, or another Soloist already using the data directory. Only run one instance. |
-| **Soloist runs but no sound** | Check `wpctl status` for the default sink, `wpctl get-volume @DEFAULT_AUDIO_SINK@`, and that the user PipeWire services are running (`systemctl --user status pipewire wireplumber`). |
-| **Services do not start at boot** | Linger is not enabled. Run `sudo loginctl enable-linger $USER` and reboot. |
-| **`systemctl --user` cannot connect to the bus** | Log out and SSH in again, or set `XDG_RUNTIME_DIR=/run/user/$(id -u)` for the session. |
-| **Pi missing from the AirPlay list** | `systemctl status avahi-daemon` and `systemctl --user status shairport-sync`; same network/VLAN as the iPhone; no client isolation on the router. |
-| **`shairport-sync` cannot open audio** | Confirm `pipewire-alsa` is installed and `aplay -L` lists a default or pipewire device; try `output_device = "pipewire"`. |
-| **Crackles or dropouts** | Under-voltage (`vcgencmd get_throttled`), Wi-Fi power save, weak Wi-Fi; raise PipeWire quantum values (section 1.5); watch xruns in `pw-top`. |
-| **Wrong sample rate or audio pitch** | Check the PipeWire clock rate settings (`pw-metadata -n settings`) and that only the DAC is the default sink. |
-| **Spotify volume does nothing audible** | Check how Soloist volume maps to the sink (`wpctl get-volume`) and the DAC mixer (`alsamixer -c BossDAC`); keep one of Digital/Analogue at max. |
-| **Touch offset or inverted** | Overlay rotation parameters; compare with moode `config.txt`. |
-| **Chromium blank or crashing** | Try `--disable-gpu`; check `free -m`; read `journalctl -b`; confirm the backend answers on port 8000. |
-| **Browse calls return 401** | Re-run `auth_once.py` on your laptop and re-copy the cache file; confirm the redirect URI matches exactly. |
-| **Browse calls return 403** | Your account is not on the development-mode allowlist, or the endpoint is restricted. Check User Management in the dashboard. |
-| **Browse calls return 429 / `QUOTA_EXCEEDED`** | Shared dev-mode quota exceeded. Lengthen cache lifetimes and reduce refreshes. |
-| **No AirPlay metadata** | Build lacks metadata support (`shairport-sync -V`), or the pipe path is wrong. The pipe is owned by your user in this version. |
-| **AirPlay does not stop when Spotify starts** | Check `systemctl --user restart shairport-sync` works from your shell, and that the backend runs as a user service. |
+| Symptom                                          | Likely cause and fix                                                                                                                                                                  |
+| :----------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Countertop not visible in the Spotify app**    | Phone and Pi on different networks or guest Wi-Fi. Check `systemctl --user status soloist` and `journalctl --user -u soloist`. Re-pair if needed (section 1.6).                       |
+| **Soloist exits immediately with code 10**       | Build expired. Run `systemctl --user start soloist-update.service` or reinstall from the official download page (section 1.7).                                                        |
+| **Soloist exits with code 1**                    | Check the log for the cause: bad arguments or key, unwritable data/cache directory, or another Soloist already using the data directory. Only run one instance.                       |
+| **Soloist runs but no sound**                    | Check `wpctl status` for the default sink, `wpctl get-volume @DEFAULT_AUDIO_SINK@`, and that the user PipeWire services are running (`systemctl --user status pipewire wireplumber`). |
+| **Services do not start at boot**                | Linger is not enabled. Run `sudo loginctl enable-linger $USER` and reboot.                                                                                                            |
+| **`systemctl --user` cannot connect to the bus** | Log out and SSH in again, or set `XDG_RUNTIME_DIR=/run/user/$(id -u)` for the session.                                                                                                |
+| **Pi missing from the AirPlay list**             | `systemctl status avahi-daemon` and `systemctl --user status shairport-sync`; same network/VLAN as the iPhone; no client isolation on the router.                                     |
+| **`shairport-sync` cannot open audio**           | Confirm `pipewire-alsa` is installed and `aplay -L` lists a default or pipewire device; try `output_device = "pipewire"`.                                                             |
+| **Crackles or dropouts**                         | Under-voltage (`vcgencmd get_throttled`), Wi-Fi power save, weak Wi-Fi; raise PipeWire quantum values (section 1.5); watch xruns in `pw-top`.                                         |
+| **Wrong sample rate or audio pitch**             | Check the PipeWire clock rate settings (`pw-metadata -n settings`) and that only the DAC is the default sink.                                                                         |
+| **Spotify volume does nothing audible**          | Check how Soloist volume maps to the sink (`wpctl get-volume`) and the DAC mixer (`alsamixer -c BossDAC`); keep one of Digital/Analogue at max.                                       |
+| **Touch offset or inverted**                     | Overlay rotation parameters; compare with moode `config.txt`.                                                                                                                         |
+| **Chromium blank or crashing**                   | Try `--disable-gpu`; check `free -m`; read `journalctl -b`; confirm the backend answers on port 8000.                                                                                 |
+| **Browse calls return 401**                      | Re-run `auth_once.py` on your laptop and re-copy the cache file; confirm the redirect URI matches exactly.                                                                            |
+| **Browse calls return 403**                      | Your account is not on the development-mode allowlist, or the endpoint is restricted. Check User Management in the dashboard.                                                         |
+| **Browse calls return 429 / `QUOTA_EXCEEDED`**   | Shared dev-mode quota exceeded. Lengthen cache lifetimes and reduce refreshes.                                                                                                        |
+| **No AirPlay metadata**                          | Build lacks metadata support (`shairport-sync -V`), or the pipe path is wrong. The pipe is owned by your user in this version.                                                        |
+| **AirPlay does not stop when Spotify starts**    | Check `systemctl --user restart shairport-sync` works from your shell, and that the backend runs as a user service.                                                                   |
 
 ### Useful commands
+
 ```bash
 systemctl --user status soloist shairport-sync countertop --no-pager
 journalctl --user -u soloist -f
@@ -1613,6 +1670,7 @@ free -m; df -h
 ## Appendix B: Future work
 
 ### B.1 Adding the NAS (MPD) source
+
 1. Set up the NAS share and mount it read-only with systemd automount so boot never hangs if the NAS sleeps: add `x-systemd.automount,x-systemd.idle-timeout=60,_netdev,ro` options in `/etc/fstab`.
 2. Install MPD and point it at the mount: `sudo apt install mpd`; set `music_directory`.
 3. Install `python-mpd2` in the backend venv and implement `MpdSource` against the `Source` interface (status, play, pause, next, seek, volume, library browse, cover art).
@@ -1622,13 +1680,15 @@ free -m; df -h
 > **CAUTION:** PipeWire tradeoff for hi-res: with PipeWire in the path, MPD playing through it is resampled to the graph clock and mixed, which is fine for CD-quality files but not bit-perfect. For true bit-perfect or higher-than-48 kHz playback, MPD needs exclusive ALSA access to the DAC, which means PipeWire must release it first (it suspends idle sinks after a short time). Plan for the backend to pause Spotify and AirPlay, wait for the sink to idle, then let MPD open the hardware device directly. This is one place Option A (ALSA/dmix) is simpler.
 
 ### B.2 Pandora beyond AirPlay
+
 Pandora offers no public registration for hobbyist developers, so any richer control (stations, thumbs, station switching from the Pi) would rely on unofficial methods: a community partner-API client such as `pianobar` or `pydora`, or driving the real web player in a browser. Both are fragile and may violate Pandora terms. Treat them as optional experiments behind the same `Source` interface, and keep AirPlay as the dependable default.
 
 ### B.3 Other ideas
-* Use Soloist queue events to show an "Up next" strip on the Now Playing screen.
-* Soloist single-track mode (`--single-track URI`) could drive alarms or doorbell sounds from scripts.
-* Hardware volume knob via a rotary encoder on free GPIO pins (check which pins the DAC HAT leaves exposed).
-* A second headless Soloist endpoint on a Pi Zero 2 W elsewhere in the house; each device needs its own paired session.
+
+- Use Soloist queue events to show an "Up next" strip on the Now Playing screen.
+- Soloist single-track mode (`--single-track URI`) could drive alarms or doorbell sounds from scripts.
+- Hardware volume knob via a rotary encoder on free GPIO pins (check which pins the DAC HAT leaves exposed).
+- A second headless Soloist endpoint on a Pi Zero 2 W elsewhere in the house; each device needs its own paired session.
 
 ### B.4 Kiosk on-screen keyboard
 
@@ -1658,13 +1718,13 @@ feature requires durable URLs, deep links, or cross-source browsing.
 
 If the Phase 1 go/no-go check fails (memory, crackle, or the update chore is not acceptable), you can fall back to the Raspotify edition of the guide with little rework, because only the Spotify source and the audio routing differ.
 
-| Part | What to change |
-| :--- | :--- |
-| **Spotify player** | Stop and disable the Soloist service and timer; install Raspotify as in the Option A guide. |
-| **Audio routing** | Disable PipeWire user services and use the ALSA dmix configuration from Option A (or leave PipeWire installed but unused). |
-| **`shairport-sync`** | Re-enable the system service and point it at the dmix device. |
-| **Backend** | Replace SoloistSource with the Web API polling source from Option A and add the playback scopes back to the Web API authorisation. |
-| **Maintenance** | The 90-day Soloist renewal chore goes away. |
+| Part                 | What to change                                                                                                                     |
+| :------------------- | :--------------------------------------------------------------------------------------------------------------------------------- |
+| **Spotify player**   | Stop and disable the Soloist service and timer; install Raspotify as in the Option A guide.                                        |
+| **Audio routing**    | Disable PipeWire user services and use the ALSA dmix configuration from Option A (or leave PipeWire installed but unused).         |
+| **`shairport-sync`** | Re-enable the system service and point it at the dmix device.                                                                      |
+| **Backend**          | Replace SoloistSource with the Web API polling source from Option A and add the playback scopes back to the Web API authorisation. |
+| **Maintenance**      | The 90-day Soloist renewal chore goes away.                                                                                        |
 
 ---
 

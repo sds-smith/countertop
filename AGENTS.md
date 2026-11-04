@@ -1,7 +1,7 @@
 <!-- SPECKIT START -->
-Current feature: esbuild production frontend build pipeline. Discovery is
-complete; see `.specify/memory/context_snapshot.md` for the locked intent.
-`spec.md`/`plan.md` have not been generated yet (pending `/speckit.specify`).
+Current feature: esbuild production frontend build pipeline. Planning is
+complete; read `specs/006-esbuild-production-build/plan.md` and its linked
+design artifacts before implementation. They are the current source of truth.
 
 The prior `005-frontend-separation-concerns` feature is complete and no
 longer active; its artifacts remain at

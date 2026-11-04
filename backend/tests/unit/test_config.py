@@ -20,6 +20,29 @@ def test_safe_defaults_and_loopback_soloist_url() -> None:
     assert settings.soloist_ws == "ws://127.0.0.1:9090"
     assert settings.spotify_cache_path.name == ".spotify-cache"
     assert settings.airplay_metadata_path.as_posix() == ("/tmp/shairport-sync-metadata")
+    assert settings.production_assets is False
+
+
+@pytest.mark.parametrize("value", ["true", "1", "yes", "on"])
+def test_production_assets_accepts_true_environment_values(value: str) -> None:
+    settings = Settings(
+        SPOTIFY_CLIENT_ID="client",
+        COUNTERTOP_PRODUCTION_ASSETS=value,
+        _env_file=None,
+    )
+
+    assert settings.production_assets is True
+
+
+@pytest.mark.parametrize("value", ["false", "0", "no", "off"])
+def test_production_assets_accepts_false_environment_values(value: str) -> None:
+    settings = Settings(
+        SPOTIFY_CLIENT_ID="client",
+        COUNTERTOP_PRODUCTION_ASSETS=value,
+        _env_file=None,
+    )
+
+    assert settings.production_assets is False
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "../vendor/hooks.module.js";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { consumeWake, idleModeAt } from "../helpers/idle-helpers.js";
 
 export function useIdleMode(playbackState) {

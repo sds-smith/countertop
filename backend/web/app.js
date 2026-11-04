@@ -1,5 +1,5 @@
-import { h, render } from "./vendor/preact.module.js";
-import { useEffect, useState } from "./vendor/hooks.module.js";
+import { h, render } from "preact";
+import { useEffect, useState } from "preact/hooks";
 
 import { usePlaybackConnection } from "./hooks/use-playback-connection.js";
 import { useTransportControls } from "./hooks/use-transport-controls.js";

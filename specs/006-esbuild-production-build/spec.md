@@ -15,6 +15,15 @@
 - Q: Where must the mandatory release-verification gate run? → A: Both CI and the documented pre-deployment workflow.
 - Q: How must a build handle an existing production asset set? → A: Build a clean staged asset set, then replace the existing set only after a successful build.
 
+### Session 2026-11-04
+
+- Q: Should the production size gate compare the bundle, which embeds Preact,
+  against development source bytes that exclude Preact? → A: No. The gate is
+  concerned only with production assets and compares generated JavaScript and
+  CSS against checked-in approved production limits. The first deterministic
+  build establishes those initial limits; raising one requires an explicit
+  source-controlled change.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Use the Production Interface (Priority: P1)
@@ -80,24 +89,24 @@ assets without manual file copying or browser-side build tooling.
 ### User Story 3 - Guard the Pi Resource Budget (Priority: P2)
 
 As a maintainer, I can verify that the production frontend remains within the
-declared size baseline and works before it is deployed to the resource-limited
-appliance.
+approved production size budget and works before it is deployed to the
+resource-limited appliance.
 
 **Why this priority**: The Raspberry Pi shares limited memory and CPU with
 audio services, so a successful build alone is insufficient evidence that the
 release is suitable for deployment.
 
 **Independent Test**: Run the release verification path, inspect its recorded
-raw and gzip-compressed sizes against the current baseline, and run the
-existing browser test journey against the built asset set.
+raw and gzip-compressed sizes against the checked-in production limits, and
+run the existing browser test journey against the built asset set.
 
 **Acceptance Scenarios**:
 
 1. **Given** production assets have been built, **When** release verification
    runs, **Then** it records the raw and gzip-compressed sizes of the
    JavaScript and stylesheet outputs, compares each measurement with its
-   corresponding freshly measured first-party frontend baseline, and fails if
-   any output exceeds that baseline.
+   corresponding checked-in approved production limit, and fails if any output
+   exceeds that limit.
 2. **Given** the existing automated browser suite runs against production
    assets, **When** it exercises playback and browse behavior, **Then** all
    existing assertions pass using controlled external responses.
@@ -147,11 +156,10 @@ existing browser test journey against the built asset set.
   development source path and against the production asset set, retaining
   controlled/mock-only external I/O in both passes.
 - **FR-008**: Release verification MUST report raw and gzip-compressed sizes
-  for the generated JavaScript and CSS and compare each measurement with its
-  corresponding baseline measured from the current first-party frontend
-  sources, excluding tests and the retired manually copied dependency files.
-  Verification MUST fail if either output's raw or gzip-compressed size exceeds
-  its corresponding baseline.
+  for generated `app.js` and `app.css`, compare each measurement with its
+  corresponding checked-in approved production limit, and fail if either
+  output's raw or gzip-compressed size exceeds that limit. Raising a limit MUST
+  require an explicit source-controlled change.
 - **FR-009**: The change MUST preserve source-agnostic transport controls,
   same-origin artwork behavior, secret handling, and existing frontend
   listener-visible behavior.
@@ -170,8 +178,8 @@ existing browser test journey against the built asset set.
   JavaScript application entry point and stylesheet into `backend/web/dist/`;
   the deployed server MUST serve only those generated production assets.
 - **PAR-002**: The production JavaScript and CSS MUST omit source maps and
-  have raw and gzip-compressed sizes reported against the freshly measured
-  first-party frontend baseline during release verification.
+  have raw and gzip-compressed sizes reported against checked-in approved
+  production limits during release verification.
 - **PAR-003**: Automated browser verification MUST exercise the built asset
   set separately from the existing development-source verification.
 
@@ -191,8 +199,8 @@ existing browser test journey against the built asset set.
   for source maps and development source modules are not served.
 - **SC-004**: Each production build reports raw and gzip-compressed sizes for
   the JavaScript and CSS outputs and fails release verification if any output
-  exceeds its corresponding freshly measured first-party source baseline in
-  either measurement.
+  exceeds its corresponding checked-in approved production limit in either
+  measurement.
 - **SC-005**: The production asset set requires no runtime internet
   connection, CDN, or browser-side build tooling to load the touch interface.
 
@@ -207,8 +215,9 @@ existing browser test journey against the built asset set.
   serving, build command names, and continuous-integration wiring are planning
   decisions, provided they satisfy the functional and production asset
   requirements.
-- The current combined first-party frontend JavaScript and CSS size is measured
-  during planning and becomes the declared comparison baseline; no historical
-  size figure is assumed.
+- The first successful deterministic production build establishes the initial
+  checked-in limits: JavaScript 33,659 raw / 12,365 gzip bytes and CSS 11,512
+  raw / 3,271 gzip bytes. Development-source transfer size is not part of the
+  production resource gate.
 - The existing automated browser suite remains the production behavior
   regression suite; a separate duplicate smoke-test suite is out of scope.

@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import {
+  APPROVED_PRODUCTION_LIMITS,
+  assertWithinApprovedLimits,
+  formatSizeReport,
+  measureReleaseSizes,
+} from "../scripts/verify-release.mjs";
+
+async function makeReleaseFixture() {
+  const root = await mkdtemp(path.join(tmpdir(), "countertop-release-"));
+  await mkdir(path.join(root, "dist"));
+  await Promise.all([
+    writeFile(path.join(root, "dist", "app.js"), "const a=1;\n"),
+    writeFile(path.join(root, "dist", "app.css"), "body{color:#000}\n"),
+  ]);
+  return root;
+}
+
+test("reports per-kind raw and gzip output against the checked-in approved limits", async (t) => {
+  const root = await makeReleaseFixture();
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const measurements = await measureReleaseSizes({ webRoot: root });
+  assert.deepEqual(Object.keys(measurements), ["javascript", "css"]);
+  for (const kind of ["javascript", "css"]) {
+    assert.deepEqual(measurements[kind].approved, APPROVED_PRODUCTION_LIMITS[kind]);
+    assert.ok(measurements[kind].output.raw > 0);
+    assert.ok(measurements[kind].output.gzip > 0);
+  }
+  assert.match(
+    formatSizeReport(measurements),
+    /javascript: output \d+ raw \/ \d+ gzip bytes; approved limit \d+ raw \/ \d+ gzip bytes/,
+  );
+  assert.match(
+    formatSizeReport(measurements),
+    /css: output \d+ raw \/ \d+ gzip bytes; approved limit \d+ raw \/ \d+ gzip bytes/,
+  );
+  assert.doesNotThrow(() => assertWithinApprovedLimits(measurements));
+});
+
+test("never recalculates the approved limit from the output or source under test", async (t) => {
+  const root = await makeReleaseFixture();
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const measurements = await measureReleaseSizes({ webRoot: root });
+  assert.equal(measurements.javascript.approved.raw, 33659);
+  assert.equal(measurements.javascript.approved.gzip, 12365);
+  assert.equal(measurements.css.approved.raw, 11512);
+  assert.equal(measurements.css.approved.gzip, 3271);
+});
+
+test("fails when any raw or gzip output exceeds its matching approved limit", () => {
+  const passing = {
+    javascript: {
+      approved: { raw: 100, gzip: 50 },
+      output: { raw: 90, gzip: 45 },
+    },
+    css: {
+      approved: { raw: 80, gzip: 40 },
+      output: { raw: 70, gzip: 35 },
+    },
+  };
+
+  for (const [kind, measurement] of [
+    ["javascript raw", { javascript: { output: { raw: 101, gzip: 45 } } }],
+    ["javascript gzip", { javascript: { output: { raw: 90, gzip: 51 } } }],
+    ["css raw", { css: { output: { raw: 81, gzip: 35 } } }],
+    ["css gzip", { css: { output: { raw: 70, gzip: 41 } } }],
+  ]) {
+    const candidate = structuredClone(passing);
+    for (const [asset, override] of Object.entries(measurement)) {
+      candidate[asset].output = override.output;
+    }
+    assert.throws(() => assertWithinApprovedLimits(candidate), new RegExp(kind));
+  }
+});

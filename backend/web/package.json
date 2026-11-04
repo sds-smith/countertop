@@ -7,12 +7,14 @@
     "node": ">=20"
   },
   "scripts": {
-    "vendor": "mkdir -p vendor && sed '/sourceMappingURL/d' node_modules/preact/dist/preact.module.js > vendor/preact.module.js && sed -e 's/from\"preact\"/from\".\\/preact.module.js\"/' -e '/sourceMappingURL/d' node_modules/preact/hooks/dist/hooks.module.js > vendor/hooks.module.js",
+    "build:production": "node scripts/build-production.mjs",
+    "verify:release": "node scripts/verify-release.mjs",
     "test:unit": "node --test tests/",
     "test:e2e": "playwright test",
+    "test:e2e:production": "npm run build:production && COUNTERTOP_WEB_ASSET_ROOT=dist playwright test",
     "test": "npm run test:unit && npm run test:e2e",
-    "lint": "eslint app.js hooks/*.js helpers/*.js views/*.js tests/*.js playwright.config.js",
-    "format": "prettier --check \"*.{html,css,js,json}\" \"hooks/*.js\" \"helpers/*.js\" \"views/*.js\" \"tests/*.js\"",
+    "lint": "eslint app.js hooks/*.js helpers/*.js views/*.js tests/*.js scripts/*.mjs playwright.config.js",
+    "format": "prettier --check \"*.{html,css,js,json}\" \"hooks/*.js\" \"helpers/*.js\" \"views/*.js\" \"tests/*.js\" \"scripts/*.mjs\"",
     "check": "npm run test && npm run lint && npm run format"
   },
   "dependencies": {
@@ -20,6 +22,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",
+    "esbuild": "0.28.2",
     "eslint": "^9.38.0",
     "prettier": "^3.6.2"
   }

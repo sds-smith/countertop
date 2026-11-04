@@ -1,4 +1,4 @@
-import { h } from "../vendor/preact.module.js";
+import { h } from "preact";
 import { formatTime } from "../helpers/shared-helpers.js";
 import { statePanel } from "./shared.js";
 

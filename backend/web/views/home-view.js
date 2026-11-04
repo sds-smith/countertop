@@ -1,4 +1,4 @@
-import { h } from "../vendor/preact.module.js";
+import { h } from "preact";
 import { collectionSection, pageHeader } from "./shared.js";
 
 export function homeView({

@@ -1,0 +1,111 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { gzipSync } from "node:zlib";
+
+import { buildProduction } from "./build-production.mjs";
+
+// Checked-in approved production limits (PAR-002 / FR-008). These are
+// release policy, not values recalculated from development sources or from
+// the build under test. Raising either limit requires an explicit,
+// source-controlled change to this file.
+export const APPROVED_PRODUCTION_LIMITS = {
+  javascript: { raw: 33659, gzip: 12365 },
+  css: { raw: 11512, gzip: 3271 },
+};
+
+function measure(content) {
+  return {
+    raw: content.byteLength,
+    gzip: gzipSync(content, { mtime: 0 }).byteLength,
+  };
+}
+
+export async function measureReleaseSizes({
+  webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."),
+  approvedLimits = APPROVED_PRODUCTION_LIMITS,
+} = {}) {
+  const root = path.resolve(webRoot);
+  const javascriptOutput = await readFile(path.join(root, "dist", "app.js"));
+  const cssOutput = await readFile(path.join(root, "dist", "app.css"));
+
+  return {
+    javascript: {
+      approved: approvedLimits.javascript,
+      output: measure(javascriptOutput),
+    },
+    css: {
+      approved: approvedLimits.css,
+      output: measure(cssOutput),
+    },
+  };
+}
+
+export function formatSizeReport(measurements) {
+  return ["javascript", "css"]
+    .map((kind) => {
+      const { approved, output } = measurements[kind];
+      return (
+        `${kind}: output ${output.raw} raw / ${output.gzip} gzip bytes; ` +
+        `approved limit ${approved.raw} raw / ${approved.gzip} gzip bytes`
+      );
+    })
+    .join("\n");
+}
+
+export function assertWithinApprovedLimits(measurements) {
+  for (const kind of ["javascript", "css"]) {
+    for (const encoding of ["raw", "gzip"]) {
+      const { approved, output } = measurements[kind];
+      if (output[encoding] > approved[encoding]) {
+        throw new Error(
+          `${kind} ${encoding} output ${output[encoding]} exceeds approved production limit ${approved[encoding]}`,
+        );
+      }
+    }
+  }
+}
+
+function runProductionE2E(webRoot) {
+  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+  return new Promise((resolve, reject) => {
+    const child = spawn(npm, ["run", "test:e2e:production"], {
+      cwd: webRoot,
+      stdio: "inherit",
+    });
+    child.on("error", reject);
+    child.on("exit", (code, signal) => {
+      if (code === 0) {
+        resolve();
+      } else {
+        reject(
+          new Error(
+            `Production browser verification failed (${signal ?? `exit ${code}`})`,
+          ),
+        );
+      }
+    });
+  });
+}
+
+export async function verifyRelease({
+  webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."),
+  runE2E = true,
+} = {}) {
+  await buildProduction({ webRoot });
+  const measurements = await measureReleaseSizes({ webRoot });
+  console.log(formatSizeReport(measurements));
+  assertWithinApprovedLimits(measurements);
+  if (runE2E) {
+    await runProductionE2E(webRoot);
+  }
+  return measurements;
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+) {
+  await verifyRelease();
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "../vendor/hooks.module.js";
+import { useEffect, useRef, useState } from "preact/hooks";
 import {
   EMPTY_PLAYBACK,
   HEALTH_INTERVAL_MS,

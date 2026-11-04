@@ -37,6 +37,10 @@ class Settings(BaseSettings):
         default=Path("/tmp/countertop-airplay-art"),
         validation_alias="AIRPLAY_ARTWORK_PATH",
     )
+    production_assets: bool = Field(
+        default=False,
+        validation_alias="COUNTERTOP_PRODUCTION_ASSETS",
+    )
 
     @field_validator("soloist_ws")
     @classmethod
