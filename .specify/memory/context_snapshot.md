@@ -221,9 +221,87 @@ resolution mechanism, concrete production limits, and CI job layout.
   still reflect the superseded source-baseline model. T023 and T026 remain
   pending. No implementation code was changed as part of this amendment.
 
+## Phase 6 Re-Verification (2026-11-04, fresh session, post-amendment)
+
+A new session ran `/speckit-analyze` fresh against the amended artifacts
+(`spec.md`, `plan.md`, `tasks.md`, `data-model.md`, `research.md`,
+`contracts/production-assets.md`, `quickstart.md`, `constitution.md` v1.1.0),
+not resuming the invalidated 97% Phase 6 result. Findings:
+
+- **0 CRITICAL.** No constitution violations: Principle V permits comparing
+  production output against "the prior approved baseline or a declared
+  budget," so the in-flight migration to checked-in fixed limits was never a
+  MUST violation.
+- **1 HIGH (F1, resolved).** `quickstart.md`/`backend/README.md` already
+  documented the checked-in fixed approved limits (JS 33,659/12,365; CSS
+  11,512/3,271 bytes), but `backend/web/scripts/verify-release.mjs` (T020)
+  still measured a dynamic source-concatenation "baseline" instead — the
+  shipped gate did not match documented behavior. **Remediated**: rewrote
+  `verify-release.mjs` and `verify-release.test.js` (T019/T020) to use
+  `APPROVED_PRODUCTION_LIMITS` exclusively; a live `npm run build:production`
+  now measures exactly 33,659/12,365 (JS) and 11,512/3,271 (CSS), matching the
+  checked-in numbers precisely.
+- **1 MEDIUM (F2, resolved).** T021's CI wiring (`verify:release` in
+  `.github/workflows/verify.yml`) was checked off before the gate logic it
+  invoked (T020) was spec-compliant. Resolved as a consequence of the F1 fix;
+  `npm run verify:release` now runs the real checked-in-limit gate in CI.
+- **1 MEDIUM (F3, resolved).** Terminology drift ("baseline" in code/tests vs.
+  "checked-in approved production limit" in spec/plan/data-model). Renamed to
+  `approvedLimit`/`assertWithinApprovedLimits`/`APPROVED_PRODUCTION_LIMITS`
+  throughout `verify-release.mjs` and its test file; no "baseline" references
+  remain under `backend/web/`.
+- **1 LOW (F4, no action).** FR-008/PAR-002 overlap is the intended
+  general-FR/specific-PAR template split, not true duplication.
+- **1 LOW (F5, resolved).** T019's rewritten test file fully replaces the old
+  source-baseline assertions rather than extending them alongside the new
+  fixed-limit assertions.
+
+Coverage: 19/19 functional/production-asset/success-criteria requirements map
+to at least one task (100%). All 26 tasks in `tasks.md` are now checked
+complete, including the four reopened by the 2026-11-04 amendment (T019,
+T020, T022, T023) and the previously-pending cross-cutting tasks (T024, T025,
+T026).
+
+Verification performed after remediation (all green):
+- `backend`: `make check` — 88/88 pytest, ruff lint/format clean.
+- `backend/web`: `npm run test:unit` — 33/33 (node test runner).
+- `backend/web`: `npm run test:e2e` (development source assets) — 15/15.
+- `backend/web`: `npm run build:production` — deterministic staged build,
+  canonical manifest, no source maps.
+- `backend/web`: `npm run test:e2e:production` (built `dist/` assets) —
+  15/15.
+- `backend/web`: `npm run verify:release` — build + checked-in-limit size
+  gate (JS 33,659/12,365, CSS 11,512/3,271, exactly at the approved limits) +
+  production E2E, all passing.
+- `backend/web`: `npm run lint` / `npm run format` — clean, including the new
+  Node-global declarations added to `eslint.config.js` for `scripts/*.mjs`.
+- `git check-ignore -v backend/web/dist/{app.js,app.css,index.html,manifest.json}`
+  confirms the existing pathless `dist/` `.gitignore` pattern already covers
+  generated output (no new `.gitignore` entry needed); `git ls-files` contains
+  no tracked `*.map` files; retired `backend/web/vendor/*.js` is removed from
+  the working tree.
+- Final recorded quickstart results are in
+  `specs/006-esbuild-production-build/quickstart.md` under "Recorded
+  Quickstart Run."
+
+**Confidence: 98%.** This supersedes and replaces the invalidated 97% score.
+It is higher than the pre-amendment score because the gate is now verified
+by passing, executed tests end-to-end (build, dual-mode browser suite,
+release gate) rather than by static task/requirement mapping alone, and the
+single HIGH finding that caused the invalidation (checked-in-limit
+enforcement) is confirmed fixed and exercised. The residual 2% reflects that
+physical-Pi hardware acceptance (Principle V's resource-budget validation
+against real memory/CPU, per the Development Workflow gates) has not been run
+in this session and remains a separate, required activity before deployment.
+
 ## Next Phase
 
-The prior 97% Phase 6 confidence is invalidated by the amended requirement.
-Start a new session with the Phase 6 analysis model and run
-`/speckit.analyze`. Do not resume `/speckit.implement` until analysis completes,
-all findings are remediated, and the new confidence score is at least 90%.
+The Phase 7 mandatory entry gate is cleared: a fresh `/speckit-analyze`
+session has run post-amendment, all findings (1 HIGH, 2 MEDIUM, 2 LOW) are
+remediated and verified, and the new confidence score (98%) exceeds the
+required 90% threshold. Implementation work for `006-esbuild-production-build`
+is complete (26/26 tasks). Remaining before this feature is considered
+deployed: physical Raspberry Pi 3B+ acceptance testing (Principle V budget
+validation against `free -m`/`pw-top`) and committing the working-tree
+changes (left uncommitted per the git-operation protocol; the user must
+stage and commit).
