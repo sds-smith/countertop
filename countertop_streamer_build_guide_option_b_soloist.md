@@ -1737,28 +1737,103 @@ continue through sections 2.3, 2.6, and Phase 3A; then complete the implemented
 Phase 3B browse/search/drill-down validation. The deferred Phase 3 items are
 listed in Appendix B and are not required for this deployment.
 
-The touch UI is part of the backend deployment under `backend/web/`. Both
-update procedures below transfer its HTML, CSS, JavaScript, and checked-in
-Preact modules automatically, including the implemented Phase 3B views. Do not copy
-files to the obsolete top-level `~/countertop/web/`, and do not install Node.js
-or run `npm` on the Pi.
+The production touch UI is the generated asset set under `backend/web/dist/`,
+not the raw modules under `backend/web/`. Esbuild bundles Preact, application
+JavaScript, and CSS on the development machine. The Pi must not install Node.js,
+run `npm`, receive `node_modules/`, or serve the development module graph. Do
+not copy files to the obsolete top-level `~/countertop/web/`.
 
-Before either update method, run every automated gate on the development
-machine or in CI:
+Before the first production-asset deployment, use an editor on the Pi to add
+`COUNTERTOP_PRODUCTION_ASSETS=true` to the existing protected
+`~/.config/countertop.env` file, then preserve its permissions without printing
+its contents:
 
 ```bash
-cd backend
-make check
-cd web
-npm ci
-npm run check
+chmod 600 ~/.config/countertop.env
 ```
 
-For a later Git-based update, run the following on the Pi. Leave the running
-service online while the new revision's runtime dependencies are installed,
-then restart it. `pip install -e .` is required even for an apparently
-frontend-focused release because runtime dependencies such as the Spotify
-artwork proxy's `httpx` client are declared by the deployed revision.
+### D.1 Build, verify, and stage the release
+
+Run every automated gate from a clean repository on the build host. It requires
+Python 3.11 or newer with `venv`, Node.js 20 or newer, npm, and the system
+libraries required by Playwright Chromium. The commands create or refresh the
+repository-local Python environment and install both backend and frontend
+development dependencies; they do not assume `.venv/` already exists. The
+build host must have a complete checkout of the release revision, including
+`backend/tests/` and `backend/web/tests/`. A runtime-only rsync payload prepared
+for the Pi, or a sparse checkout that omits tests, is not a valid build source.
+The shared release gate performs a deterministic build, enforces the checked-in
+raw/gzip limits, and runs the existing mocked browser journey against the
+generated assets:
+
+```bash
+if test -n "$(git status --porcelain)"; then
+  echo "Commit or stash local changes before preparing a release"
+elif ! test -f backend/tests/conftest.py ||
+  ! test -f backend/web/tests/build-production.test.js ||
+  ! test -f backend/web/tests/now-playing.spec.js; then
+  echo "A complete source checkout with backend and frontend tests is required"
+else
+  (
+    cd backend &&
+      python3 -m venv .venv &&
+      .venv/bin/python -m pip install -e ".[dev]" &&
+      PATH="$PWD/.venv/bin:$PATH" make check
+  ) &&
+    (
+      cd backend/web &&
+        npm ci &&
+        npx playwright install chromium &&
+        npm run check &&
+        npm run verify:release
+    )
+fi
+```
+
+This development-machine block deliberately uses conditional execution instead
+of `set -e`. A failed check stops the remaining gates but does not close the
+interactive terminal.
+
+The release gate must report output no larger than these approved production
+limits:
+
+| Asset     |    Raw limit |   Gzip limit |
+| :-------- | -----------: | -----------: |
+| `app.js`  | 33,659 bytes | 12,365 bytes |
+| `app.css` | 11,512 bytes |  3,271 bytes |
+
+An increase requires an explicit reviewed source change; do not automatically
+refresh a limit. The generated directory must contain exactly `index.html`,
+`app.js`, `app.css`, and `manifest.json`, with no source maps.
+
+Because `backend/web/dist/` is generated and Git-ignored, stage it separately
+for either update method. Run this from the repository root on the development
+machine, replacing the SSH account if needed:
+
+```bash
+set -e
+release_revision=$(git rev-parse HEAD)
+ssh shawn-smith@countertop.local \
+  'test ! -e "$HOME/countertop-web-dist.next" &&
+   test ! -e "$HOME/countertop-web-dist.next.revision" &&
+   mkdir "$HOME/countertop-web-dist.next"'
+rsync -a --delete backend/web/dist/ \
+  shawn-smith@countertop.local:countertop-web-dist.next/
+printf '%s\n' "$release_revision" |
+  ssh shawn-smith@countertop.local \
+    'cat > "$HOME/countertop-web-dist.next.revision"'
+```
+
+Do not overwrite a previously staged `next` directory. Its presence indicates
+an unfinished deployment that must be investigated or rolled back first.
+
+### D.2 Git-based update
+
+Run the following in one shell on the Pi. Leave the running service online
+while the new revision and Python dependencies are prepared. The revision
+check prevents installing a generated asset set built from different source.
+`pip install -e .` remains required for frontend-focused releases because the
+deployed revision also declares backend runtime dependencies.
 
 ```bash
 set -e
@@ -1769,14 +1844,27 @@ if test -n "$(git status --porcelain)"; then
 fi
 previous_revision=$(git rev-parse HEAD)
 git pull --ff-only
+test "$(cat "$HOME/countertop-web-dist.next.revision")" = \
+  "$(git rev-parse HEAD)"
 cd backend
 . .venv/bin/activate
 python -m pip install -e .
+
+asset_backup=""
+if test -d web/dist; then
+  asset_backup="$HOME/countertop-web-dist.previous.$(date +%Y%m%d%H%M%S)"
+  mv web/dist "$asset_backup"
+fi
+mv "$HOME/countertop-web-dist.next" web/dist
+mv "$HOME/countertop-web-dist.next.revision" \
+  "$HOME/countertop-web-dist.deployed.revision"
+
 systemctl --user restart countertop
 systemctl --user is-active --quiet countertop
 ```
 
-Verify the document, frontend assets, and health endpoint with GET requests:
+Verify the document, generated assets, health endpoint, and production-only
+asset boundary:
 
 ```bash
 curl -fsS -o /dev/null -w 'landing: %{http_code}\n' \
@@ -1786,35 +1874,48 @@ curl -fsS -o /dev/null -w 'css: %{http_code}\n' \
 curl -fsS -o /dev/null -w 'javascript: %{http_code}\n' \
   http://127.0.0.1:8000/assets/app.js
 curl -fsS http://127.0.0.1:8000/api/health; echo
+test "$(curl -sS -o /dev/null -w '%{http_code}' \
+  http://127.0.0.1:8000/assets/hooks/use-playback-connection.js)" = 404
+test "$(curl -sS -o /dev/null -w '%{http_code}' \
+  http://127.0.0.1:8000/node_modules/preact/dist/preact.module.js)" = 404
 ```
 
 The three status lines must report `200`. A running page automatically
-reconnects its WebSocket after a backend-only restart. If `backend/web/`
-changed, reload Chromium or reboot the Pi so the kiosk does not continue
+reconnects its WebSocket after a backend-only restart. Reload Chromium or
+reboot the Pi after every frontend deployment so the kiosk does not continue
 running previously loaded JavaScript and CSS. Then verify the phone remote at
 `http://countertop.local:8000/` or `http://<Pi-IP-address>:8000/`.
 
 If any command before `systemctl --user restart countertop` fails, do not restart
 the service: it continues running the previously loaded code. If the final
-health command fails, roll back to the saved revision, reinstall it, and restart:
+health or asset-boundary check fails, roll back in the same shell to the saved
+revision and generated asset set, reinstall, and restart:
 
 ```bash
 set -e
+systemctl --user stop countertop
 cd ~/countertop
 git reset --hard "$previous_revision"
 cd backend
+failed_assets="$HOME/countertop-web-dist.failed.$(date +%Y%m%d%H%M%S)"
+mv web/dist "$failed_assets"
+if test -n "$asset_backup"; then
+  mv "$asset_backup" web/dist
+fi
 . .venv/bin/activate
 python -m pip install -e .
 systemctl --user restart countertop
 systemctl --user is-active --quiet countertop
 ```
 
-After rollback, reload Chromium if the failed revision changed `backend/web/`.
+After rollback, repeat the HTTP checks and reload Chromium.
+
+### D.3 Rsync-based update
 
 For an `rsync`-based production update, transfer the runtime-only payload to a
 staging directory, verify it installs, then replace the live source only
-during the short service restart. The checked-in `backend/web/vendor/` files
-are runtime assets and must remain in the payload. Run the transfer command
+during the short service restart. The generated assets were staged separately
+in D.1; manual Preact vendor files no longer exist. Run the source transfer
 from the repository root on the development machine:
 
 ```bash
@@ -1822,6 +1923,7 @@ ssh shawn-smith@countertop.local 'test ! -e ~/countertop/backend.next && mkdir -
 rsync -a \
   --exclude '.venv/' \
   --exclude 'dist/' \
+  --exclude 'web/node_modules/' \
   --exclude 'tests/' \
   --exclude '.env' \
   --exclude '.env.*' \
@@ -1836,6 +1938,12 @@ swap to continue:
 
 ```bash
 set -e
+test -f "$HOME/countertop-web-dist.next/manifest.json"
+mv "$HOME/countertop-web-dist.next" \
+  "$HOME/countertop/backend.next/web/dist"
+mv "$HOME/countertop-web-dist.next.revision" \
+  "$HOME/countertop-web-dist.deployed.revision"
+
 python3 -m venv ~/countertop/.deployment-verify-venv
 . ~/countertop/.deployment-verify-venv/bin/activate
 python -m pip install -e "$HOME/countertop/backend.next"
@@ -1854,11 +1962,12 @@ systemctl --user is-active --quiet countertop
 ```
 
 Run the same landing, asset, and health requests shown in the Git procedure.
-Reload Chromium or reboot when `backend/web/` changed, then complete the Phase
-3A touchscreen, phone, artwork, volume, reconnect, memory, CPU, and `pw-top`
-checks. Repeat the implemented Phase 3B browse, physical-keyboard search, play,
-and queue validation after every related update. Do not validate the deferred
-custom kiosk keyboard or track-list drill-down until a later feature adds them.
+Both raw-source requests must return `404`. Reload Chromium or reboot, then
+complete the Phase 3A touchscreen, phone, artwork, volume, reconnect, memory,
+CPU, and `pw-top` checks. Repeat the implemented Phase 3B browse,
+physical-keyboard search, play, and queue validation after every related
+update. Do not validate the deferred custom kiosk keyboard or track-list
+drill-down until a later feature adds them.
 
 If the final start fails, run this in the same shell to restore the known-good
 directory, then reinstall and start it:
