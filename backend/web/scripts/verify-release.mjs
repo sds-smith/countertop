@@ -11,8 +11,8 @@ import { buildProduction } from "./build-production.mjs";
 // the build under test. Raising either limit requires an explicit,
 // source-controlled change to this file.
 export const APPROVED_PRODUCTION_LIMITS = {
-  javascript: { raw: 33659, gzip: 12365 },
-  css: { raw: 11512, gzip: 3271 },
+  javascript: { raw: 33971, gzip: 12455 },
+  css: { raw: 15622, gzip: 4135 },
 };
 
 function measure(content) {

@@ -17,9 +17,9 @@ independently testable.
 **Purpose**: Establish a measured test baseline and the mocked fixtures needed
 for the visual refresh before production presentation changes.
 
-- [ ] T001 Record the current generated JavaScript/CSS raw and deterministic gzip measurements and approved limits in `specs/007-premium-ui/quickstart.md`
-- [ ] T002 [P] Add deterministic light- and dark-artwork fixture routes plus reusable layout/contrast assertions to `backend/web/tests/now-playing.spec.js`
-- [ ] T003 [P] Add a Playwright test that confirms the source and production asset modes use only mocked health, control, provider, WebSocket, and same-origin artwork I/O in `backend/web/tests/now-playing.spec.js`
+- [X] T001 Record the current generated JavaScript/CSS raw and deterministic gzip measurements and approved limits in `specs/007-premium-ui/quickstart.md`
+- [X] T002 [P] Add deterministic light- and dark-artwork fixture routes plus reusable layout/contrast assertions to `backend/web/tests/now-playing.spec.js`
+- [X] T003 [P] Add a Playwright test that confirms the source and production asset modes use only mocked health, control, provider, WebSocket, and same-origin artwork I/O in `backend/web/tests/now-playing.spec.js`
 
 ---
 
@@ -28,9 +28,9 @@ for the visual refresh before production presentation changes.
 **Purpose**: Establish the shared token and accessibility foundation that
 blocks all visual user stories.
 
-- [ ] T004 Add failing browser assertions for the approved dark token vocabulary, system sans/mono typography, visible keyboard focus, and reduced-motion override in `backend/web/tests/now-playing.spec.js`
-- [ ] T005 Define semantic root CSS variables for dark/frosted surfaces, text, borders, cool-blue accent/glow, approved system font stacks, spacing, radii, touch geometry, and motion in `backend/web/app.css`
-- [ ] T006 Apply the token vocabulary and `prefers-reduced-motion: reduce` rules to the app shell, navigation, shared buttons, form controls, health/reconnect states, and idle overlay in `backend/web/app.css`
+- [X] T004 Add failing browser assertions for the approved dark token vocabulary, system sans/mono typography, visible keyboard focus, and reduced-motion override in `backend/web/tests/now-playing.spec.js`
+- [X] T005 Define semantic root CSS variables for dark/frosted surfaces, text, borders, cool-blue accent/glow, approved system font stacks, spacing, radii, touch geometry, and motion in `backend/web/app.css`
+- [X] T006 Apply the token vocabulary and `prefers-reduced-motion: reduce` rules to the app shell, navigation, shared buttons, form controls, health/reconnect states, and idle overlay in `backend/web/app.css`
 
 **Checkpoint**: Shared tokens, focus feedback, and motion policy are in place
 without changing backend contracts or transport behavior.
@@ -50,15 +50,15 @@ and transport URLs as before.
 
 ### Tests for User Story 1
 
-- [ ] T007 [US1] Add failing source-asset Playwright assertions for the asymmetric Now Playing layout, existing seek/control behaviors, 44x44 targets, and supported kiosk resolutions in `backend/web/tests/now-playing.spec.js`
-- [ ] T008 [P] [US1] Add failing source-asset Playwright assertions for same-origin decorative ambient art, missing/failed-art fallback, and WCAG-AA contrast over light/dark artwork fixtures in `backend/web/tests/now-playing.spec.js`
-- [ ] T009 [P] [US1] Add failing built-asset Playwright coverage for the User Story 1 journey in `backend/web/tests/now-playing.spec.js`
+- [X] T007 [US1] Add failing source-asset Playwright assertions for the asymmetric Now Playing layout, existing seek/control behaviors, 44x44 targets, and supported kiosk resolutions in `backend/web/tests/now-playing.spec.js`
+- [X] T008 [P] [US1] Add failing source-asset Playwright assertions for same-origin decorative ambient art, missing/failed-art fallback, and WCAG-AA contrast over light/dark artwork fixtures in `backend/web/tests/now-playing.spec.js`
+- [X] T009 [P] [US1] Add failing built-asset Playwright coverage for the User Story 1 journey in `backend/web/tests/now-playing.spec.js`
 
 ### Implementation for User Story 1
 
-- [ ] T010 [US1] Preserve existing labels, fallbacks, test ids, handlers, and capability gates while adding semantic Now Playing layout wrappers, an `aria-hidden` small ambient-art image, and a center timeline label in `backend/web/views/now-playing-view.js`
-- [ ] T011 [US1] Implement the asymmetric landscape grid, square/vignetted artwork panel, dark overlay stack, low-cost ambient-art treatment, stable mono time row, gradient scrubber, and touch-safe primary/secondary control treatment in `backend/web/app.css`
-- [ ] T012 [US1] Run the focused source-asset User Story 1 tests from `backend/web/tests/now-playing.spec.js` and fix only regressions in `backend/web/views/now-playing-view.js` and `backend/web/app.css`
+- [X] T010 [US1] Preserve existing labels, fallbacks, test ids, handlers, and capability gates while adding semantic Now Playing layout wrappers, an `aria-hidden` small ambient-art image, and a center timeline label in `backend/web/views/now-playing-view.js`
+- [X] T011 [US1] Implement the asymmetric landscape grid, square/vignetted artwork panel, dark overlay stack, low-cost ambient-art treatment, stable mono time row, gradient scrubber, and touch-safe primary/secondary control treatment in `backend/web/app.css`
+- [X] T012 [US1] Run the focused source-asset User Story 1 tests from `backend/web/tests/now-playing.spec.js` and fix only regressions in `backend/web/views/now-playing-view.js` and `backend/web/app.css`
 
 **Checkpoint**: Now Playing is independently usable and visually refreshed
 without invented metadata, source-specific behavior, or broken fallback paths.
@@ -76,16 +76,16 @@ existing interactions stay readable and present.
 
 ### Tests for User Story 2
 
-- [ ] T013 [US2] Add failing Playwright coverage for dark-theme readability and preserved interaction across Home, Library, Search, Collection Detail, loading, empty, unavailable, and idle states in `backend/web/tests/now-playing.spec.js`
-- [ ] T013a [US2] Apply the reusable contrast assertions from T002 to each main view's normal, loading, empty, and unavailable states (Home, Library, Search, Collection Detail, idle) to satisfy SC-003's WCAG AA coverage beyond Now Playing in `backend/web/tests/now-playing.spec.js`
-- [ ] T014 [P] [US2] Add failing Playwright focus/selected/disabled state and 44x44 touch-target assertions for browse, detail, and idle controls in `backend/web/tests/now-playing.spec.js`
+- [X] T013 [US2] Add failing Playwright coverage for dark-theme readability and preserved interaction across Home, Library, Search, Collection Detail, loading, empty, unavailable, and idle states in `backend/web/tests/now-playing.spec.js`
+- [X] T013a [US2] Apply the reusable contrast assertions from T002 to each main view's normal, loading, empty, and unavailable states (Home, Library, Search, Collection Detail, idle) to satisfy SC-003's WCAG AA coverage beyond Now Playing in `backend/web/tests/now-playing.spec.js`
+- [X] T014 [P] [US2] Add failing Playwright focus/selected/disabled state and 44x44 touch-target assertions for browse, detail, and idle controls in `backend/web/tests/now-playing.spec.js`
 
 ### Implementation for User Story 2
 
-- [ ] T015 [US2] Restyle browse cards, collection sections, state panels, tabs, search, action notices, and placeholder artwork with shared dark tokens in `backend/web/app.css`
-- [ ] T016 [US2] Restyle collection-detail headers, track rows, unavailable/loading/error states, and retained navigation controls with shared dark tokens in `backend/web/app.css`
-- [ ] T017 [US2] Refine navigation and dim-overlay ("idle display") styling for the dark visual language while retaining existing view selection and wake behavior in `backend/web/app.css`
-- [ ] T018 [US2] Run the focused User Story 2 browser tests (including T013a contrast assertions) from `backend/web/tests/now-playing.spec.js` and fix only styling regressions in `backend/web/app.css`
+- [X] T015 [US2] Restyle browse cards, collection sections, state panels, tabs, search, action notices, and placeholder artwork with shared dark tokens in `backend/web/app.css`
+- [X] T016 [US2] Restyle collection-detail headers, track rows, unavailable/loading/error states, and retained navigation controls with shared dark tokens in `backend/web/app.css`
+- [X] T017 [US2] Refine navigation and dim-overlay ("idle display") styling for the dark visual language while retaining existing view selection and wake behavior in `backend/web/app.css`
+- [X] T018 [US2] Run the focused User Story 2 browser tests (including T013a contrast assertions) from `backend/web/tests/now-playing.spec.js` and fix only styling regressions in `backend/web/app.css`
 
 **Checkpoint**: Every existing listener-facing view follows the same dark
 vocabulary while preserving workflows and state handling.
@@ -103,13 +103,13 @@ hover/focus/pressed/disabled/reduced-motion states in the browser.
 
 ### Tests for User Story 3
 
-- [ ] T019 [US3] Add failing Playwright assertions that time updates retain stable adjacent layout positions and real numeric values use the mono token in `backend/web/tests/now-playing.spec.js`
-- [ ] T020 [P] [US3] Add failing Playwright assertions for prominent primary play/pause, distinguishable enabled/focus/pressed/disabled states, and reduced-motion behavior in `backend/web/tests/now-playing.spec.js`
+- [X] T019 [US3] Add failing Playwright assertions that time updates retain stable adjacent layout positions and real numeric values use the mono token in `backend/web/tests/now-playing.spec.js`
+- [X] T020 [P] [US3] Add failing Playwright assertions for prominent primary play/pause, distinguishable enabled/focus/pressed/disabled states, and reduced-motion behavior in `backend/web/tests/now-playing.spec.js`
 
 ### Implementation for User Story 3
 
-- [ ] T021 [US3] Adjust Now Playing time/control layout and interaction-state CSS to satisfy stable metadata and primary-action hierarchy assertions in `backend/web/app.css`
-- [ ] T022 [US3] Run the focused User Story 3 browser tests from `backend/web/tests/now-playing.spec.js` and fix only presentation regressions in `backend/web/app.css`
+- [X] T021 [US3] Adjust Now Playing time/control layout and interaction-state CSS to satisfy stable metadata and primary-action hierarchy assertions in `backend/web/app.css`
+- [X] T022 [US3] Run the focused User Story 3 browser tests from `backend/web/tests/now-playing.spec.js` and fix only presentation regressions in `backend/web/app.css`
 
 **Checkpoint**: Numeric values remain stable and every control state is clear
 without introducing non-essential motion for reduced-motion users.
@@ -121,10 +121,10 @@ without introducing non-essential motion for reduced-motion users.
 **Purpose**: Validate every requirement through the existing quality and
 generated-asset gates, preserve same-origin safety, and document measurements.
 
-- [ ] T023 [P] Run the full unit, Playwright, lint, and format suite with `npm run check` from `backend/web/package.json`
-- [ ] T024 Run `npm run test:e2e:production` from `backend/web/package.json` and resolve built-asset-only browser failures in `backend/web/tests/now-playing.spec.js`
-- [ ] T025 Run `npm run verify:release`, record the generated raw/gzip results in `specs/007-premium-ui/quickstart.md`, and retain the approved limits or make a measured, justified update in `backend/web/scripts/verify-release.mjs` and `backend/web/tests/verify-release.test.js`
-- [ ] T026 Inspect the generated asset set for source-map exclusion and production-only files using `backend/web/scripts/build-production.mjs` and `backend/web/tests/build-production.test.js`
+- [X] T023 [P] Run the full unit, Playwright, lint, and format suite with `npm run check` from `backend/web/package.json`
+- [X] T024 Run `npm run test:e2e:production` from `backend/web/package.json` and resolve built-asset-only browser failures in `backend/web/tests/now-playing.spec.js`
+- [X] T025 Run `npm run verify:release`, record the generated raw/gzip results in `specs/007-premium-ui/quickstart.md`, and retain the approved limits or make a measured, justified update in `backend/web/scripts/verify-release.mjs` and `backend/web/tests/verify-release.test.js`
+- [X] T026 Inspect the generated asset set for source-map exclusion and production-only files using `backend/web/scripts/build-production.mjs` and `backend/web/tests/build-production.test.js`
 
 ---
 

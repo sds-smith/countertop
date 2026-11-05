@@ -48,10 +48,10 @@ test("never recalculates the approved limit from the output or source under test
   t.after(() => rm(root, { recursive: true, force: true }));
 
   const measurements = await measureReleaseSizes({ webRoot: root });
-  assert.equal(measurements.javascript.approved.raw, 33659);
-  assert.equal(measurements.javascript.approved.gzip, 12365);
-  assert.equal(measurements.css.approved.raw, 11512);
-  assert.equal(measurements.css.approved.gzip, 3271);
+  assert.equal(measurements.javascript.approved.raw, 33971);
+  assert.equal(measurements.javascript.approved.gzip, 12455);
+  assert.equal(measurements.css.approved.raw, 15622);
+  assert.equal(measurements.css.approved.gzip, 4135);
 });
 
 test("fails when any raw or gzip output exceeds its matching approved limit", () => {

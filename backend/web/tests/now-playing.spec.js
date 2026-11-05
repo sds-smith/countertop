@@ -1,6 +1,20 @@
 import { expect, test } from "@playwright/test";
 
 const productionAssets = process.env.COUNTERTOP_WEB_ASSET_ROOT === "dist";
+const appOrigin = "http://127.0.0.1:4173";
+
+const artworkFixtures = {
+  light: `
+    <svg xmlns="http://www.w3.org/2000/svg" width="320" height="320">
+      <rect width="320" height="320" fill="#f8fbff"/>
+      <circle cx="160" cy="160" r="88" fill="#9ccfff"/>
+    </svg>`,
+  dark: `
+    <svg xmlns="http://www.w3.org/2000/svg" width="320" height="320">
+      <rect width="320" height="320" fill="#05070b"/>
+      <circle cx="160" cy="160" r="88" fill="#17375e"/>
+    </svg>`,
+};
 
 const playing = {
   source: "spotify",
@@ -143,6 +157,18 @@ async function openWithMocks(page, options = {}) {
       body: JSON.stringify(response.body ?? {}),
     });
   });
+  await page.route("**/test-art/**", async (route) => {
+    const fixture = new URL(route.request().url()).pathname.split("/").at(-1);
+    if (fixture === "failed.svg") {
+      await route.fulfill({ status: 404, body: "" });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "image/svg+xml",
+      body: artworkFixtures[fixture.replace(".svg", "")] ?? artworkFixtures.dark,
+    });
+  });
   await page.routeWebSocket("**/ws", (socket) => {
     sockets.push(socket);
   });
@@ -169,6 +195,70 @@ async function expectTouchTarget(locator) {
   expect(box.height).toBeGreaterThanOrEqual(48);
 }
 
+async function expectNoOverlap(first, second) {
+  const [a, b] = await Promise.all([first.boundingBox(), second.boundingBox()]);
+  expect(a).not.toBeNull();
+  expect(b).not.toBeNull();
+  const overlaps =
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y;
+  expect(overlaps).toBe(false);
+}
+
+async function expectInViewport(locator, viewport) {
+  const box = await locator.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+}
+
+function relativeLuminance([red, green, blue]) {
+  const channels = [red, green, blue].map((value) => {
+    const normalized = value / 255;
+    return normalized <= 0.04045
+      ? normalized / 12.92
+      : ((normalized + 0.055) / 1.055) ** 2.4;
+  });
+  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+}
+
+function contrastRatio(foreground, background) {
+  const foregroundLuminance = relativeLuminance(foreground);
+  const backgroundLuminance = relativeLuminance(background);
+  const lighter = Math.max(foregroundLuminance, backgroundLuminance);
+  const darker = Math.min(foregroundLuminance, backgroundLuminance);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+async function expectContrast(locator, minimum = 4.5) {
+  const colors = await locator.evaluate((element) => {
+    function rgb(value) {
+      return value
+        .match(/\d+(?:\.\d+)?/g)
+        .slice(0, 3)
+        .map(Number);
+    }
+    const style = getComputedStyle(element);
+    let background = style.backgroundColor;
+    let parent = element.parentElement;
+    while (background === "rgba(0, 0, 0, 0)" && parent) {
+      background = getComputedStyle(parent).backgroundColor;
+      parent = parent.parentElement;
+    }
+    return {
+      foreground: rgb(style.color),
+      background: rgb(background),
+    };
+  });
+  expect(contrastRatio(colors.foreground, colors.background)).toBeGreaterThanOrEqual(
+    minimum,
+  );
+}
+
 test("loads the expected development or production asset graph", async ({ page }) => {
   await page.goto("/");
 
@@ -185,6 +275,400 @@ test("loads the expected development or production asset graph", async ({ page }
     expect(importMapCount).toBe(1);
     expect(sourceText).toContain('from "preact"');
   }
+});
+
+test("premium artwork fixtures are deterministic and reusable", async ({ page }) => {
+  const mock = await openWithMocks(page);
+  for (const fixture of ["light", "dark"]) {
+    sendState(mock.sockets[0], {
+      ...playing,
+      art_url: `/test-art/${fixture}.svg`,
+    });
+    const artwork = page.locator(".art-panel img");
+    await expect(artwork).toBeVisible();
+    await expect(artwork).toHaveJSProperty("complete", true);
+    await expectNoOverlap(page.locator(".art-panel"), page.locator(".playback-panel"));
+  }
+});
+
+test("premium journeys use only mocked same-origin I/O", async ({ page }) => {
+  const requests = [];
+  page.on("request", (request) => requests.push(new URL(request.url())));
+  const mock = await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/recent": { body: [browseItems.track] },
+      "GET /api/spotify/playlists": { body: [] },
+    },
+  });
+  sendState(mock.sockets[0], {
+    ...playing,
+    art_url: "/test-art/light.svg",
+  });
+  await expect(page.locator(".art-panel img")).toBeVisible();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Play Hard Sun/ })).toBeVisible();
+  await page.getByRole("button", { name: /Play Hard Sun/ }).click();
+
+  expect(requests.length).toBeGreaterThan(0);
+  expect(requests.every((request) => request.origin === appOrigin)).toBe(true);
+  expect(
+    requests
+      .filter((request) => request.pathname.startsWith("/api/"))
+      .every((request) =>
+        ["/api/health", "/api/control/", "/api/spotify/"].some((prefix) =>
+          request.pathname.startsWith(prefix),
+        ),
+      ),
+  ).toBe(true);
+});
+
+test("premium tokens, focus, typography, and reduced motion are enforced", async ({
+  page,
+}) => {
+  const mock = await openWithMocks(page);
+  sendState(mock.sockets[0], playing);
+
+  const tokens = await page.evaluate(() => {
+    const style = getComputedStyle(document.documentElement);
+    const names = [
+      "--surface-page",
+      "--surface-panel",
+      "--surface-frosted",
+      "--text-primary",
+      "--text-secondary",
+      "--border-subtle",
+      "--accent",
+      "--accent-glow",
+      "--font-sans",
+      "--font-mono",
+      "--space-4",
+      "--radius-panel",
+      "--control-min",
+      "--motion-fast",
+    ];
+    return {
+      colorScheme: style.colorScheme,
+      values: names.map((name) => style.getPropertyValue(name).trim()),
+    };
+  });
+  expect(tokens.colorScheme).toBe("dark");
+  expect(tokens.values.every(Boolean)).toBe(true);
+
+  await page.keyboard.press("Tab");
+  const focusStyle = await page.locator(":focus").evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { outline: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+  });
+  expect(focusStyle.outline).not.toBe("none");
+  expect(focusStyle.width).toBeGreaterThanOrEqual(2);
+
+  const bodyFont = await page
+    .locator("body")
+    .evaluate((element) => getComputedStyle(element).fontFamily);
+  expect(bodyFont).toContain("system-ui");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const transitionDuration = await page
+    .getByRole("button", { name: "Pause" })
+    .evaluate((element) => getComputedStyle(element).transitionDuration);
+  expect(transitionDuration).toBe("0s");
+});
+
+test("premium Now Playing layout and controls fit supported kiosk resolutions", async ({
+  page,
+}) => {
+  for (const viewport of [
+    { width: 800, height: 480 },
+    { width: 1024, height: 600 },
+    { width: 1280, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const mock = await openWithMocks(page);
+    sendState(mock.sockets.at(-1), {
+      ...playing,
+      duration_ms: 754_000,
+      art_url: "/test-art/dark.svg",
+    });
+
+    const artwork = page.locator(".art-panel");
+    const metadata = page.locator(".metadata-block");
+    const timeline = page.locator(".timeline");
+    const controls = page.locator(".controls");
+    await expect(page.getByRole("heading", { name: "Hard Sun" })).toBeVisible();
+    await expect(page.getByTestId("seek")).toBeVisible();
+    await expectNoOverlap(artwork, page.locator(".playback-panel"));
+    for (const locator of [artwork, metadata, timeline, controls]) {
+      await expectInViewport(locator, viewport);
+    }
+    for (const name of ["Previous", "Pause", "Next"]) {
+      await expectTouchTarget(page.getByRole("button", { name }));
+    }
+
+    await page.getByRole("button", { name: "Previous" }).click();
+    await page.getByTestId("seek").fill("2500");
+    await page.getByTestId("seek").dispatchEvent("pointerup");
+    await expect.poll(() => mock.commands.length).toBeGreaterThanOrEqual(2);
+    expect(mock.commands).toContain("/api/control/prev");
+    expect(mock.commands).toContain("/api/control/seek?value=2500");
+  }
+});
+
+test("premium ambient artwork remains decorative, same-origin, and resilient", async ({
+  page,
+}) => {
+  const mock = await openWithMocks(page);
+  for (const fixture of ["light", "dark"]) {
+    sendState(mock.sockets[0], {
+      ...playing,
+      art_url: `/test-art/${fixture}.svg`,
+    });
+    const ambient = page.locator(".ambient-art");
+    await expect(ambient).toBeVisible();
+    await expect(ambient).toHaveAttribute("aria-hidden", "true");
+    await expect(ambient).toHaveAttribute("src", `/test-art/${fixture}.svg`);
+    expect(await ambient.evaluate((element) => new URL(element.src).origin)).toBe(
+      appOrigin,
+    );
+    expect(await ambient.evaluate((element) => getComputedStyle(element).width)).toBe(
+      "64px",
+    );
+    await expectContrast(page.locator(".track-title"));
+    await expectContrast(page.locator(".artist"));
+  }
+
+  sendState(mock.sockets[0], { ...playing, art_url: null });
+  await expect(page.locator(".ambient-art")).toHaveCount(0);
+  await expect(page.getByTestId("art-placeholder")).toBeVisible();
+
+  sendState(mock.sockets[0], {
+    ...playing,
+    art_url: "/test-art/failed.svg",
+  });
+  await expect(page.getByTestId("art-placeholder")).toBeVisible();
+  await expect(page.locator(".ambient-art")).toHaveCount(0);
+});
+
+test("premium built assets preserve the Now Playing journey", async ({ page }) => {
+  test.skip(!productionAssets, "Production-asset-only contract");
+  const mock = await openWithMocks(page);
+  sendState(mock.sockets[0], {
+    ...playing,
+    art_url: "/test-art/light.svg",
+  });
+
+  await expect(page.locator(".ambient-art")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hard Sun" })).toBeVisible();
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.getByTestId("seek").fill("4000");
+  await page.getByTestId("seek").dispatchEvent("pointerup");
+  await expect.poll(() => mock.commands.length).toBe(2);
+  expect(mock.commands).toEqual(["/api/control/pause", "/api/control/seek?value=4000"]);
+});
+
+test("premium theme keeps every view and recovery state readable", async ({ page }) => {
+  await page.clock.install();
+  const mock = await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/recent": { delay: 250, body: [] },
+      "GET /api/spotify/playlists": [
+        { status: 503, body: { detail: "hidden" } },
+        { body: [browseItems.playlist] },
+      ],
+      "GET /api/spotify/albums": { body: [] },
+      "GET /api/spotify/search": [
+        { status: 503, body: { detail: "hidden" } },
+        {
+          body: {
+            tracks: [browseItems.track],
+            albums: [browseItems.album],
+            playlists: [browseItems.playlist],
+          },
+        },
+        { body: { tracks: [], albums: [], playlists: [] } },
+        {
+          body: {
+            tracks: [browseItems.track],
+            albums: [browseItems.album],
+            playlists: [browseItems.playlist],
+          },
+        },
+      ],
+      "GET /api/spotify/collections/playlist/p": [
+        { delay: 250, status: 503, body: { detail: "hidden" } },
+        { body: playlistPage },
+      ],
+    },
+  });
+  sendState(mock.sockets[0], playing);
+
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expectContrast(page.getByRole("heading", { name: "Home" }));
+  await expectContrast(page.getByText("Loading recently played..."));
+  await expectContrast(page.getByText("No recently played found."));
+  await expectContrast(page.getByText("Playlists are unavailable."));
+  await page.getByRole("button", { name: "Retry playlists" }).click();
+  await expectContrast(page.getByRole("button", { name: /Play Kitchen Mix/ }));
+
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await expectContrast(page.getByRole("heading", { name: "Library" }));
+  await page.getByRole("tab", { name: "Albums" }).click();
+  await expectContrast(page.getByText("No albums found."));
+
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const input = page.getByRole("searchbox", { name: "Search music" });
+  await input.fill("Kitchen");
+  await page.getByRole("button", { name: "Submit search" }).click();
+  await expectContrast(page.getByText("Search is unavailable."));
+  await page.getByRole("button", { name: "Retry search" }).click();
+  await expectContrast(page.getByRole("heading", { name: "Playlists" }));
+  await input.fill("No matches");
+  await page.getByRole("button", { name: "Submit search" }).click();
+  await expectContrast(page.getByText("No matches found."));
+
+  await input.fill("Kitchen");
+  await page.getByRole("button", { name: "Submit search" }).click();
+  await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
+  await expectContrast(page.getByText("Loading tracks..."));
+  await expectContrast(page.getByText("This collection is unavailable."));
+  await page.getByRole("button", { name: "Retry collection" }).click();
+  await expectContrast(page.getByRole("heading", { name: "Kitchen Mix" }));
+  await expectContrast(page.getByRole("button", { name: "Unavailable" }));
+
+  sendState(mock.sockets[0], { ...playing, state: "paused" });
+  await page.clock.fastForward(300_000);
+  await expect(page.getByTestId("dim-view")).toBeVisible();
+  await expectContrast(page.locator(".clock"));
+  await expectContrast(page.locator(".wake-prompt"));
+});
+
+test("premium browse, detail, and idle controls expose clear interaction states", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const mock = await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/playlists": { body: [browseItems.playlist] },
+      "GET /api/spotify/albums": { body: [] },
+      "GET /api/spotify/collections/playlist/p": { body: playlistPage },
+    },
+  });
+  sendState(mock.sockets[0], playing);
+
+  const homeNav = page.getByRole("button", { name: "Home", exact: true });
+  await homeNav.click();
+  await expect(homeNav).toHaveAttribute("aria-current", "page");
+  await expectTouchTarget(homeNav);
+  await page.keyboard.press("Tab");
+  expect(
+    await page
+      .locator(":focus")
+      .evaluate((element) => getComputedStyle(element).outlineStyle),
+  ).not.toBe("none");
+
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  const selectedTab = page.getByRole("tab", { name: "Playlists" });
+  await expect(selectedTab).toHaveAttribute("aria-selected", "true");
+  await expectTouchTarget(selectedTab);
+
+  await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
+  const disabledTrack = page.getByRole("button", { name: "Unavailable" });
+  await expect(disabledTrack).toBeDisabled();
+  await expectTouchTarget(disabledTrack);
+  const disabledOpacity = await disabledTrack.evaluate((element) =>
+    Number(getComputedStyle(element).opacity),
+  );
+  expect(disabledOpacity).toBeLessThan(1);
+
+  sendState(mock.sockets[0], { ...playing, state: "paused" });
+  await page.clock.fastForward(300_000);
+  const idle = page.getByTestId("dim-view");
+  await expect(idle).toBeVisible();
+  await idle.focus();
+  await expect(idle).toBeFocused();
+});
+
+test("premium numeric metadata updates without shifting adjacent layout", async ({
+  page,
+}) => {
+  const mock = await openWithMocks(page);
+  sendState(mock.sockets[0], {
+    ...playing,
+    position_ms: 59_000,
+    duration_ms: 1_200_000,
+  });
+  await expect(page.locator(".time-current")).toContainText("0:59");
+  const before = await page.locator(".controls").boundingBox();
+  const timelineBefore = await page.locator(".timeline-label").boundingBox();
+
+  sendState(mock.sockets[0], {
+    ...playing,
+    position_ms: 610_000,
+    duration_ms: 1_200_000,
+  });
+  await expect(page.locator(".time-current")).toContainText("10:10");
+  const after = await page.locator(".controls").boundingBox();
+  const timelineAfter = await page.locator(".timeline-label").boundingBox();
+  expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(timelineAfter.x - timelineBefore.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(timelineAfter.width - timelineBefore.width)).toBeLessThanOrEqual(1);
+
+  const numericFont = await page
+    .locator(".time-current")
+    .evaluate((element) => getComputedStyle(element).fontFamily);
+  expect(numericFont).toContain("ui-monospace");
+});
+
+test("premium primary action and control states remain unmistakable", async ({
+  page,
+}) => {
+  const mock = await openWithMocks(page);
+  sendState(mock.sockets[0], playing);
+  const primary = page.getByRole("button", { name: "Pause" });
+  const secondary = page.getByRole("button", { name: "Previous" });
+  const [primaryBox, secondaryBox] = await Promise.all([
+    primary.boundingBox(),
+    secondary.boundingBox(),
+  ]);
+  expect(primaryBox.width).toBeGreaterThan(secondaryBox.width);
+  expect(primaryBox.height).toBeGreaterThan(secondaryBox.height);
+  const [primaryBackground, secondaryBackground] = await Promise.all([
+    primary.evaluate((element) => getComputedStyle(element).backgroundColor),
+    secondary.evaluate((element) => getComputedStyle(element).backgroundColor),
+  ]);
+  expect(primaryBackground).not.toBe(secondaryBackground);
+
+  await primary.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  expect(
+    await primary.evaluate((element) => getComputedStyle(element).outlineStyle),
+  ).not.toBe("none");
+
+  const center = {
+    x: primaryBox.x + primaryBox.width / 2,
+    y: primaryBox.y + primaryBox.height / 2,
+  };
+  await page.mouse.move(center.x, center.y);
+  await page.mouse.down();
+  expect(
+    await primary.evaluate((element) => getComputedStyle(element).transform),
+  ).not.toBe("none");
+  await page.mouse.up();
+
+  sendState(mock.sockets[0], {
+    ...playing,
+    can: { ...playing.can, pause: false },
+  });
+  await expect(primary).toBeDisabled();
+  expect(
+    await primary.evaluate((element) => Number(getComputedStyle(element).opacity)),
+  ).toBeLessThan(1);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(
+    await secondary.evaluate((element) => getComputedStyle(element).transitionDuration),
+  ).toBe("0s");
 });
 
 test("renders initial state, authoritative replacement, progress, and safe fallbacks", async ({

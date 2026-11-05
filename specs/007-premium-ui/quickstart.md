@@ -38,6 +38,34 @@ npm run verify:release
 runs the mocked browser suite against built assets. Record measured results if
 the implementation requires a deliberate, justified budget update.
 
+### Pre-Implementation Baseline
+
+Measured from a clean `npm run build:production` before presentation changes:
+
+| Asset | Raw bytes | Deterministic gzip bytes | Approved raw limit | Approved gzip limit |
+|---|---:|---:|---:|---:|
+| `dist/app.js` | 33,659 | 12,358 | 33,659 | 12,365 |
+| `dist/app.css` | 11,512 | 3,262 | 11,512 | 3,271 |
+
+The release gate's approved limits remain the implementation budget until the
+post-implementation measurement demonstrates and justifies a narrow update.
+
+### Post-Implementation Measurement
+
+`npm run verify:release` measured the final generated assets as:
+
+| Asset | Raw bytes | Deterministic gzip bytes | Change from baseline |
+|---|---:|---:|---:|
+| `dist/app.js` | 33,971 | 12,448 | +312 raw / +90 gzip |
+| `dist/app.css` | 15,622 | 4,126 | +4,110 raw / +864 gzip |
+
+The approved limits are narrowly updated to 33,971 raw / 12,455 gzip bytes for
+JavaScript and 15,622 raw / 4,135 gzip bytes for CSS. The JavaScript increase
+is the semantic Now Playing wrappers and decorative same-origin image. The CSS
+increase is the app-wide token vocabulary, responsive dark presentation,
+interaction states, artwork atmosphere, and reduced-motion rules. No package,
+runtime polling, cache, source map, or additional generated asset is added.
+
 ## Manual Kiosk Review
 
 Using mocked playback data with both very light and very dark artwork, verify

@@ -35,6 +35,16 @@ export function nowPlayingView({
   return h(
     "main",
     { class: "now-playing" },
+    playback.art_url &&
+      !artFailed &&
+      h("img", {
+        class: "ambient-art",
+        src: playback.art_url,
+        alt: "",
+        "aria-hidden": "true",
+        onError: onArtError,
+      }),
+    h("div", { class: "now-playing-scrim", "aria-hidden": "true" }),
     h(
       "section",
       { class: "art-panel", "aria-label": "Album artwork" },
@@ -56,13 +66,17 @@ export function nowPlayingView({
       "section",
       { class: "playback-panel", "aria-live": "polite" },
       h(
-        "p",
-        { class: "status-line" },
-        playing ? "Now playing" : playback.state === "paused" ? "Paused" : "Ready",
+        "div",
+        { class: "metadata-block" },
+        h(
+          "p",
+          { class: "status-line" },
+          playing ? "Now playing" : playback.state === "paused" ? "Paused" : "Ready",
+        ),
+        h("h1", { class: "track-title" }, playback.title || "Nothing playing"),
+        h("p", { class: "artist" }, playback.artist || "Unknown artist"),
+        h("p", { class: "album" }, playback.album || "Choose something to listen to"),
       ),
-      h("h1", { class: "track-title" }, playback.title || "Nothing playing"),
-      h("p", { class: "artist" }, playback.artist || "Unknown artist"),
-      h("p", { class: "album" }, playback.album || "Choose something to listen to"),
       h(
         "div",
         { class: "timeline" },
@@ -83,8 +97,13 @@ export function nowPlayingView({
         h(
           "div",
           { class: "time-row" },
-          h("span", null, formatTime(position)),
-          h("span", null, duration > 0 ? formatTime(duration) : "--:--"),
+          h("span", { class: "time-value time-current" }, formatTime(position)),
+          h("span", { class: "timeline-label", "aria-hidden": "true" }, "elapsed"),
+          h(
+            "span",
+            { class: "time-value time-total" },
+            duration > 0 ? formatTime(duration) : "--:--",
+          ),
         ),
       ),
       h(

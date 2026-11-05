@@ -40,11 +40,14 @@ before merging, per Principle V.
 **Frontend Build Impact**: `npm run build:production` bundles
 `backend/web/app.js` and `backend/web/app.css` through esbuild into
 `backend/web/dist/app.js` and `backend/web/dist/app.css`, alongside generated
-`index.html` and `manifest.json`; source maps are excluded. Current approved
-limits are JavaScript 33,659 raw / 12,365 gzip bytes and CSS 11,512 raw / 3,271
-gzip bytes. `npm run verify:release` rebuilds, reports and enforces those
-limits, then runs mocked production Playwright checks. Any necessary measured
-limit change must be explicit, justified, and tested.
+`index.html` and `manifest.json`; source maps are excluded. The
+pre-implementation limits were JavaScript 33,659 raw / 12,365 gzip bytes and
+CSS 11,512 raw / 3,271 gzip bytes. Final measured output is JavaScript 33,971
+raw / 12,448 gzip and CSS 15,622 raw / 4,126 gzip. The narrowly updated limits
+are 33,971 raw / 12,455 gzip for JavaScript and 15,622 raw / 4,135 gzip for
+CSS; the increase covers only the planned semantic Now Playing markup and
+token-driven app-wide presentation. `npm run verify:release` rebuilds, reports
+and enforces these limits, then runs mocked production Playwright checks.
 
 ## Constitution Check
 
