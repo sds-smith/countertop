@@ -31,6 +31,9 @@ def make_client(
     artwork = tmp_path / "artwork"
     settings = Settings(
         SPOTIFY_CLIENT_ID="client",
+        SUBSONIC_URL="https://music.example.test",
+        SUBSONIC_USERNAME="listener",
+        SUBSONIC_PASSWORD="password",
         AIRPLAY_METADATA_PATH=tmp_path / "metadata",
         AIRPLAY_ARTWORK_PATH=artwork,
         COUNTERTOP_PRODUCTION_ASSETS=production_assets,
@@ -62,8 +65,25 @@ def test_health_reports_safe_status_and_active_source(tmp_path: Path) -> None:
         "soloist_connected": True,
         "soloist_logged_in": True,
         "active": "none",
+        "mpd": {"status": "unavailable"},
+        "local_library": {"status": "recovering"},
     }
     assert "client" not in response.text
+
+
+def test_health_tracks_local_dependency_recovery_without_details(
+    tmp_path: Path,
+) -> None:
+    client, _, _ = make_client(tmp_path)
+    with client:
+        client.app.state.subsonic.status = "unavailable"  # type: ignore[attr-defined]
+        failed = client.get("/api/health")
+        client.app.state.subsonic.status = "available"  # type: ignore[attr-defined]
+        recovered = client.get("/api/health")
+
+    assert failed.json()["local_library"] == {"status": "unavailable"}
+    assert recovered.json()["local_library"] == {"status": "available"}
+    assert "music.example" not in failed.text
 
 
 def test_artwork_absence_and_success(tmp_path: Path) -> None:

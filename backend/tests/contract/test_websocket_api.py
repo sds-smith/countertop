@@ -14,7 +14,13 @@ from tests.conftest import FakeSource
 
 def test_websocket_receives_initial_state() -> None:
     app = create_app(
-        settings=Settings(SPOTIFY_CLIENT_ID="client", _env_file=None),
+        settings=Settings(
+            SPOTIFY_CLIENT_ID="client",
+            SUBSONIC_URL="https://music.example.test",
+            SUBSONIC_USERNAME="listener",
+            SUBSONIC_PASSWORD="password",
+            _env_file=None,
+        ),
         sources=[],
     )
 

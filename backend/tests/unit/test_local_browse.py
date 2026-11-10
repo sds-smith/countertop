@@ -1,0 +1,154 @@
+from __future__ import annotations
+
+import pytest
+
+from app.local_browse import InvalidSelection, LocalBrowse
+
+
+class FakeSubsonic:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict[str, object]]] = []
+
+    async def request(self, endpoint: str, **params: object) -> dict[str, object]:
+        self.calls.append((endpoint, params))
+        payloads: dict[str, dict[str, object]] = {
+            "getAlbumList2": {
+                "albumList2": {
+                    "album": [
+                        {
+                            "id": "album-1",
+                            "name": "Blue",
+                            "artist": "Joni Mitchell",
+                            "coverArt": "cover-1",
+                        }
+                    ]
+                }
+            },
+            "getPlaylists": {
+                "playlists": {"playlist": [{"id": "playlist-1", "name": "Kitchen"}]}
+            },
+            "getArtists": {
+                "artists": {
+                    "index": [{"artist": [{"id": "artist-1", "name": "Joni Mitchell"}]}]
+                }
+            },
+            "getAlbum": {
+                "album": {
+                    "id": "album-1",
+                    "name": "Blue",
+                    "coverArt": "cover-1",
+                    "song": [
+                        {
+                            "id": "track-1",
+                            "title": "All I Want",
+                            "artist": "Joni Mitchell",
+                            "album": "Blue",
+                            "duration": 212,
+                            "coverArt": "cover-1",
+                        }
+                    ],
+                }
+            },
+            "getPlaylist": {
+                "playlist": {
+                    "id": "playlist-1",
+                    "name": "Kitchen",
+                    "entry": [{"id": "track-1", "title": "All I Want"}],
+                }
+            },
+            "getSong": {
+                "song": {
+                    "id": "track-1",
+                    "title": "All I Want",
+                    "artist": "Joni Mitchell",
+                }
+            },
+            "search3": {
+                "searchResult3": {
+                    "artist": [{"id": "artist-1", "name": "Joni Mitchell"}],
+                    "album": [{"id": "album-1", "name": "Blue"}],
+                    "song": [{"id": "track-1", "title": "All I Want"}],
+                }
+            },
+        }
+        return payloads[endpoint]
+
+    def stream_url(self, track_id: str) -> str:
+        return f"https://backend-only.invalid/{track_id}?token=secret"
+
+
+class FakeMpd:
+    available = True
+
+    def __init__(self) -> None:
+        self.queues: list[tuple[list[str], int, list[dict[str, object]]]] = []
+
+    async def replace_queue(
+        self,
+        urls: list[str],
+        selected_index: int,
+        metadata: list[dict[str, object]],
+    ) -> None:
+        self.queues.append((urls, selected_index, metadata))
+
+
+@pytest.mark.asyncio
+async def test_normalizes_catalog_search_and_collection_without_upstream_urls() -> None:
+    browse = LocalBrowse(FakeSubsonic(), FakeMpd())
+
+    assert (await browse.albums())["items"][0] == {
+        "id": "album-1",
+        "kind": "album",
+        "name": "Blue",
+        "subtitle": "Joni Mitchell",
+        "cover_art_id": "cover-1",
+        "image": "/art/local/cover-1",
+    }
+    assert (await browse.artists())["items"][0]["kind"] == "artist"
+    assert (await browse.playlists())["items"][0]["kind"] == "playlist"
+    assert (await browse.search("blue"))["songs"][0]["id"] == "track-1"
+    page = await browse.collection("album", "album-1", offset=0)
+    assert page["items"][0]["duration_ms"] == 212_000
+    assert "url" not in repr(page).lower()
+
+
+@pytest.mark.asyncio
+async def test_caches_catalog_and_rejects_invalid_opaque_ids() -> None:
+    client = FakeSubsonic()
+    browse = LocalBrowse(client, FakeMpd())
+    await browse.albums()
+    await browse.albums()
+    assert [call[0] for call in client.calls].count("getAlbumList2") == 1
+
+    with pytest.raises(InvalidSelection):
+        await browse.collection("album", "../secret", offset=0)
+    with pytest.raises(InvalidSelection):
+        await browse.search(" ")
+
+
+@pytest.mark.asyncio
+async def test_selection_replaces_queue_with_context_and_selected_index() -> None:
+    mpd = FakeMpd()
+    browse = LocalBrowse(FakeSubsonic(), mpd)
+    await browse.play("track-1", context_kind="album", context_id="album-1")
+
+    urls, index, metadata = mpd.queues[0]
+    assert index == 0
+    assert len(urls) == 1
+    assert metadata[0]["title"] == "All I Want"
+    assert "token" not in repr(metadata)
+
+
+@pytest.mark.asyncio
+async def test_standalone_selection_builds_one_track_queue() -> None:
+    mpd = FakeMpd()
+    browse = LocalBrowse(FakeSubsonic(), mpd)
+    await browse.play("track-1")
+    assert len(mpd.queues[0][0]) == 1
+
+
+@pytest.mark.asyncio
+async def test_context_fields_must_be_paired() -> None:
+    browse = LocalBrowse(FakeSubsonic(), FakeMpd())
+    with pytest.raises(InvalidSelection):
+        await browse.play("track-1", context_kind="album")

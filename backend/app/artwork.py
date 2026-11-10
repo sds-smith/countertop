@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections import OrderedDict
 from dataclasses import dataclass
 from urllib.parse import urlencode, urlparse
@@ -9,6 +10,7 @@ import httpx
 
 SPOTIFY_ARTWORK_HOSTS = frozenset({"i.scdn.co", "mosaic.scdn.co"})
 SPOTIFY_ARTWORK_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
+LOCAL_ARTWORK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 DEFAULT_MAX_IMAGE_BYTES = 2 * 1024 * 1024
 DEFAULT_MAX_CACHE_BYTES = 8 * 1024 * 1024
 DEFAULT_MAX_CACHE_ENTRIES = 16
@@ -126,3 +128,51 @@ class SpotifyArtworkProxy:
         ):
             _, evicted = self._cache.popitem(last=False)
             self._cache_bytes -= len(evicted.content)
+
+
+class LocalArtworkProxy:
+    def __init__(
+        self,
+        client: object,
+        *,
+        max_image_bytes: int = DEFAULT_MAX_IMAGE_BYTES,
+        max_cache_bytes: int = DEFAULT_MAX_CACHE_BYTES,
+        max_cache_entries: int = DEFAULT_MAX_CACHE_ENTRIES,
+    ) -> None:
+        self._client = client
+        self._max_image_bytes = max_image_bytes
+        self._max_cache_bytes = max_cache_bytes
+        self._max_cache_entries = max_cache_entries
+        self._cache: OrderedDict[str, Artwork] = OrderedDict()
+        self._cache_bytes = 0
+        self._lock = asyncio.Lock()
+
+    async def fetch(self, identity: str) -> Artwork:
+        if LOCAL_ARTWORK_ID.fullmatch(identity) is None:
+            raise ArtworkUnavailable
+        async with self._lock:
+            if cached := self._cache.get(identity):
+                self._cache.move_to_end(identity)
+                return cached
+            try:
+                response = await self._client.cover_art(identity)
+                media_type = response.headers.get("content-type", "").split(";", 1)[0]
+                content = response.content
+            except Exception:
+                raise ArtworkUnavailable from None
+            if (
+                response.status_code != 200
+                or media_type not in SPOTIFY_ARTWORK_TYPES
+                or len(content) > self._max_image_bytes
+            ):
+                raise ArtworkUnavailable
+            artwork = Artwork(content=content, media_type=media_type)
+            self._cache[identity] = artwork
+            self._cache_bytes += len(content)
+            while (
+                len(self._cache) > self._max_cache_entries
+                or self._cache_bytes > self._max_cache_bytes
+            ):
+                _, evicted = self._cache.popitem(last=False)
+                self._cache_bytes -= len(evicted.content)
+            return artwork

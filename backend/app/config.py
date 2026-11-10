@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ipaddress
+import socket
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -41,6 +42,17 @@ class Settings(BaseSettings):
         default=False,
         validation_alias="COUNTERTOP_PRODUCTION_ASSETS",
     )
+    mpd_host: str = Field(default="127.0.0.1", validation_alias="MPD_HOST")
+    mpd_port: int = Field(default=6600, ge=1, le=65535, validation_alias="MPD_PORT")
+    subsonic_url: str = Field(validation_alias="SUBSONIC_URL")
+    subsonic_username: str = Field(
+        min_length=1,
+        validation_alias="SUBSONIC_USERNAME",
+    )
+    subsonic_password: SecretStr = Field(
+        min_length=1,
+        validation_alias="SUBSONIC_PASSWORD",
+    )
 
     @field_validator("soloist_ws")
     @classmethod
@@ -55,3 +67,58 @@ class Settings(BaseSettings):
         if not is_loopback:
             raise ValueError("SOLOIST_WS must use a loopback host")
         return value
+
+    @staticmethod
+    def _resolved_addresses(
+        hostname: str,
+        port: int | None = None,
+    ) -> set[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+        try:
+            return {ipaddress.ip_address(hostname)}
+        except ValueError:
+            pass
+        try:
+            return {
+                ipaddress.ip_address(address[4][0])
+                for address in socket.getaddrinfo(
+                    hostname,
+                    port,
+                    type=socket.SOCK_STREAM,
+                )
+            }
+        except (OSError, ValueError) as error:
+            raise ValueError(
+                "Configured hostname could not be resolved safely"
+            ) from error
+
+    @field_validator("mpd_host")
+    @classmethod
+    def require_loopback_mpd(cls, value: str) -> str:
+        host = value.strip()
+        if not host:
+            raise ValueError("MPD_HOST is required")
+        addresses = cls._resolved_addresses(host)
+        if not addresses or not all(address.is_loopback for address in addresses):
+            raise ValueError("MPD_HOST must resolve only to loopback addresses")
+        return host
+
+    @field_validator("subsonic_url")
+    @classmethod
+    def require_safe_subsonic_url(cls, value: str) -> str:
+        parsed = urlparse(value)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError("SUBSONIC_URL must be a safe absolute HTTP(S) URL")
+        if parsed.scheme == "http":
+            addresses = cls._resolved_addresses(parsed.hostname, parsed.port)
+            if not addresses or not all(
+                address.is_loopback or address.is_private for address in addresses
+            ):
+                raise ValueError("SUBSONIC_URL must use HTTPS outside private networks")
+        return value.rstrip("/")

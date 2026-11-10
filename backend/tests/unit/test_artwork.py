@@ -5,6 +5,7 @@ import pytest
 
 from app.artwork import (
     ArtworkUnavailable,
+    LocalArtworkProxy,
     SpotifyArtworkProxy,
     spotify_artwork_path,
 )
@@ -132,3 +133,56 @@ async def test_proxy_treats_upstream_timeout_as_unavailable() -> None:
             await proxy.fetch(SPOTIFY_ART_URL)
     finally:
         await proxy.close()
+
+
+@pytest.mark.asyncio
+async def test_local_proxy_fetches_caches_and_validates_bounded_artwork() -> None:
+    class Client:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def cover_art(self, identity: str) -> httpx.Response:
+            self.calls += 1
+            assert identity == "cover-1"
+            return httpx.Response(
+                200,
+                headers={"content-type": "image/webp"},
+                content=b"local-image",
+            )
+
+    client = Client()
+    proxy = LocalArtworkProxy(client)
+    first = await proxy.fetch("cover-1")
+    second = await proxy.fetch("cover-1")
+
+    assert first.content == b"local-image"
+    assert first.media_type == "image/webp"
+    assert second == first
+    assert client.calls == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("identity", "media_type", "content"),
+    [
+        ("../secret", "image/jpeg", b"image"),
+        ("cover-1", "text/html", b"upstream body"),
+        ("cover-1", "image/jpeg", b"x" * 101),
+    ],
+)
+async def test_local_proxy_rejects_invalid_identity_mime_and_size(
+    identity: str,
+    media_type: str,
+    content: bytes,
+) -> None:
+    class Client:
+        async def cover_art(self, _identity: str) -> httpx.Response:
+            return httpx.Response(
+                200,
+                headers={"content-type": media_type},
+                content=content,
+            )
+
+    proxy = LocalArtworkProxy(Client(), max_image_bytes=100)
+    with pytest.raises(ArtworkUnavailable):
+        await proxy.fetch(identity)

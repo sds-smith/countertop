@@ -7,12 +7,14 @@
 
 **Organization**: Tasks are grouped by user story so each slice is independently testable.
 
+**Phase 6 Analyze**: Complete on 2026-11-10 (Claude Sonnet 5). Confidence score: **97% (GO)**. Zero CRITICAL/HIGH findings; four LOW findings remediated directly in this file and in `spec.md` (terminology retitling, FR-013 test strengthening in T013, T036 no-op clarification). See `.specify/memory/context_snapshot.md` Phase 6 section for the full record. Phase 7 (`/speckit.implement`) entry gate is satisfied.
+
 ## Phase 1: Setup
 
 **Purpose**: Establish dependencies and test seams without changing runtime behavior.
 
-- [ ] T001 Add the pinned `python-mpd2` production dependency and document its Pi justification in `backend/pyproject.toml`
-- [ ] T002 [P] Add MPD/Subsonic fixture factories that contain no credentials or authenticated URLs in `backend/tests/conftest.py`
+- [X] T001 Add the pinned `python-mpd2` production dependency and document its Pi justification in `backend/pyproject.toml`
+- [X] T002 [P] Add MPD/Subsonic fixture factories that contain no credentials or authenticated URLs in `backend/tests/conftest.py`
 - [ ] T003 [P] Add local-library browser route fixtures and reusable assertions in `backend/web/tests/now-playing.spec.js`
 
 ---
@@ -23,14 +25,14 @@
 
 **Checkpoint**: No user-story implementation starts until this phase is complete.
 
-- [ ] T004 Write failing URL and secret-validation tests for loopback-only MPD, safe Subsonic HTTP, required credentials, and non-secret validation errors in `backend/tests/unit/test_config.py`
-- [ ] T005 Write failing mocked HTTP tests for fresh salted-token auth per request, standard response parsing, timeout/error sanitization, and no secret logging in `backend/tests/unit/test_subsonic.py`
-- [ ] T006 Implement validated MPD and Subsonic `Settings` fields using `SecretStr`, hostname resolution, and safe URL policy in `backend/app/config.py`
-- [ ] T007 Implement the standard-endpoint, per-request token-auth, timeout-bounded `SubsonicClient` with sanitized domain errors in `backend/app/subsonic.py`
-- [ ] T008 Write failing lifecycle wiring tests for configured `MpdSource`, `SubsonicClient`, `LocalBrowse`, and safe teardown in `backend/tests/unit/test_main_lifespan.py`
-- [ ] T009 Wire the new configured services into application lifespan and dependency state in `backend/app/main.py`
-- [ ] T010 Write failing normalized catalog/cache/context validation tests using mocked `SubsonicClient` and MPD selection collaborator in `backend/tests/unit/test_local_browse.py`
-- [ ] T011 Implement bounded-TTL catalog normalization, validated opaque IDs, safe DTO construction, and playback-context orchestration in `backend/app/local_browse.py`
+- [X] T004 Write failing URL and secret-validation tests for loopback-only MPD, safe Subsonic HTTP, required credentials, and non-secret validation errors in `backend/tests/unit/test_config.py`
+- [X] T005 Write failing mocked HTTP tests for fresh salted-token auth per request, standard response parsing, timeout/error sanitization, and no secret logging in `backend/tests/unit/test_subsonic.py`
+- [X] T006 Implement validated MPD and Subsonic `Settings` fields using `SecretStr`, hostname resolution, and safe URL policy in `backend/app/config.py`
+- [X] T007 Implement the standard-endpoint, per-request token-auth, timeout-bounded `SubsonicClient` with sanitized domain errors in `backend/app/subsonic.py`
+- [X] T008 Write failing lifecycle wiring tests for configured `MpdSource`, `SubsonicClient`, `LocalBrowse`, and safe teardown in `backend/tests/unit/test_main_lifespan.py`
+- [X] T009 Wire the new configured services into application lifespan and dependency state in `backend/app/main.py`
+- [X] T010 Write failing normalized catalog/cache/context validation tests using mocked `SubsonicClient` and MPD selection collaborator in `backend/tests/unit/test_local_browse.py`
+- [X] T011 Implement bounded-TTL catalog normalization, validated opaque IDs, safe DTO construction, and playback-context orchestration in `backend/app/local_browse.py`
 
 ---
 
@@ -42,12 +44,12 @@
 
 ### Tests for User Story 1
 
-- [ ] T012 [P] [US1] Write failing adapter-contract tests for MPD state mapping, capability publication, command forwarding, tag fallback, reconnect, and unavailable state in `backend/tests/unit/sources/test_mpd.py`
-- [ ] T013 [P] [US1] Write failing local-play API contract tests for one-track and album/playlist queue replacement, safe 422/503 responses, and asserting the response never includes a stream URL or any proxied/streamed audio payload (FR-013: no audio decoding or media proxying in Python) in `backend/tests/contract/test_local_api.py`
-- [ ] T014 [P] [US1] Extend generic control contract tests to prove MPD works only through advertised capabilities and unchanged source-agnostic dispatch in `backend/tests/contract/test_control_api.py`
-- [ ] T015 [US1] Replace the MPD placeholder with a reconnecting loopback protocol adapter that publishes MPD-authoritative transport state through `Source` in `backend/app/sources/mpd.py`
-- [ ] T016 [US1] Add internal MPD queue replacement and selected-index playback collaboration to `backend/app/local_browse.py`
-- [ ] T017 [US1] Add `POST /api/local/play` validation, source availability checks, and sanitized error mapping in `backend/app/main.py`
+- [X] T012 [P] [US1] Write failing adapter-contract tests for MPD state mapping, capability publication, command forwarding, tag fallback, reconnect, and unavailable state in `backend/tests/unit/sources/test_mpd.py`
+- [X] T013 [P] [US1] Write failing local-play API contract tests for one-track and album/playlist queue replacement, safe 422/503 responses, and asserting the response never includes a stream URL or any proxied/streamed audio payload (FR-013: no audio decoding or media proxying in Python) in `backend/tests/contract/test_local_api.py`
+- [X] T014 [P] [US1] Extend generic control contract tests to prove MPD works only through advertised capabilities and unchanged source-agnostic dispatch in `backend/tests/contract/test_control_api.py`
+- [X] T015 [US1] Replace the MPD placeholder with a reconnecting loopback protocol adapter that publishes MPD-authoritative transport state through `Source` in `backend/app/sources/mpd.py`
+- [X] T016 [US1] Add internal MPD queue replacement and selected-index playback collaboration to `backend/app/local_browse.py`
+- [X] T017 [US1] Add `POST /api/local/play` validation, source availability checks, and sanitized error mapping in `backend/app/main.py`
 - [ ] T018 [US1] Extend playback-state normalization only for the existing generic `NowPlaying` contract in `backend/web/helpers/playback-helpers.js`
 - [ ] T019 [US1] Add a failing then passing browser journey for local selection, generic Now Playing controls, and capability-disabled buttons in `backend/web/tests/now-playing.spec.js`
 

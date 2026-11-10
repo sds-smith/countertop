@@ -12,7 +12,13 @@ def make_client(
     *, capabilities: dict[str, bool] | None = None
 ) -> tuple[TestClient, FakeSource]:
     source = FakeSource(capabilities=capabilities)
-    settings = Settings(SPOTIFY_CLIENT_ID="client", _env_file=None)
+    settings = Settings(
+        SPOTIFY_CLIENT_ID="client",
+        SUBSONIC_URL="https://music.example.test",
+        SUBSONIC_USERNAME="listener",
+        SUBSONIC_PASSWORD="password",
+        _env_file=None,
+    )
     return TestClient(create_app(settings=settings, sources=[source])), source
 
 
@@ -62,3 +68,15 @@ def test_control_rejections_have_contract_statuses() -> None:
         assert client.post("/api/control/seek?value=1").status_code == 422
 
     assert source.calls == []
+
+
+def test_mpd_uses_unchanged_capability_gated_dispatch() -> None:
+    client, source = make_client(capabilities={"play": True, "next": False})
+    source.name = "mpd"
+
+    with client:
+        activate(client, source)
+        assert client.post("/api/control/play").status_code == 200
+        assert client.post("/api/control/next").status_code == 422
+
+    assert source.calls == [("play", None)]

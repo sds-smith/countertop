@@ -41,9 +41,55 @@ class FakeSource(Source):
         self.calls.append(("volume", volume))
 
 
+class FakeMpdClient:
+    def __init__(self) -> None:
+        self.commands: list[tuple[str, tuple[Any, ...]]] = []
+        self.status_value: dict[str, str] = {
+            "state": "stop",
+            "volume": "50",
+        }
+        self.song_value: dict[str, str] = {}
+
+    def connect(self, host: str, port: int) -> None:
+        self.commands.append(("connect", (host, port)))
+
+    def close(self) -> None:
+        self.commands.append(("close", ()))
+
+    def disconnect(self) -> None:
+        self.commands.append(("disconnect", ()))
+
+    def status(self) -> dict[str, str]:
+        return self.status_value
+
+    def currentsong(self) -> dict[str, str]:
+        return self.song_value
+
+    def __getattr__(self, name: str) -> Callable[..., None]:
+        def command(*args: Any) -> None:
+            self.commands.append((name, args))
+
+        return command
+
+
+def subsonic_response(payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "subsonic-response": {
+            "status": "ok",
+            "version": "1.16.1",
+            **payload,
+        }
+    }
+
+
 @pytest.fixture
 def fake_source() -> FakeSource:
     return FakeSource(capabilities={key: True for key in Source.CAPABILITY_KEYS})
+
+
+@pytest.fixture
+def fake_mpd_client() -> FakeMpdClient:
+    return FakeMpdClient()
 
 
 @pytest.fixture
@@ -58,6 +104,10 @@ def settings(tmp_path: Path) -> Settings:
         SPOTIFY_CACHE_PATH=tmp_path / "spotify-cache",
         AIRPLAY_METADATA_PATH=tmp_path / "metadata",
         AIRPLAY_ARTWORK_PATH=tmp_path / "artwork",
+        MPD_HOST="127.0.0.1",
+        SUBSONIC_URL="https://music.example.test",
+        SUBSONIC_USERNAME="listener",
+        SUBSONIC_PASSWORD="fixture-password",
         _env_file=None,
     )
 

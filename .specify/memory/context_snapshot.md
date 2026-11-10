@@ -219,9 +219,49 @@ at `research.md`, `data-model.md`, `contracts/ui-rendering.md`, and
   mock-only external I/O, source/built-asset browser checks, secret-safety
   assertions, and existing immutable production size limits.
 
+## Phase 6 Analyze and Remediation (2026-11-10)
+
+Phase 6 is complete on Claude Sonnet 5. The repo-local `speckit-analyze` skill
+ran its strictly read-only cross-artifact review of `spec.md`, `plan.md`,
+`tasks.md`, and `constitution.md` (v1.1.0) and reported zero CRITICAL/HIGH
+findings and four LOW-severity findings. This phase then applied the
+remediation itself, as a distinct step owned by Phase 6 rather than by the
+read-only sub-skill:
+
+- **Terminology drift (I1)**: Retitled `spec.md` ("MPD Navidrome Playback" →
+  "MPD + Standard Subsonic Playback") and its User Story 1 heading ("Play
+  Navidrome Music Locally" → "Play Local Subsonic Music"); mirrored both
+  changes in `tasks.md`'s title and Phase 3 heading, so no artifact title
+  implies a Navidrome-specific (rather than standard-Subsonic-generic)
+  feature. Remaining "Navidrome" mentions are the original user-input quote
+  and explicit "Navidrome-only extensions forbidden" genericity statements,
+  which are correct as written.
+- **Underspecified FR-013 coverage (U1)**: Strengthened T013 in `tasks.md` to
+  explicitly assert `/api/local/play` never returns a stream URL or any
+  proxied/streamed audio payload, tying the test directly to FR-013 (no audio
+  decoding or media proxying in Python).
+- **FR-011/FR-012 process-rule coverage (C1)**: Informational only; these are
+  cross-cutting process requirements already enforced structurally by every
+  task's test-first/mock-only directive. No edit required.
+- **Task-phrasing inconsistency (F1)**: Annotated T036 in `tasks.md` to note
+  `hub.py` is already fully source-agnostic, so the task may legitimately be
+  a no-op; implementers must not add source-identity branching just to force
+  a change.
+
+No constitution violations were found. PAR-002's frozen byte limits
+(33,971/12,455 raw/gzip JS; 15,622/4,135 raw/gzip CSS) were confirmed to match
+the current `backend/web/tests/verify-release.test.js` baseline exactly, and
+all 16 functional/production requirements (FR-001 through FR-013, PAR-001
+through PAR-003) map to at least one task after remediation.
+
+**Phase 6 confidence score: 97% (GO).** This meets the ≥90% threshold required
+to proceed to Phase 7 without looping back to Phase 4/5.
+
 ## Next Phase
 
-Phase 6 Analyze requires a **new session** on **Claude Sonnet 5** and explicit
-confirmation to proceed. Bootstrap from this snapshot, the constitution, and
-the feature plan/tasks, then run `/speckit.analyze`. Do not begin
-implementation in that session.
+Phase 7 Implement requires a **new session** on **GPT-5.6 (Sol)** and the
+user issuing `/speckit.implement`. Bootstrap from this snapshot (Phase 6
+confidence score: 97%, recorded above and in `tasks.md`), the constitution,
+and `specs/008-mpd-navidrome-playback/plan.md`/`tasks.md` as the strict
+implementation manifest. Use `tasks.md` to track "Code Reality" after each
+major implementation block.

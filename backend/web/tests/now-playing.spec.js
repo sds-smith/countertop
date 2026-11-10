@@ -100,9 +100,16 @@ async function openWithMocks(page, options = {}) {
   const sockets = [];
   const commands = [];
   const spotifyRequests = [];
+  const localRequests = [];
   const apiCalls = new Map();
   const health = options.health ?? [
-    { soloist_connected: true, soloist_logged_in: true, active: "spotify" },
+    {
+      soloist_connected: true,
+      soloist_logged_in: true,
+      active: "spotify",
+      mpd: { status: "available" },
+      local_library: { status: "available" },
+    },
   ];
   let healthIndex = 0;
 
@@ -157,6 +164,32 @@ async function openWithMocks(page, options = {}) {
       body: JSON.stringify(response.body ?? {}),
     });
   });
+  await page.route("**/api/local/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const key = `${request.method()} ${url.pathname}`;
+    localRequests.push({
+      key,
+      search: url.search,
+      body: request.postDataJSON?.(),
+    });
+    const configured = options.local?.[key];
+    const callIndex = apiCalls.get(key) ?? 0;
+    apiCalls.set(key, callIndex + 1);
+    const selected = Array.isArray(configured)
+      ? configured[Math.min(callIndex, configured.length - 1)]
+      : configured;
+    const fallback =
+      request.method() === "POST"
+        ? { status: 200, body: { ok: true } }
+        : { status: 200, body: { items: [] } };
+    const response = selected ?? fallback;
+    await route.fulfill({
+      status: response.status ?? 200,
+      contentType: "application/json",
+      body: JSON.stringify(response.body ?? {}),
+    });
+  });
   await page.route("**/test-art/**", async (route) => {
     const fixture = new URL(route.request().url()).pathname.split("/").at(-1);
     if (fixture === "failed.svg") {
@@ -179,11 +212,121 @@ async function openWithMocks(page, options = {}) {
     sockets,
     commands,
     spotifyRequests,
+    localRequests,
     get healthChecks() {
       return healthIndex;
     },
   };
 }
+
+test("browses, searches, and plays local music through same-origin contracts", async ({
+  page,
+}) => {
+  const album = {
+    id: "album-1",
+    kind: "album",
+    name: "Blue",
+    subtitle: "Joni Mitchell",
+    image: "/art/local/cover-1",
+  };
+  const song = {
+    id: "song-1",
+    kind: "song",
+    name: "All I Want",
+    artist: "Joni Mitchell",
+    album: "Blue",
+    duration_ms: 212000,
+    image: "/art/local/cover-1",
+  };
+  const mocks = await openWithMocks(page, {
+    local: {
+      "GET /api/local/albums": { body: { items: [album] } },
+      "GET /api/local/search": {
+        body: { artists: [], albums: [album], songs: [song], playlists: [] },
+      },
+      "GET /api/local/collections/album/album-1": {
+        body: { collection: album, items: [song], next_offset: null },
+      },
+      "POST /api/local/play": { body: { ok: true } },
+    },
+  });
+
+  await page.getByRole("button", { name: "Local" }).click();
+  await expect(page.getByRole("heading", { name: "Local Library" })).toBeVisible();
+  await expect(page.getByText("Blue")).toBeVisible();
+  await expect(page.locator('img[src="/art/local/cover-1"]')).toBeVisible();
+
+  await page.getByRole("button", { name: "Search local" }).click();
+  await page.getByLabel("Search local music").fill("blue");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByRole("button", { name: "All I Want" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Blue" }).click();
+  await expect(page.getByRole("heading", { name: "Blue" })).toBeVisible();
+  await page.getByRole("button", { name: "Play All I Want" }).click();
+  sendState(mocks.sockets[0], {
+    ...playing,
+    source: "mpd",
+    title: "All I Want",
+    art_url: "/art/local/cover-1",
+  });
+  await expect(page.getByRole("heading", { name: "All I Want" })).toBeVisible();
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect.poll(() => mocks.commands).toContain("/api/control/pause");
+
+  await expect
+    .poll(() => mocks.localRequests.find((request) => request.key === "POST /api/local/play"))
+    .toMatchObject({
+      body: {
+        track_id: "song-1",
+        context_kind: "album",
+        context_id: "album-1",
+      },
+    });
+  expect(
+    mocks.localRequests.some((request) =>
+      JSON.stringify(request).includes("spotify:"),
+    ),
+  ).toBe(false);
+});
+
+test("local outage retries without disabling existing navigation", async ({ page }) => {
+  await openWithMocks(page, {
+    health: [
+      {
+        soloist_connected: true,
+        soloist_logged_in: true,
+        active: "spotify",
+        mpd: { status: "available" },
+        local_library: { status: "unavailable" },
+      },
+    ],
+    local: {
+      "GET /api/local/albums": [
+        { status: 503, body: { detail: "Local library unavailable" } },
+        {
+          body: {
+            items: [
+              {
+                id: "album-1",
+                kind: "album",
+                name: "Recovered Album",
+                image: null,
+              },
+            ],
+          },
+        },
+      ],
+    },
+  });
+
+  await page.getByRole("button", { name: "Local" }).click();
+  await expect(page.getByText("Local library is unavailable.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Now Playing" })).toBeEnabled();
+  await page.getByRole("button", { name: "Retry local library" }).click();
+  await expect(page.getByText("Recovered Album")).toBeVisible();
+  await expect(page.getByText("No art")).toBeVisible();
+});
 
 function sendState(socket, state) {
   socket.send(JSON.stringify({ type: "state", data: state }));

@@ -6,19 +6,24 @@ import { useTransportControls } from "./hooks/use-transport-controls.js";
 import { useIdleMode } from "./hooks/use-idle-mode.js";
 import { useBrowseCollections } from "./hooks/use-browse-collections.js";
 import { useCollectionDetail } from "./hooks/use-collection-detail.js";
+import { useLocalBrowse } from "./hooks/use-local-browse.js";
 import { nowPlayingView } from "./views/now-playing-view.js";
 import { idleOverlayView } from "./views/idle-overlay-view.js";
 import { navigationView } from "./views/navigation-view.js";
 import { homeView } from "./views/home-view.js";
-import { libraryView } from "./views/library-view.js";
-import { searchView } from "./views/search-view.js";
-import { collectionDetailView } from "./views/collection-detail-view.js";
+import { libraryView, localLibraryView } from "./views/library-view.js";
+import { localSearchView, searchView } from "./views/search-view.js";
+import {
+  collectionDetailView,
+  localCollectionDetailView,
+} from "./views/collection-detail-view.js";
 
 const VIEWS = [
   ["now-playing", "Now Playing"],
   ["home", "Home"],
   ["library", "Library"],
   ["search", "Search"],
+  ["local", "Local"],
 ];
 
 function App() {
@@ -38,6 +43,7 @@ function App() {
     setActionMessage: browse.setActionMessage,
   });
   const browseProps = { ...browse, openDetail: detailHook.openDetail };
+  const local = useLocalBrowse({ view, setView });
 
   return h(
     "div",
@@ -51,6 +57,13 @@ function App() {
         "div",
         { class: "health-banner", role: "status" },
         "Spotify playback is unavailable",
+      ),
+    view === "local" &&
+      conn.localAvailability === "unavailable" &&
+      h(
+        "div",
+        { class: "health-banner local-health", role: "status" },
+        "Local library is unavailable",
       ),
     view !== "detail" &&
       navigationView({
@@ -72,6 +85,13 @@ function App() {
     view === "home" && homeView(browseProps),
     view === "library" && libraryView(browseProps),
     view === "search" && searchView(browseProps),
+    view === "local" &&
+      local.screen === "library" &&
+      localLibraryView(local),
+    view === "local" && local.screen === "search" && localSearchView(local),
+    view === "local" &&
+      local.screen === "detail" &&
+      localCollectionDetailView(local),
     view === "detail" &&
       collectionDetailView(
         detailHook.detail,

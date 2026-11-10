@@ -16,6 +16,7 @@ export function usePlaybackConnection() {
   const [receivedAt, setReceivedAt] = useState(null);
   const [connection, setConnection] = useState("connecting");
   const [spotifyAvailable, setSpotifyAvailable] = useState(null);
+  const [localAvailability, setLocalAvailability] = useState(null);
   const playbackRef = useRef(playback);
   const connectedRef = useRef(false);
 
@@ -75,9 +76,13 @@ export function usePlaybackConnection() {
           setSpotifyAvailable(
             health.soloist_connected === true && health.soloist_logged_in === true,
           );
+          setLocalAvailability(health.local_library?.status ?? "unavailable");
         }
       } catch {
-        if (active) setSpotifyAvailable(false);
+        if (active) {
+          setSpotifyAvailable(false);
+          setLocalAvailability("unavailable");
+        }
       }
     };
     checkHealth();
@@ -95,5 +100,6 @@ export function usePlaybackConnection() {
     connection,
     connectedRef,
     spotifyAvailable,
+    localAvailability,
   };
 }

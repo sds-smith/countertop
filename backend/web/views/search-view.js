@@ -49,3 +49,62 @@ export function searchView({
       ),
   );
 }
+
+export function localSearchView(local) {
+  const groups = local.search.groups;
+  return h(
+    "main",
+    { class: "browse-view search-view local-search" },
+    pageHeader("Search Local", "Find artists, albums, songs, and playlists."),
+    h(
+      "button",
+      {
+        class: "detail-back",
+        type: "button",
+        onClick: () => local.setScreen("library"),
+      },
+      "Back to Local Library",
+    ),
+    h(
+      "form",
+      { class: "search-form", role: "search", onSubmit: local.submitSearch },
+      h("input", {
+        type: "search",
+        value: local.searchDraft,
+        "aria-label": "Search local music",
+        onInput: (event) => local.setSearchDraft(event.currentTarget.value),
+      }),
+      h("button", { class: "submit-button", type: "submit" }, "Search"),
+    ),
+    local.search.status === "loading" && statePanel("Searching local library..."),
+    local.search.status === "unavailable" &&
+      statePanel("Local search is unavailable.", "Retry local search", local.submitSearch),
+    local.search.status === "success" &&
+      h(
+        "div",
+        { class: "search-results" },
+        ["artists", "albums", "songs", "playlists"].map((key) =>
+          h(
+            "section",
+            { class: "collection-section", key },
+            h("h2", null, key[0].toUpperCase() + key.slice(1)),
+            groups[key].map((item) =>
+              h(
+                "button",
+                {
+                  class: "local-result",
+                  type: "button",
+                  onClick: () =>
+                    item.kind === "song"
+                      ? local.play(item)
+                      : local.openDetail(item),
+                },
+                item.name,
+              ),
+            ),
+          ),
+        ),
+      ),
+    local.message && h("p", { class: "action-message", role: "alert" }, local.message),
+  );
+}

@@ -117,3 +117,21 @@ async def test_stopped_to_playing_transition_can_reclaim_priority() -> None:
     await hub.update(playing("first"))
 
     assert hub.active_source is first
+
+
+@pytest.mark.asyncio
+async def test_mpd_uses_same_arbitration_and_pauses_prior_source() -> None:
+    spotify = FakeSource()
+    spotify.name = "spotify"
+    mpd = FakeSource()
+    mpd.name = "mpd"
+    airplay = FakeSource()
+    airplay.name = "airplay"
+    hub = Hub([spotify, airplay, mpd])
+
+    await hub.update(playing("spotify"))
+    await hub.update(playing("mpd"))
+
+    assert hub.active_source is mpd
+    assert spotify.calls == [("pause", None)]
+    assert hub.state.source == "mpd"

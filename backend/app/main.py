@@ -8,21 +8,23 @@ import re
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import spotipy
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 from fastapi import Path as ApiPath
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError, model_validator
 from starlette.responses import FileResponse, Response
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
 
-from app.artwork import ArtworkUnavailable, SpotifyArtworkProxy
+from app.artwork import ArtworkUnavailable, LocalArtworkProxy, SpotifyArtworkProxy
 from app.browse import Browse
 from app.config import Settings
 from app.hub import Hub
+from app.local_browse import InvalidSelection, LocalBrowse
 from app.sources.base import Source
+from app.subsonic import SubsonicClient
 
 logger = logging.getLogger(__name__)
 SPOTIFY_URI = re.compile(r"^spotify:(track|album|playlist):[A-Za-z0-9]+$")
@@ -36,6 +38,21 @@ PRODUCTION_MANIFEST = {
 class SpotifyUri(BaseModel):
     uri: str
     offset: int | None = Field(default=None, ge=0, strict=True)
+
+
+class LocalPlayRequest(BaseModel):
+    track_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
+    context_kind: Literal["album", "playlist"] | None = None
+    context_id: str | None = Field(
+        default=None,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+    )
+
+    @model_validator(mode="after")
+    def require_paired_context(self) -> LocalPlayRequest:
+        if (self.context_kind is None) != (self.context_id is None):
+            raise ValueError("context_kind and context_id must be provided together")
+        return self
 
 
 def create_browse(settings: Settings) -> Browse:
@@ -110,6 +127,8 @@ def create_app(
     sources: Sequence[Source] | None = None,
     browse: Browse | None = None,
     artwork_proxy: SpotifyArtworkProxy | None = None,
+    subsonic: SubsonicClient | Any | None = None,
+    local_browse: LocalBrowse | Any | None = None,
 ) -> FastAPI:
     production_assets = _production_assets_enabled(settings)
     asset_root = _validated_production_root(WEB_ROOT) if production_assets else WEB_ROOT
@@ -128,17 +147,30 @@ def create_app(
                     active_settings.airplay_metadata_path,
                     active_settings.airplay_artwork_path,
                 ),
-                MpdSource(),
+                MpdSource(active_settings.mpd_host, active_settings.mpd_port),
             ]
         else:
             active_sources = list(sources)
         hub = Hub(active_sources)
+        active_subsonic = subsonic or SubsonicClient(
+            active_settings.subsonic_url,
+            active_settings.subsonic_username,
+            active_settings.subsonic_password.get_secret_value(),
+        )
+        mpd_source = next(
+            (source for source in active_sources if source.name == "mpd"),
+            None,
+        )
+        active_local_browse = local_browse or LocalBrowse(active_subsonic, mpd_source)
 
         app.state.settings = active_settings
         app.state.sources = active_sources
         app.state.hub = hub
         app.state.browse = browse or create_browse(active_settings)
         app.state.artwork_proxy = artwork_proxy or SpotifyArtworkProxy()
+        app.state.subsonic = active_subsonic
+        app.state.local_browse = active_local_browse
+        app.state.local_artwork_proxy = LocalArtworkProxy(active_subsonic)
 
         tasks = [
             asyncio.create_task(source.start(hub.update), name=f"{source.name}-source")
@@ -155,6 +187,7 @@ def create_app(
             if tasks:
                 await asyncio.gather(*tasks, return_exceptions=True)
             await app.state.artwork_proxy.close()
+            await app.state.subsonic.close()
 
     app = FastAPI(lifespan=lifespan)
     app.mount("/assets", StaticFiles(directory=asset_root), name="assets")
@@ -305,15 +338,100 @@ def create_app(
             raise HTTPException(status_code=503, detail="Spotify unavailable") from None
         return {"ok": True}
 
+    async def local_response(
+        request: Request, operation: str, *args: Any, **kwargs: Any
+    ):
+        service: LocalBrowse = request.app.state.local_browse
+        try:
+            return await getattr(service, operation)(*args, **kwargs)
+        except InvalidSelection:
+            raise HTTPException(
+                status_code=422, detail="Invalid local request"
+            ) from None
+        except Exception:
+            logger.warning("Local library request failed")
+            raise HTTPException(
+                status_code=503,
+                detail="Local library unavailable",
+            ) from None
+
+    @app.get("/api/local/artists")
+    async def local_artists(request: Request):
+        return await local_response(request, "artists")
+
+    @app.get("/api/local/albums")
+    async def local_albums(request: Request):
+        return await local_response(request, "albums")
+
+    @app.get("/api/local/playlists")
+    async def local_playlists(request: Request):
+        return await local_response(request, "playlists")
+
+    @app.get("/api/local/search")
+    async def local_search(
+        request: Request,
+        q: str = Query(min_length=1, max_length=200),
+    ):
+        return await local_response(request, "search", q)
+
+    @app.get("/api/local/collections/{kind}/{collection_id}")
+    async def local_collection(
+        request: Request,
+        kind: Literal["album", "playlist"],
+        collection_id: str = ApiPath(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"),
+        offset: int = Query(default=0, ge=0),
+    ):
+        return await local_response(
+            request,
+            "collection",
+            kind,
+            collection_id,
+            offset=offset,
+        )
+
+    @app.post("/api/local/play")
+    async def local_play(
+        request: Request,
+        payload: LocalPlayRequest,
+    ) -> dict[str, bool]:
+        mpd = request.app.state.hub.sources.get("mpd")
+        if mpd is None or not getattr(mpd, "available", False):
+            raise HTTPException(status_code=503, detail="MPD unavailable")
+        await local_response(
+            request,
+            "play",
+            payload.track_id,
+            context_kind=payload.context_kind,
+            context_id=payload.context_id,
+        )
+        return {"ok": True}
+
     @app.get("/api/health")
     async def health(request: Request) -> dict[str, object]:
         hub: Hub = request.app.state.hub
         soloist = hub.sources.get("spotify")
+        mpd = hub.sources.get("mpd")
+
+        def dependency_status(value: object, default: str) -> dict[str, str]:
+            status = getattr(
+                value,
+                "health_status",
+                getattr(value, "status", default),
+            )
+            if status not in {"available", "unavailable", "recovering"}:
+                status = default
+            return {"status": status}
+
         return {
             "soloist_connected": bool(getattr(soloist, "connected", False)),
             "soloist_logged_in": bool(getattr(soloist, "logged_in", False)),
             "active": (
                 hub.active_source.name if hub.active_source is not None else "none"
+            ),
+            "mpd": dependency_status(mpd, "unavailable"),
+            "local_library": dependency_status(
+                request.app.state.subsonic,
+                "recovering",
             ),
         }
 
@@ -332,6 +450,22 @@ def create_app(
         proxy: SpotifyArtworkProxy = request.app.state.artwork_proxy
         try:
             artwork = await proxy.fetch(url)
+        except ArtworkUnavailable:
+            raise HTTPException(status_code=404, detail="Artwork unavailable") from None
+        return Response(
+            artwork.content,
+            media_type=artwork.media_type,
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
+
+    @app.get("/art/local/{cover_art_id}")
+    async def local_artwork(
+        request: Request,
+        cover_art_id: str = ApiPath(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"),
+    ) -> Response:
+        proxy: LocalArtworkProxy = request.app.state.local_artwork_proxy
+        try:
+            artwork = await proxy.fetch(cover_art_id)
         except ArtworkUnavailable:
             raise HTTPException(status_code=404, detail="Artwork unavailable") from None
         return Response(

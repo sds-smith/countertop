@@ -11,6 +11,8 @@ dependencies = [
   "fastapi>=0.115,<1",
   "httpx>=0.27,<1",
   "pydantic-settings>=2.6,<3",
+  # Small maintained MPD protocol client; blocking calls stay behind to_thread.
+  "python-mpd2>=3.1.1,<4",
   "spotipy>=2.24,<3",
   "uvicorn[standard]>=0.32,<1",
   "websockets>=14,<16",
