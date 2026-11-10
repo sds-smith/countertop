@@ -1,8 +1,7 @@
 # Context Snapshot: Home Redesign, Navigation Reorder, and Wake-on-Touch Fix
 
-**Status**: Phase 4 Clarification complete at greater than 90% confidence. The
-feature specification is ready for Phase 5 planning in a new session with zero
-chat history.
+**Status**: Phase 5 planning and task decomposition complete. The feature is
+ready for Phase 6 cold-eye analysis in a new session with zero chat history.
 
 ## Housekeeping performed this session
 
@@ -297,9 +296,106 @@ not unresolved product intent.
 Clarification confidence is above 90%. No Hub arbitration, generic transport,
 idle/wake implementation, or persistent datastore expansion was authorized.
 
+## Phase 5 Plan and Tasks Record
+
+Generated the complete Phase 5 artifact set on branch
+`009-home-redesign-wake-fix`:
+
+- `specs/009-home-redesign-wake-fix/plan.md`
+- `specs/009-home-redesign-wake-fix/research.md`
+- `specs/009-home-redesign-wake-fix/data-model.md`
+- `specs/009-home-redesign-wake-fix/contracts/home-recent.md`
+- `specs/009-home-redesign-wake-fix/quickstart.md`
+- `specs/009-home-redesign-wake-fix/tasks.md`
+- `AGENTS.md` now points the Speckit context marker at the new plan.
+
+Planning decisions encoded in the artifacts:
+
+1. Clear the static `#app` mount contents immediately before `render(h(App),
+   mountNode)` in `backend/web/app.js`; the pre-JavaScript shell remains only
+   for startup and the existing idle/wake implementation is unchanged.
+2. Add `backend/app/recent_history.py`, a bounded 30-event, clock-injectable,
+   in-memory recorder. Wrap source callbacks in `main.py` so normalized
+   `NowPlaying` updates are observed before `Hub.update`; record non-playing ->
+   playing transitions and track-fingerprint changes, then deduplicate adapter
+   polling duplicates.
+3. Preserve the local replay identifier at the boundary that owns it:
+   `LocalBrowse` records a recent event with its validated opaque replay
+   payload after successful queue replacement, because generic `NowPlaying`
+   intentionally does not carry local catalog identities.
+4. Preserve provider `played_at` during Spotify recent normalization and merge
+   Spotify history with session-observed MPD/AirPlay events in a new safe
+   `GET /api/home/recent` aggregate endpoint, sorted newest-first and capped at
+   30 events.
+5. Use an explicit discriminated `replay` descriptor: Spotify replays through
+   `POST /api/spotify/play`, Local replays through `POST /api/local/play`, and
+   AirPlay has `replay: null`/read-only rendering. Do not add source branching
+   to Hub or generic `/api/control/{cmd}`.
+6. Home source rows are deterministic presentation metadata: Spotify ->
+   Library only while existing Spotify health is true, Local -> Local only
+   while existing local health is available, AirPlay -> disabled "Playback
+   only" with no invented health requirement.
+7. Home removes only its `homePlaylists` collection. Library playlists and
+   routes outside Home remain unchanged.
+8. Home is the initial `useState` value and first `VIEWS` entry, followed by
+   Now Playing, Library, Search, and Local in their existing relative order.
+9. Production verification retains esbuild entry points `app.js`/`app.css`,
+   `dist/` as the sole served generated asset root, no source maps, and fixed
+   approved limits: JS 33,971 raw / 12,455 gzip; CSS 15,622 raw / 4,135 gzip.
+
+`tasks.md` contained 41 sequential, test-first tasks organized as setup,
+foundational recent-history work, five user-story phases, and polish (now 42
+after Phase 6 remediation; see below). The critical MVP ordering is Phase 2
+foundation, US1 boot fix, and US2 summary.
+
+## Phase 6 Analyze and Remediation Record
+
+Ran the repo-local `speckit-analyze` skill (read-only) against `spec.md`,
+`plan.md`, `tasks.md`, `data-model.md`, `research.md`,
+`contracts/home-recent.md`, `quickstart.md`, and constitution v1.1.0, cross-
+checked against the actual codebase (`backend/app/browse.py`,
+`backend/app/main.py`, `backend/web/app.js`, existing test fixtures). No
+CRITICAL or HIGH findings; no constitution violations. Three findings
+remediated directly in the feature's artifacts as a distinct Phase 6 step:
+
+1. **Home Playback Summary scope drift (resolved)**: `data-model.md`'s
+   Home Playback Summary entity listed a `source` field annotated "display
+   through safe label helper," but FR-004 and US2's acceptance scenarios only
+   require artwork, title, artist, and playback state on the summary — no
+   source badge there. Fixed by rewording the `source` field's rule in
+   `data-model.md` to state it is retained for routing/identity only and is
+   never rendered on the summary, and adding an explicit note that FR-004
+   governs what the summary displays.
+2. **Undefined source badge label mapping (resolved)**: FR-009 requires every
+   recent-track card to carry an accurate source badge, but no artifact
+   defined the display-label mapping from the raw `source` identifier
+   (`spotify`/`mpd`/`airplay`) to badge text, despite the Source Entry entity
+   already using `local`/"Local" for the same underlying source. Fixed by
+   adding a "Source badge label mapping (FR-009)" table to `data-model.md`
+   (`spotify` -> Spotify, `mpd` -> Local, `airplay` -> AirPlay, as one shared
+   helper, not duplicated per view), cross-referencing it from
+   `contracts/home-recent.md`, and updating T031's description in `tasks.md`
+   to name the shared map explicitly.
+3. **Task granularity (resolved)**: Former T004 bundled two independently
+   testable concerns (bounded-history service transitions and LocalBrowse
+   event-injection) across two files under one task ID. Fixed by splitting it
+   into T004 (`backend/tests/unit/test_recent_history.py`) and T005
+   (`backend/tests/unit/test_local_browse.py`), then renumbering former
+   T005-T041 to T006-T042 throughout `tasks.md` (including the Parallel
+   Opportunities ranges and the Format Validation count, now 42 tasks). No
+   other task's scope, file path, or story label changed.
+
+Post-remediation confidence: 97%. No Hub arbitration, generic transport,
+persistence, or UI-framework changes were introduced by the remediation; it is
+strictly spec/plan/task clarification and renumbering. Ready for Phase 7
+(`/speckit.implement`) with a new session and GPT-5.6 (Sol).
+US4 is the only story blocked on the aggregate recent contract. Format
+validation passed: all tasks have checkboxes, sequential IDs, required story
+labels, optional parallel markers, and concrete paths.
+
 ## Next Phase
 
-Phase 5 (Plan and Tasks) requires a **new session** on **GPT-5.6 (Terra)**.
-Bootstrap from this snapshot, `.specify/memory/constitution.md`, and
-`specs/009-home-redesign-wake-fix/spec.md`, then run `/speckit.plan` followed by
-`/speckit.tasks` without expanding the clarified scope.
+Phase 6 (Analyze) requires a **new session** on **Claude Sonnet 5**. Bootstrap
+from this snapshot, `.specify/memory/constitution.md`, and the full
+`specs/009-home-redesign-wake-fix/` artifact set, then run `/speckit-analyze`
+for a cold-eye review of `plan.md` and `tasks.md` against `spec.md`.
