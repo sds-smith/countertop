@@ -97,13 +97,13 @@ def app_client(
 
     soloist.start = idle_start  # type: ignore[method-assign]
     app = create_app(
-            settings=Settings(
-                SPOTIFY_CLIENT_ID="client",
-                SUBSONIC_URL="https://music.example.test",
-                SUBSONIC_USERNAME="listener",
-                SUBSONIC_PASSWORD="password",
-                _env_file=None,
-            ),
+        settings=Settings(
+            SPOTIFY_CLIENT_ID="client",
+            SUBSONIC_URL="https://music.example.test",
+            SUBSONIC_USERNAME="listener",
+            SUBSONIC_PASSWORD="password",
+            _env_file=None,
+        ),
         sources=[soloist],
         browse=Browse(browse_client or BrowseClient()),
     )
