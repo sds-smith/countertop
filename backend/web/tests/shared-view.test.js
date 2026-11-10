@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { pageHeader, statePanel } from "../views/shared.js";
+import { browseCard, pageHeader, statePanel } from "../views/shared.js";
+import { homePlaybackSummary, homeSourceList } from "../views/home-view.js";
 
 test("pageHeader renders an eyebrow, title heading, and description", () => {
   const node = pageHeader("Home", "Recently heard.");
@@ -30,4 +31,90 @@ test("statePanel renders a labeled retry button that invokes the action", () => 
   assert.equal(retry.props["aria-label"], "Retry now");
   retry.props.onClick();
   assert.equal(invoked, true);
+});
+
+test("Home playback summary is read-only and opens Now Playing", () => {
+  let opened = false;
+  const node = homePlaybackSummary({
+    playback: {
+      state: "playing",
+      title: "Hard Sun",
+      artist: "Eddie Vedder",
+      art_url: "/art/airplay",
+    },
+    onOpen: () => {
+      opened = true;
+    },
+  });
+  assert.equal(node.type, "button");
+  assert.equal(node.props["aria-label"], "Open Now Playing");
+  assert.doesNotMatch(JSON.stringify(node), /Previous|Pause|Next|Seek/);
+  node.props.onClick();
+  assert.equal(opened, true);
+});
+
+test("Home playback summary provides missing metadata and artwork fallbacks", () => {
+  const node = homePlaybackSummary({
+    playback: { state: "stopped", title: "", artist: "", art_url: null },
+    onOpen() {},
+  });
+  assert.match(JSON.stringify(node), /Nothing playing/);
+  assert.match(JSON.stringify(node), /Unknown artist/);
+  assert.match(JSON.stringify(node), /No artwork/);
+});
+
+test("Home source rows navigate only when a destination is enabled", () => {
+  const destinations = [];
+  const node = homeSourceList({
+    sources: [
+      {
+        id: "spotify",
+        label: "Spotify",
+        availability: "available",
+        destination: "library",
+        enabled: true,
+      },
+      {
+        id: "airplay",
+        label: "AirPlay",
+        availability: "playback-only",
+        destination: null,
+        enabled: false,
+      },
+    ],
+    onSelect: (destination) => destinations.push(destination),
+  });
+  const rows = node.props.children[1];
+  rows[0].props.onClick();
+  assert.equal(rows[1].props.disabled, true);
+  assert.deepEqual(destinations, ["library"]);
+});
+
+test("recent cards show shared source labels and disable absent replay", () => {
+  const spotify = browseCard(
+    {
+      kind: "recent",
+      uri: "event-1",
+      name: "Song",
+      subtitle: "Artist",
+      source: "spotify",
+      replay: { kind: "spotify", uri: "spotify:track:t" },
+    },
+    () => {},
+  );
+  const airplay = browseCard(
+    {
+      kind: "recent",
+      uri: "event-2",
+      name: "Guest Song",
+      subtitle: "Guest",
+      source: "airplay",
+      replay: null,
+    },
+    () => {},
+  );
+  assert.match(JSON.stringify(spotify), /Spotify/);
+  assert.match(JSON.stringify(airplay), /AirPlay/);
+  assert.equal(airplay.props.children[0].props.disabled, true);
+  assert.equal(airplay.props.children[0].props.onClick, undefined);
 });

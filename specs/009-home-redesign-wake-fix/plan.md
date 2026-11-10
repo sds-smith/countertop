@@ -99,3 +99,11 @@ creating a second Home application or per-source frontend implementations.
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
 | None | N/A | N/A |
+
+## Implementation Status
+
+Phase 7 implementation is complete through T040. Backend and frontend unit
+checks and source/production Playwright suites pass. T041 remains blocked
+because the Phase 6 frozen production budgets were already below the
+unmodified branch output. T042 remains a physical Raspberry Pi acceptance
+step. Exact measurements and commands are recorded in `quickstart.md`.

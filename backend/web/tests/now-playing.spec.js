@@ -36,6 +36,44 @@ const playing = {
   },
 };
 
+const homeRecent = {
+  spotify: {
+    event_id: "spotify:2026-11-10T11:01:02Z:spotify:track:t",
+    source: "spotify",
+    played_at: "2026-11-10T11:01:02Z",
+    title: "Hard Sun",
+    artist: "Eddie Vedder",
+    album: "Into the Wild",
+    image: "/art/spotify?url=approved-track",
+    replay: { kind: "spotify", uri: "spotify:track:t" },
+  },
+  local: {
+    event_id: "mpd:2026-11-10T11:00:00Z:1",
+    source: "mpd",
+    played_at: "2026-11-10T11:00:00Z",
+    title: "All I Want",
+    artist: "Joni Mitchell",
+    album: "Blue",
+    image: "/art/local/cover-1",
+    replay: {
+      kind: "local",
+      track_id: "song-1",
+      context_kind: "album",
+      context_id: "album-1",
+    },
+  },
+  airplay: {
+    event_id: "airplay:2026-11-10T10:59:00Z:2",
+    source: "airplay",
+    played_at: "2026-11-10T10:59:00Z",
+    title: "Guest Song",
+    artist: "Guest Artist",
+    album: null,
+    image: "/art/airplay",
+    replay: null,
+  },
+};
+
 const browseItems = {
   track: {
     kind: "track",
@@ -101,6 +139,7 @@ async function openWithMocks(page, options = {}) {
   const commands = [];
   const spotifyRequests = [];
   const localRequests = [];
+  const homeRequests = [];
   const apiCalls = new Map();
   const health = options.health ?? [
     {
@@ -133,6 +172,26 @@ async function openWithMocks(page, options = {}) {
       status: options.commandStatus ?? 200,
       contentType: "application/json",
       body: JSON.stringify({ ok: options.commandStatus === undefined }),
+    });
+  });
+  await page.route("**/api/home/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const key = `${request.method()} ${url.pathname}`;
+    homeRequests.push({ key });
+    const callIndex = apiCalls.get(key) ?? 0;
+    apiCalls.set(key, callIndex + 1);
+    const configured = options.home?.[key];
+    const response = Array.isArray(configured)
+      ? configured[Math.min(callIndex, configured.length - 1)]
+      : (configured ?? { status: 200, body: [] });
+    if (response.delay) {
+      await new Promise((resolve) => setTimeout(resolve, response.delay));
+    }
+    await route.fulfill({
+      status: response.status ?? 200,
+      contentType: "application/json",
+      body: JSON.stringify(response.body ?? {}),
     });
   });
   await page.route("**/api/spotify/**", async (route) => {
@@ -208,11 +267,20 @@ async function openWithMocks(page, options = {}) {
 
   await page.goto("/");
   await expect.poll(() => sockets.length).toBeGreaterThan(0);
+  if (!options.startOnHome) {
+    const nowPlaying = page.getByRole("button", {
+      name: "Now Playing",
+      exact: true,
+    });
+    await nowPlaying.click();
+    await expect(nowPlaying).toHaveAttribute("aria-current", "page");
+  }
   return {
     sockets,
     commands,
     spotifyRequests,
     localRequests,
+    homeRequests,
     get healthChecks() {
       return healthIndex;
     },
@@ -258,7 +326,7 @@ test("browses, searches, and plays local music through same-origin contracts", a
 
   await page.getByRole("button", { name: "Search local" }).click();
   await page.getByLabel("Search local music").fill("blue");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("search").getByRole("button", { name: "Search" }).click();
   await expect(page.getByRole("button", { name: "All I Want" })).toBeVisible();
 
   await page.getByRole("button", { name: "Blue" }).click();
@@ -275,7 +343,9 @@ test("browses, searches, and plays local music through same-origin contracts", a
   await expect.poll(() => mocks.commands).toContain("/api/control/pause");
 
   await expect
-    .poll(() => mocks.localRequests.find((request) => request.key === "POST /api/local/play"))
+    .poll(() =>
+      mocks.localRequests.find((request) => request.key === "POST /api/local/play"),
+    )
     .toMatchObject({
       body: {
         track_id: "song-1",
@@ -284,9 +354,7 @@ test("browses, searches, and plays local music through same-origin contracts", a
       },
     });
   expect(
-    mocks.localRequests.some((request) =>
-      JSON.stringify(request).includes("spotify:"),
-    ),
+    mocks.localRequests.some((request) => JSON.stringify(request).includes("spotify:")),
   ).toBe(false);
 });
 
@@ -358,6 +426,146 @@ async function expectInViewport(locator, viewport) {
   expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
   expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
 }
+
+test("live mount removes the boot placeholder and starts with ordered Home navigation", async ({
+  page,
+}) => {
+  await openWithMocks(page, { startOnHome: true });
+
+  await expect(page.locator(".loading-shell")).toHaveCount(0);
+  await expect(page.locator("#app > *")).toHaveCount(1);
+  expect(
+    await page.evaluate(
+      () =>
+        document.body.scrollHeight ===
+        document.querySelector(".app-shell").scrollHeight,
+    ),
+  ).toBe(true);
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
+  const labels = await page
+    .getByRole("navigation", { name: "Primary navigation" })
+    .getByRole("button")
+    .allTextContents();
+  expect(labels).toEqual(["Home", "Now Playing", "Library", "Search", "Local"]);
+  await expect(page.getByRole("button", { name: "Home", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});
+
+test("Home renders source-agnostic read-only playback and opens full controls", async ({
+  page,
+}) => {
+  const mock = await openWithMocks(page, { startOnHome: true });
+  for (const state of [
+    playing,
+    { ...playing, source: "mpd", title: "All I Want", state: "paused" },
+    { ...playing, source: "airplay", title: "Guest Song", art_url: "/art/airplay" },
+    { ...playing, source: "none", state: "stopped", title: "", artist: "" },
+  ]) {
+    sendState(mock.sockets[0], state);
+    const summary = page.getByRole("button", { name: "Open Now Playing" });
+    await expect(summary).toContainText(state.title || "Nothing playing");
+    await expect(summary).toContainText(
+      state.state === "playing"
+        ? "Playing"
+        : state.state === "paused"
+          ? "Paused"
+          : "Stopped",
+    );
+    await expect(page.getByLabel("Playback controls")).toHaveCount(0);
+  }
+
+  await page.getByRole("button", { name: "Open Now Playing" }).click();
+  await expect(page.getByLabel("Playback controls")).toBeVisible();
+});
+
+test("Home source rows navigate without issuing playback controls", async ({
+  page,
+}) => {
+  const mock = await openWithMocks(page, { startOnHome: true });
+
+  await expect(page.getByRole("button", { name: /Browse Spotify/ })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /Browse Local/ })).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: /AirPlay.*Playback only/ }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: /Browse Spotify/ }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: /Browse Local/ }).click();
+  await expect(page.getByRole("heading", { name: "Local Library" })).toBeVisible();
+  expect(mock.commands).toEqual([]);
+  expect(mock.spotifyRequests.filter(({ key }) => key.startsWith("POST"))).toEqual([]);
+  expect(mock.localRequests.filter(({ key }) => key.startsWith("POST"))).toEqual([]);
+});
+
+test("Home keeps unavailable and playback-only sources visible but disabled", async ({
+  page,
+}) => {
+  await openWithMocks(page, {
+    startOnHome: true,
+    health: [
+      {
+        soloist_connected: false,
+        soloist_logged_in: false,
+        active: "none",
+        mpd: { status: "unavailable" },
+        local_library: { status: "unavailable" },
+      },
+    ],
+  });
+
+  await expect(
+    page.getByRole("button", { name: "Spotify, Unavailable" }),
+  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Local, Unavailable" })).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: /AirPlay.*Playback only/ }),
+  ).toBeDisabled();
+});
+
+test("Home recent cards show origin and replay only through source-owned routes", async ({
+  page,
+}) => {
+  const mock = await openWithMocks(page, {
+    startOnHome: true,
+    home: {
+      "GET /api/home/recent": {
+        body: [homeRecent.spotify, homeRecent.local, homeRecent.airplay],
+      },
+    },
+  });
+
+  for (const label of ["Spotify", "Local", "AirPlay"]) {
+    await expect(
+      page.locator(".recent-source-badge", { hasText: label }),
+    ).toBeVisible();
+  }
+  await expect(
+    page.getByRole("button", { name: /Guest Song.*read only/ }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Play Hard Sun" }).click();
+  await expect
+    .poll(() => mock.spotifyRequests.at(-1))
+    .toMatchObject({
+      key: "POST /api/spotify/play",
+      body: { uri: "spotify:track:t" },
+    });
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "Play All I Want" }).click();
+  await expect
+    .poll(() => mock.localRequests.at(-1))
+    .toMatchObject({
+      key: "POST /api/local/play",
+      body: {
+        track_id: "song-1",
+        context_kind: "album",
+        context_id: "album-1",
+      },
+    });
+  expect(mock.commands).toEqual([]);
+});
 
 function relativeLuminance([red, green, blue]) {
   const channels = [red, green, blue].map((value) => {
@@ -438,9 +646,8 @@ test("premium journeys use only mocked same-origin I/O", async ({ page }) => {
   const requests = [];
   page.on("request", (request) => requests.push(new URL(request.url())));
   const mock = await openWithMocks(page, {
-    spotify: {
-      "GET /api/spotify/recent": { body: [browseItems.track] },
-      "GET /api/spotify/playlists": { body: [] },
+    home: {
+      "GET /api/home/recent": { body: [homeRecent.spotify] },
     },
   });
   sendState(mock.sockets[0], {
@@ -458,7 +665,7 @@ test("premium journeys use only mocked same-origin I/O", async ({ page }) => {
     requests
       .filter((request) => request.pathname.startsWith("/api/"))
       .every((request) =>
-        ["/api/health", "/api/control/", "/api/spotify/"].some((prefix) =>
+        ["/api/health", "/api/control/", "/api/spotify/", "/api/home/"].some((prefix) =>
           request.pathname.startsWith(prefix),
         ),
       ),
@@ -611,8 +818,11 @@ test("premium built assets preserve the Now Playing journey", async ({ page }) =
 test("premium theme keeps every view and recovery state readable", async ({ page }) => {
   await page.clock.install();
   const mock = await openWithMocks(page, {
+    startOnHome: true,
+    home: {
+      "GET /api/home/recent": { delay: 1_000, body: [] },
+    },
     spotify: {
-      "GET /api/spotify/recent": { delay: 250, body: [] },
       "GET /api/spotify/playlists": [
         { status: 503, body: { detail: "hidden" } },
         { body: [browseItems.playlist] },
@@ -648,12 +858,12 @@ test("premium theme keeps every view and recovery state readable", async ({ page
   await expectContrast(page.getByRole("heading", { name: "Home" }));
   await expectContrast(page.getByText("Loading recently played..."));
   await expectContrast(page.getByText("No recently played found."));
-  await expectContrast(page.getByText("Playlists are unavailable."));
-  await page.getByRole("button", { name: "Retry playlists" }).click();
-  await expectContrast(page.getByRole("button", { name: /Play Kitchen Mix/ }));
 
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await expectContrast(page.getByRole("heading", { name: "Library" }));
+  await expectContrast(page.getByText("Playlists are unavailable."));
+  await page.getByRole("button", { name: "Retry playlists" }).click();
+  await expectContrast(page.getByRole("button", { name: /Play Kitchen Mix/ }));
   await page.getByRole("tab", { name: "Albums" }).click();
   await expectContrast(page.getByText("No albums found."));
 
@@ -914,6 +1124,7 @@ test("health recovery and WebSocket reconnection remain visible and bounded", as
 }) => {
   await page.clock.install();
   const mock = await openWithMocks(page, {
+    startOnHome: true,
     health: [
       { soloist_connected: false, soloist_logged_in: false, active: "none" },
       { soloist_connected: true, soloist_logged_in: true, active: "spotify" },
@@ -925,6 +1136,7 @@ test("health recovery and WebSocket reconnection remain visible and bounded", as
   await page.clock.fastForward(15_000);
   await expect.poll(() => mock.healthChecks).toBeGreaterThanOrEqual(2);
   await expect(page.getByText(/spotify playback is unavailable/i)).toHaveCount(0);
+  await page.getByRole("button", { name: "Now Playing", exact: true }).click();
 
   mock.sockets[0].close();
   await expect(page.getByText(/reconnecting/i)).toBeVisible();
@@ -973,18 +1185,12 @@ test("five-minute idle view consumes the first pointer and keyboard wake", async
   expect(mock.commands).toHaveLength(0);
 });
 
-test("Home loads collections independently, retries failures, and returns to live playback", async ({
-  page,
-}) => {
+test("Home retries recent failures and returns to live playback", async ({ page }) => {
   const mock = await openWithMocks(page, {
-    spotify: {
-      "GET /api/spotify/recent": {
-        delay: 1_000,
-        body: [browseItems.track],
-      },
-      "GET /api/spotify/playlists": [
+    home: {
+      "GET /api/home/recent": [
         { status: 503, body: { detail: "provider secret" } },
-        { body: [browseItems.playlist] },
+        { body: [homeRecent.spotify] },
       ],
     },
   });
@@ -992,18 +1198,16 @@ test("Home loads collections independently, retries failures, and returns to liv
 
   await page.getByRole("button", { name: "Home" }).click();
   await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
-  await expect(page.getByText("Loading recently played...")).toBeVisible();
-  await expect(page.getByText("Playlists are unavailable.")).toBeVisible();
+  await expect(page.getByText("Recently played are unavailable.")).toBeVisible();
   await expect(page.getByText("provider secret")).toHaveCount(0);
-  await page.getByRole("button", { name: "Retry playlists" }).click();
-  await expect(page.getByRole("button", { name: /Play Kitchen Mix/ })).toBeVisible();
+  await page.getByRole("button", { name: "Retry recently played" }).click();
   await expect(page.getByRole("button", { name: /Play Hard Sun/ })).toBeVisible();
 
-  await page.getByRole("button", { name: /Play Kitchen Mix/ }).click();
+  await page.getByRole("button", { name: /Play Hard Sun/ }).click();
   await expect(page.getByRole("heading", { name: "Hard Sun" })).toBeVisible();
   expect(mock.spotifyRequests.at(-1)).toMatchObject({
     key: "POST /api/spotify/play",
-    body: { uri: browseItems.playlist.uri },
+    body: { uri: "spotify:track:t" },
   });
   sendState(mock.sockets[0], { ...playing, title: "Still Live" });
   await expect(page.getByRole("heading", { name: "Still Live" })).toBeVisible();
@@ -1116,13 +1320,12 @@ test("Search submits explicitly, groups results, queues tracks, and retries safe
   await expect(page.getByText("No matches found.")).toBeVisible();
 });
 
-test("empty collections and failed play actions stay usable without provider detail", async ({
-  page,
-}) => {
+test("Home failed replay stays usable without provider detail", async ({ page }) => {
   await openWithMocks(page, {
+    home: {
+      "GET /api/home/recent": { body: [homeRecent.spotify] },
+    },
     spotify: {
-      "GET /api/spotify/recent": { body: [] },
-      "GET /api/spotify/playlists": { body: [browseItems.playlist] },
       "POST /api/spotify/play": {
         status: 503,
         body: { detail: "credential-shaped upstream failure" },
@@ -1130,8 +1333,7 @@ test("empty collections and failed play actions stay usable without provider det
     },
   });
   await page.getByRole("button", { name: "Home", exact: true }).click();
-  await expect(page.getByText("No recently played found.")).toBeVisible();
-  await page.getByRole("button", { name: /Play Kitchen Mix/ }).click();
+  await page.getByRole("button", { name: /Play Hard Sun/ }).click();
   await expect(page.getByText("Could not start playback. Try again.")).toBeVisible();
   await expect(page.getByText("credential-shaped upstream failure")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
@@ -1151,13 +1353,25 @@ test("browse images stay same-origin and primary navigation remains accessible",
     }
   });
   const mock = await openWithMocks(page, {
-    spotify: {
-      "GET /api/spotify/recent": {
+    home: {
+      "GET /api/home/recent": {
         body: [
-          browseItems.track,
-          { ...browseItems.album, image: "https://i.scdn.co/image/rejected" },
+          homeRecent.spotify,
+          {
+            ...homeRecent.spotify,
+            event_id: "no-art",
+            title: "No Art Track",
+            image: null,
+          },
+          {
+            ...homeRecent.spotify,
+            event_id: "bad-art",
+            image: "https://i.scdn.co/image/rejected",
+          },
         ],
       },
+    },
+    spotify: {
       "GET /api/spotify/playlists": { body: [] },
       "GET /api/spotify/albums": { body: [] },
       "GET /api/spotify/search": {
@@ -1220,7 +1434,6 @@ test("opens collection cards from browse origins and starts contextual playback"
 }) => {
   const mock = await openWithMocks(page, {
     spotify: {
-      "GET /api/spotify/recent": { body: [] },
       "GET /api/spotify/playlists": { body: [browseItems.playlist] },
       "GET /api/spotify/albums": { body: [browseItems.album] },
       "GET /api/spotify/search": {
@@ -1247,7 +1460,7 @@ test("opens collection cards from browse origins and starts contextual playback"
     },
   });
 
-  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByRole("button", { name: "Library" }).click();
   let collectionInteractions = 0;
   collectionInteractions += 1;
   await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
@@ -1268,7 +1481,7 @@ test("opens collection cards from browse origins and starts contextual playback"
     body: { uri: "spotify:playlist:p", offset: 1 },
   });
 
-  await page.getByRole("button", { name: "Back to Home" }).click();
+  await page.getByRole("button", { name: "Back to Library" }).click();
   await page.getByRole("button", { name: "Play Kitchen Mix" }).click();
   expect(mock.spotifyRequests.at(-1)).toMatchObject({
     key: "POST /api/spotify/play",
@@ -1322,7 +1535,6 @@ test("collection paging appends once and retries later-page failures", async ({
   const mock = await openWithMocks(page, {
     spotify: {
       "GET /api/spotify/playlists": { body: [browseItems.playlist] },
-      "GET /api/spotify/recent": { body: [] },
       "GET /api/spotify/collections/playlist/p": [
         { body: playlistPage },
         { status: 503, body: { detail: "hidden provider detail" } },
@@ -1331,7 +1543,7 @@ test("collection paging appends once and retries later-page failures", async ({
     },
   });
 
-  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByRole("button", { name: "Library" }).click();
   await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
   await page.getByRole("button", { name: "Load more tracks" }).click();
   await expect(page.getByText("Could not load more tracks.")).toBeVisible();
@@ -1357,7 +1569,6 @@ test("Back restores origin state and detail recovery states remain explicit", as
   const mock = await openWithMocks(page, {
     spotify: {
       "GET /api/spotify/playlists": { body: [browseItems.playlist] },
-      "GET /api/spotify/recent": { body: [] },
       "GET /api/spotify/collections/playlist/p": [
         { delay: 300, body: { ...playlistPage, items: [], next_offset: null } },
         { status: 503, body: { detail: "secret" } },
@@ -1372,7 +1583,7 @@ test("Back restores origin state and detail recovery states remain explicit", as
     },
   });
 
-  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByRole("button", { name: "Library" }).click();
   await page.evaluate(() => {
     document.body.style.minHeight = "1600px";
   });
@@ -1382,7 +1593,7 @@ test("Back restores origin state and detail recovery states remain explicit", as
   });
   await expect(page.getByText("Loading tracks...")).toBeVisible();
   await expect(page.getByText("This collection is empty.")).toBeVisible();
-  await page.getByRole("button", { name: "Back to Home" }).click();
+  await page.getByRole("button", { name: "Back to Library" }).click();
   await expect(page.getByRole("button", { name: "Open Kitchen Mix" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(60);
 

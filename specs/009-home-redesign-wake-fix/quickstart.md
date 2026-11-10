@@ -35,8 +35,22 @@ assets, enforces these approved limits, and browser-tests built assets:
 
 | Asset | Raw maximum | Gzip maximum | Verified output |
 |---|---:|---:|---|
-| JavaScript | 33,971 bytes | 12,455 bytes | Record after implementation |
-| CSS | 15,622 bytes | 4,135 bytes | Record after implementation |
+| JavaScript | 33,971 bytes | 12,455 bytes | 45,213 raw / 15,077 gzip bytes (FAIL) |
+| CSS | 15,622 bytes | 4,135 bytes | 18,326 raw / 4,586 gzip bytes (FAIL) |
+
+## Phase 7 verification record (2026-11-10)
+
+- Backend: 123 pytest tests passed; `ruff check app tests` passed.
+- Frontend: 46 Node tests passed; ESLint passed. Source-assets Playwright
+  completed with 31 passed and one production-only skip; production-assets
+  Playwright completed with all 32 tests passed.
+- Production build: deterministic build assertions passed, but the frozen size
+  gate failed with the measurements above. For comparison, building the
+  unmodified Phase 6 `HEAD` produced JavaScript 41,053 raw / 13,921 gzip bytes
+  and CSS 16,311 raw / 4,243 gzip bytes, which already exceeded all four
+  approved limits before this implementation.
+- Physical Raspberry Pi idle-first-touch acceptance: pending deployment to the
+  kiosk; it cannot be performed in this workspace.
 
 ## Acceptance smoke checks
 

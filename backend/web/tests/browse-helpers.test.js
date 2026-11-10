@@ -6,6 +6,7 @@ import {
   completeCollectionRequest,
   failCollectionRequest,
   normalizeBrowseItems,
+  normalizeHomeRecent,
   normalizeSearchQuery,
   normalizeSearchResponse,
 } from "../helpers/browse-helpers.js";
@@ -16,6 +17,17 @@ const browseItem = {
   name: "Song",
   subtitle: "Artist",
   image: "/art/spotify?url=approved",
+};
+
+const recentItem = {
+  event_id: "spotify:2026-11-10T11:01:02Z:spotify:track:t",
+  source: "spotify",
+  played_at: "2026-11-10T11:01:02Z",
+  title: "Song",
+  artist: "Artist",
+  album: "Record",
+  image: "/art/spotify?url=approved",
+  replay: { kind: "spotify", uri: "spotify:track:t" },
 };
 
 test("search queries trim whitespace without changing meaningful casing", () => {
@@ -72,4 +84,64 @@ test("collection state transitions are immutable and bounded", () => {
     items: [],
     request: { path: "/api/spotify/recent" },
   });
+});
+
+test("home recent validates source-matched replay and same-origin artwork", () => {
+  assert.deepEqual(normalizeHomeRecent([recentItem]), [
+    {
+      ...recentItem,
+      kind: "recent",
+      uri: recentItem.event_id,
+      name: "Song",
+      subtitle: "Artist",
+    },
+  ]);
+  assert.deepEqual(
+    normalizeHomeRecent([
+      {
+        ...recentItem,
+        source: "mpd",
+        image: "/art/local/cover-1",
+        replay: {
+          kind: "local",
+          track_id: "track-1",
+          context_kind: null,
+          context_id: null,
+        },
+      },
+      {
+        ...recentItem,
+        source: "airplay",
+        image: "/art/airplay",
+        replay: null,
+      },
+    ]).map(({ source, replay }) => ({ source, replay })),
+    [
+      {
+        source: "mpd",
+        replay: {
+          kind: "local",
+          track_id: "track-1",
+          context_kind: null,
+          context_id: null,
+        },
+      },
+      { source: "airplay", replay: null },
+    ],
+  );
+});
+
+test("home recent rejects malformed records and invalid top-level payloads", () => {
+  assert.equal(normalizeHomeRecent({ items: [] }), null);
+  assert.deepEqual(
+    normalizeHomeRecent([
+      { ...recentItem, event_id: "" },
+      { ...recentItem, source: "unknown" },
+      { ...recentItem, played_at: "not-a-date" },
+      { ...recentItem, image: "https://unsafe.invalid/art" },
+      { ...recentItem, source: "airplay", replay: recentItem.replay },
+    ]),
+    [],
+  );
+  assert.equal(normalizeHomeRecent(Array.from({ length: 31 }, () => recentItem)), null);
 });

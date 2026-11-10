@@ -94,12 +94,16 @@ class SpotifyClient:
         return {
             "items": [
                 {
+                    "played_at": "2026-11-10T11:01:02.000Z",
                     "track": {
                         "uri": "spotify:track:t",
                         "name": "Song",
-                        "album": {"images": [{"url": APPROVED_IMAGE}]},
+                        "album": {
+                            "name": "Record",
+                            "images": [{"url": APPROVED_IMAGE}],
+                        },
                         "artists": [{"name": "Artist"}],
-                    }
+                    },
                 }
             ]
         }
@@ -213,6 +217,13 @@ async def test_browse_normalizes_and_caches_collections() -> None:
     assert recent[0]["image"] == (
         "/art/spotify?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Fapproved"
     )
+    assert recent[0]["played_at"] == "2026-11-10T11:01:02.000Z"
+    assert recent[0]["source"] == "spotify"
+    assert recent[0]["replay"] == {
+        "kind": "spotify",
+        "uri": "spotify:track:t",
+    }
+    assert recent[0]["album"] == "Record"
     assert search["tracks"][0]["name"] == "Song"
     assert client.calls["playlists"] == 1
 

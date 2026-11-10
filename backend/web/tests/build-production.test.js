@@ -105,3 +105,15 @@ test("missing required source content fails without publishing partial output", 
   await assert.rejects(buildProduction({ webRoot: root }));
   await assert.rejects(readdir(path.join(root, "dist")), { code: "ENOENT" });
 });
+
+test("production bundle includes boot replacement and Home workflows", async () => {
+  const webRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+  await buildProduction({ webRoot });
+  const javascript = await readFile(path.join(webRoot, "dist", "app.js"), "utf8");
+
+  assert.match(javascript, /replaceChildren/);
+  assert.match(javascript, /Open Now Playing/);
+  assert.match(javascript, /\/api\/home\/recent/);
+  assert.match(javascript, /Playback only/);
+  assert.doesNotMatch(javascript, /sourceMappingURL/);
+});

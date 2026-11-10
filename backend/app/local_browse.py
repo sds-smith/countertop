@@ -76,10 +76,12 @@ class LocalBrowse:
         mpd: Any,
         *,
         cache: BoundedTTLCache | None = None,
+        recent_history: Any | None = None,
     ) -> None:
         self.client = client
         self.mpd = mpd
         self.cache = cache or BoundedTTLCache(max_entries=128)
+        self.recent_history = recent_history
 
     async def _cached(
         self,
@@ -208,3 +210,9 @@ class LocalBrowse:
             for song in songs
         ]
         await self.mpd.replace_queue(urls, selected_index, metadata)
+        if self.recent_history is not None:
+            self.recent_history.record_local(
+                songs[selected_index],
+                context_kind=context_kind,
+                context_id=context_id,
+            )

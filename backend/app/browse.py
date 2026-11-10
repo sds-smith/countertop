@@ -223,13 +223,36 @@ class Browse:
     async def recent(self) -> list[dict[str, Any]]:
         def fetch() -> list[dict[str, Any]]:
             response = self.client.current_user_recently_played(limit=30)
-            return [
-                normalized
-                for wrapper in response.get("items", [])[:30]
-                if isinstance(wrapper, dict)
-                and (normalized := _normalize("track", wrapper.get("track")))
-                is not None
-            ]
+            output = []
+            for wrapper in response.get("items", [])[:30]:
+                if not isinstance(wrapper, dict):
+                    continue
+                normalized = _normalize("track", wrapper.get("track"))
+                played_at = wrapper.get("played_at")
+                if normalized is None or not isinstance(played_at, str):
+                    continue
+                track = wrapper["track"]
+                album = track.get("album") if isinstance(track, dict) else {}
+                normalized.update(
+                    {
+                        "event_id": (f"spotify:{played_at}:{normalized['uri']}"),
+                        "source": "spotify",
+                        "played_at": played_at,
+                        "title": normalized["name"],
+                        "artist": normalized["subtitle"],
+                        "album": (
+                            str(album["name"]).strip()
+                            if isinstance(album, dict) and album.get("name")
+                            else None
+                        ),
+                        "replay": {
+                            "kind": "spotify",
+                            "uri": normalized["uri"],
+                        },
+                    }
+                )
+                output.append(normalized)
+            return output
 
         return await self._cached("recent", 120, fetch)
 

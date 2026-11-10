@@ -152,3 +152,42 @@ async def test_context_fields_must_be_paired() -> None:
     browse = LocalBrowse(FakeSubsonic(), FakeMpd())
     with pytest.raises(InvalidSelection):
         await browse.play("track-1", context_kind="album")
+
+
+@pytest.mark.asyncio
+async def test_successful_play_records_after_queue_replacement() -> None:
+    class History:
+        def __init__(self) -> None:
+            self.calls = []
+
+        def record_local(self, item, **context) -> None:
+            self.calls.append((item, context))
+
+    history = History()
+    browse = LocalBrowse(FakeSubsonic(), FakeMpd(), recent_history=history)
+    await browse.play("track-1", context_kind="album", context_id="album-1")
+
+    assert history.calls[0][0]["id"] == "track-1"
+    assert history.calls[0][1] == {
+        "context_kind": "album",
+        "context_id": "album-1",
+    }
+
+
+@pytest.mark.asyncio
+async def test_failed_queue_replacement_does_not_record_local_event() -> None:
+    class BrokenMpd(FakeMpd):
+        async def replace_queue(self, urls, selected_index, metadata) -> None:
+            raise RuntimeError("MPD unavailable")
+
+    class History:
+        calls = 0
+
+        def record_local(self, item, **context) -> None:
+            self.calls += 1
+
+    history = History()
+    browse = LocalBrowse(FakeSubsonic(), BrokenMpd(), recent_history=history)
+    with pytest.raises(RuntimeError):
+        await browse.play("track-1")
+    assert history.calls == 0

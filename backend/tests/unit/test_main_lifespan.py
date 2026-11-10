@@ -111,3 +111,55 @@ async def test_lifespan_closes_injected_local_services() -> None:
         assert app.state.local_browse is local_browse
 
     assert subsonic.closed is True
+
+
+@pytest.mark.asyncio
+async def test_recent_observer_preserves_hub_arbitration_and_capabilities() -> None:
+    class ObservedSource(Source):
+        def __init__(self, name: str, capabilities: dict[str, bool]) -> None:
+            super().__init__(capabilities=capabilities)
+            self.name = name
+            self.publisher = None
+
+        async def start(self, publish) -> None:
+            self.publisher = publish
+            await asyncio.Future()
+
+    spotify = ObservedSource("spotify", {"pause": True})
+    airplay = ObservedSource("airplay", {})
+    settings = Settings(
+        SPOTIFY_CLIENT_ID="client",
+        SUBSONIC_URL="https://music.example.test",
+        SUBSONIC_USERNAME="listener",
+        SUBSONIC_PASSWORD="password",
+        _env_file=None,
+    )
+    app = create_app(settings=settings, sources=[spotify, airplay])
+
+    async with app.router.lifespan_context(app):
+        await asyncio.sleep(0)
+        assert spotify.publisher is not None
+        await spotify.publisher(
+            NowPlaying(
+                source="spotify",
+                state="playing",
+                title="Provider Track",
+                can={"pause": True},
+            )
+        )
+        assert airplay.publisher is not None
+        await airplay.publisher(
+            NowPlaying(
+                source="airplay",
+                state="playing",
+                title="Guest Track",
+                can={},
+            )
+        )
+
+        assert app.state.hub.active_source is airplay
+        assert app.state.hub.state.can["pause"] is False
+        assert spotify.capabilities["pause"] is True
+        assert [event["source"] for event in app.state.recent_history.events()] == [
+            "airplay"
+        ]

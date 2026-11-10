@@ -5,6 +5,7 @@ import {
   completeCollectionRequest,
   failCollectionRequest,
   normalizeBrowseItems,
+  normalizeHomeRecent,
   normalizeSearchQuery,
   normalizeSearchResponse,
 } from "../helpers/browse-helpers.js";
@@ -15,7 +16,6 @@ function newCollection() {
 
 export function useBrowseCollections({ view, setView }) {
   const [recent, setRecent] = useState(newCollection);
-  const [homePlaylists, setHomePlaylists] = useState(newCollection);
   const [libraryTab, setLibraryTab] = useState("playlists");
   const [libraryPlaylists, setLibraryPlaylists] = useState(newCollection);
   const [albums, setAlbums] = useState(newCollection);
@@ -32,13 +32,13 @@ export function useBrowseCollections({ view, setView }) {
 
   useEffect(() => () => clearTimeout(queueTimerRef.current), []);
 
-  const load = async (path, setCollection) => {
+  const load = async (path, setCollection, normalize = normalizeBrowseItems) => {
     const request = { path };
     setCollection((collection) => beginCollectionRequest(collection, request));
     try {
       const response = await fetch(path);
       if (!response.ok) throw new Error("browse unavailable");
-      const items = normalizeBrowseItems(await response.json());
+      const items = normalize(await response.json());
       if (items === null) throw new Error("invalid browse response");
       setCollection((collection) => completeCollectionRequest(collection, items));
     } catch {
@@ -55,8 +55,9 @@ export function useBrowseCollections({ view, setView }) {
 
   useEffect(() => {
     if (view !== "home") return;
-    loadIfIdle(recent, "/api/spotify/recent", setRecent);
-    loadIfIdle(homePlaylists, "/api/spotify/playlists", setHomePlaylists);
+    if (recent.status === "idle") {
+      void load("/api/home/recent", setRecent, normalizeHomeRecent);
+    }
   }, [view]);
 
   useEffect(() => {
@@ -93,6 +94,31 @@ export function useBrowseCollections({ view, setView }) {
     }
   };
 
+  const replayRecent = async (_operation, item) => {
+    if (!item.replay) return;
+    const local = item.replay.kind === "local";
+    const path = local ? "/api/local/play" : "/api/spotify/play";
+    const payload = local
+      ? {
+          track_id: item.replay.track_id,
+          context_kind: item.replay.context_kind,
+          context_id: item.replay.context_id,
+        }
+      : { uri: item.replay.uri };
+    setActionMessage("");
+    try {
+      const response = await fetch(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) throw new Error("replay unavailable");
+      setView("now-playing");
+    } catch {
+      setActionMessage("Could not start playback. Try again.");
+    }
+  };
+
   const setSearch = (status, groups, query) =>
     setSearchState({ status, groups, query, message: null });
 
@@ -121,9 +147,7 @@ export function useBrowseCollections({ view, setView }) {
 
   return {
     recent,
-    homePlaylists,
-    retryRecent: () => load("/api/spotify/recent", setRecent),
-    retryHomePlaylists: () => load("/api/spotify/playlists", setHomePlaylists),
+    retryRecent: () => load("/api/home/recent", setRecent, normalizeHomeRecent),
     libraryTab,
     setLibraryTab,
     libraryPlaylists,
@@ -136,6 +160,7 @@ export function useBrowseCollections({ view, setView }) {
     setActionMessage,
     queueNotice,
     performAction,
+    replayRecent,
     submitSearch,
   };
 }

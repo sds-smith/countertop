@@ -23,6 +23,7 @@ from app.browse import Browse
 from app.config import Settings
 from app.hub import Hub
 from app.local_browse import InvalidSelection, LocalBrowse
+from app.recent_history import RecentHistory, recent_sort_key, safe_recent_event
 from app.sources.base import Source
 from app.subsonic import SubsonicClient
 
@@ -129,6 +130,7 @@ def create_app(
     artwork_proxy: SpotifyArtworkProxy | None = None,
     subsonic: SubsonicClient | Any | None = None,
     local_browse: LocalBrowse | Any | None = None,
+    recent_history: RecentHistory | None = None,
 ) -> FastAPI:
     production_assets = _production_assets_enabled(settings)
     asset_root = _validated_production_root(WEB_ROOT) if production_assets else WEB_ROOT
@@ -152,6 +154,7 @@ def create_app(
         else:
             active_sources = list(sources)
         hub = Hub(active_sources)
+        active_recent_history = recent_history or RecentHistory()
         active_subsonic = subsonic or SubsonicClient(
             active_settings.subsonic_url,
             active_settings.subsonic_username,
@@ -161,7 +164,11 @@ def create_app(
             (source for source in active_sources if source.name == "mpd"),
             None,
         )
-        active_local_browse = local_browse or LocalBrowse(active_subsonic, mpd_source)
+        active_local_browse = local_browse or LocalBrowse(
+            active_subsonic,
+            mpd_source,
+            recent_history=active_recent_history,
+        )
 
         app.state.settings = active_settings
         app.state.sources = active_sources
@@ -170,10 +177,18 @@ def create_app(
         app.state.artwork_proxy = artwork_proxy or SpotifyArtworkProxy()
         app.state.subsonic = active_subsonic
         app.state.local_browse = active_local_browse
+        app.state.recent_history = active_recent_history
         app.state.local_artwork_proxy = LocalArtworkProxy(active_subsonic)
 
+        async def observe_update(state):  # type: ignore[no-untyped-def]
+            active_recent_history.observe(state)
+            await hub.update(state)
+
         tasks = [
-            asyncio.create_task(source.start(hub.update), name=f"{source.name}-source")
+            asyncio.create_task(
+                source.start(observe_update),
+                name=f"{source.name}-source",
+            )
             for source in active_sources
         ]
         for task in tasks:
@@ -269,6 +284,21 @@ def create_app(
     @app.get("/api/spotify/recent")
     async def spotify_recent(request: Request):
         return await browse_response(request, "recent")
+
+    @app.get("/api/home/recent")
+    async def home_recent(request: Request):
+        provider_events = await browse_response(request, "recent")
+        safe_provider = [
+            event
+            for value in provider_events
+            if (event := safe_recent_event(value)) is not None
+        ]
+        history: RecentHistory = request.app.state.recent_history
+        return sorted(
+            [*safe_provider, *history.events()],
+            key=recent_sort_key,
+            reverse=True,
+        )[:30]
 
     @app.get("/api/spotify/search")
     async def spotify_search(request: Request, q: str):

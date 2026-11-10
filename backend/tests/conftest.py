@@ -93,6 +93,61 @@ def fake_mpd_client() -> FakeMpdClient:
 
 
 @pytest.fixture
+def recent_event_factory() -> Callable[..., dict[str, Any]]:
+    def create(
+        source: str = "spotify",
+        *,
+        played_at: str = "2026-11-10T11:01:02Z",
+        title: str = "Hard Sun",
+        replay: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        default_replay = {
+            "spotify": {"kind": "spotify", "uri": "spotify:track:abc"},
+            "mpd": {
+                "kind": "local",
+                "track_id": "track-1",
+                "context_kind": None,
+                "context_id": None,
+            },
+            "airplay": None,
+        }
+        images = {
+            "spotify": "/art/spotify?url=approved-track",
+            "mpd": "/art/local/cover-1",
+            "airplay": "/art/airplay",
+        }
+        return {
+            "event_id": f"{source}:{played_at}:{title}",
+            "source": source,
+            "played_at": played_at,
+            "title": title,
+            "artist": "Fixture Artist",
+            "album": "Fixture Album",
+            "image": images[source],
+            "replay": default_replay[source] if replay is None else replay,
+        }
+
+    return create
+
+
+@pytest.fixture
+def active_playback_factory() -> Callable[..., NowPlaying]:
+    def create(source: str = "spotify", **changes: Any) -> NowPlaying:
+        values: dict[str, Any] = {
+            "source": source,
+            "state": "playing",
+            "title": "Hard Sun",
+            "artist": "Eddie Vedder",
+            "album": "Into the Wild",
+            "art_url": "/art/local/cover-1" if source == "mpd" else "/art/airplay",
+        }
+        values.update(changes)
+        return NowPlaying(**values)
+
+    return create
+
+
+@pytest.fixture
 def artwork_path(tmp_path: Path) -> Path:
     return tmp_path / "airplay-art"
 

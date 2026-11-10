@@ -1,4 +1,5 @@
 import { h } from "preact";
+import { SOURCE_LABELS } from "../helpers/playback-helpers.js";
 
 export function pageHeader(title, description) {
   return h(
@@ -30,16 +31,21 @@ export function statePanel(message, actionLabel, action) {
 }
 
 export function browseCard(item, action, queue = false, open = null) {
+  const readOnly = item.kind === "recent" && !item.replay;
+  const sourceLabel = SOURCE_LABELS[item.source];
   return h(
     "article",
-    { class: "browse-card", key: item.uri },
+    { class: `browse-card${readOnly ? " read-only" : ""}`, key: item.uri },
     h(
       "button",
       {
         class: "card-play",
         type: "button",
-        "aria-label": `Play ${item.name}`,
-        onClick: () => action("play", item),
+        disabled: readOnly,
+        "aria-label": readOnly
+          ? `${item.name} from ${sourceLabel}, read only`
+          : `Play ${item.name}`,
+        onClick: readOnly ? undefined : () => action("play", item),
       },
       item.image
         ? h("img", { src: item.image, alt: "", loading: "lazy" })
@@ -57,6 +63,7 @@ export function browseCard(item, action, queue = false, open = null) {
         { class: "card-copy" },
         h("strong", null, item.name),
         h("span", null, item.subtitle || item.kind),
+        sourceLabel && h("span", { class: "recent-source-badge" }, sourceLabel),
       ),
     ),
     open &&

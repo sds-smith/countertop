@@ -54,6 +54,13 @@ test("never recalculates the approved limit from the output or source under test
   assert.equal(measurements.css.approved.gzip, 4135);
 });
 
+test("Home interface remains governed by the frozen production budgets", () => {
+  assert.deepEqual(APPROVED_PRODUCTION_LIMITS, {
+    javascript: { raw: 33971, gzip: 12455 },
+    css: { raw: 15622, gzip: 4135 },
+  });
+});
+
 test("fails when any raw or gzip output exceeds its matching approved limit", () => {
   const passing = {
     javascript: {

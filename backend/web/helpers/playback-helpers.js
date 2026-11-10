@@ -3,6 +3,37 @@ import { clamp, safeText } from "./shared-helpers.js";
 export const HEALTH_INTERVAL_MS = 15_000;
 export const VOLUME_INTERVAL_MS = 200;
 export const CAPABILITIES = ["play", "pause", "next", "prev", "seek", "volume"];
+export const SOURCE_LABELS = Object.freeze({
+  spotify: "Spotify",
+  mpd: "Local",
+  airplay: "AirPlay",
+});
+
+export function deriveHomeSources(spotifyAvailable, localAvailability) {
+  return [
+    {
+      id: "spotify",
+      label: SOURCE_LABELS.spotify,
+      availability: spotifyAvailable === true ? "available" : "unavailable",
+      destination: "library",
+      enabled: spotifyAvailable === true,
+    },
+    {
+      id: "airplay",
+      label: SOURCE_LABELS.airplay,
+      availability: "playback-only",
+      destination: null,
+      enabled: false,
+    },
+    {
+      id: "local",
+      label: SOURCE_LABELS.mpd,
+      availability: localAvailability === "available" ? "available" : "unavailable",
+      destination: "local",
+      enabled: localAvailability === "available",
+    },
+  ];
+}
 
 export function normalizeCapabilities(value = {}) {
   return Object.fromEntries(

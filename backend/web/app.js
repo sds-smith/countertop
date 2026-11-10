@@ -7,6 +7,7 @@ import { useIdleMode } from "./hooks/use-idle-mode.js";
 import { useBrowseCollections } from "./hooks/use-browse-collections.js";
 import { useCollectionDetail } from "./hooks/use-collection-detail.js";
 import { useLocalBrowse } from "./hooks/use-local-browse.js";
+import { deriveHomeSources } from "./helpers/playback-helpers.js";
 import { nowPlayingView } from "./views/now-playing-view.js";
 import { idleOverlayView } from "./views/idle-overlay-view.js";
 import { navigationView } from "./views/navigation-view.js";
@@ -19,15 +20,15 @@ import {
 } from "./views/collection-detail-view.js";
 
 const VIEWS = [
-  ["now-playing", "Now Playing"],
   ["home", "Home"],
+  ["now-playing", "Now Playing"],
   ["library", "Library"],
   ["search", "Search"],
   ["local", "Local"],
 ];
 
 function App() {
-  const [view, setView] = useState("now-playing");
+  const [view, setView] = useState("home");
   const conn = usePlaybackConnection();
   const idle = useIdleMode(conn.playback.state);
   const connected = conn.connection === "connected";
@@ -82,16 +83,20 @@ function App() {
         artFailed,
         onArtError: () => setArtFailed(true),
       }),
-    view === "home" && homeView(browseProps),
+    view === "home" &&
+      homeView({
+        ...browseProps,
+        playback: conn.playback,
+        sources: deriveHomeSources(conn.spotifyAvailable, conn.localAvailability),
+        onOpenNowPlaying: () => setView("now-playing"),
+        onSelectSource: setView,
+        localAvailable: conn.localAvailability === "available",
+      }),
     view === "library" && libraryView(browseProps),
     view === "search" && searchView(browseProps),
-    view === "local" &&
-      local.screen === "library" &&
-      localLibraryView(local),
+    view === "local" && local.screen === "library" && localLibraryView(local),
     view === "local" && local.screen === "search" && localSearchView(local),
-    view === "local" &&
-      local.screen === "detail" &&
-      localCollectionDetailView(local),
+    view === "local" && local.screen === "detail" && localCollectionDetailView(local),
     view === "detail" &&
       collectionDetailView(
         detailHook.detail,
@@ -112,4 +117,6 @@ function App() {
   );
 }
 
-render(h(App), document.getElementById("app"));
+const mountNode = document.getElementById("app");
+mountNode.replaceChildren();
+render(h(App), mountNode);

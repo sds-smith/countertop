@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   clampProgress,
   currentProgress,
+  deriveHomeSources,
   maySend,
   normalizeCapabilities,
   normalizePlayback,
@@ -99,4 +100,32 @@ test("volume throttle sends at most every 200ms and always sends release", () =>
   assert.equal(result.value, 40);
   result = updateVolumeThrottle(result.state, 45, 220, true);
   assert.equal(result.value, 45);
+});
+
+test("home sources derive browse availability without inventing AirPlay health", () => {
+  assert.deepEqual(deriveHomeSources(true, "available"), [
+    {
+      id: "spotify",
+      label: "Spotify",
+      availability: "available",
+      destination: "library",
+      enabled: true,
+    },
+    {
+      id: "airplay",
+      label: "AirPlay",
+      availability: "playback-only",
+      destination: null,
+      enabled: false,
+    },
+    {
+      id: "local",
+      label: "Local",
+      availability: "available",
+      destination: "local",
+      enabled: true,
+    },
+  ]);
+  assert.equal(deriveHomeSources(false, "unavailable")[0].enabled, false);
+  assert.equal(deriveHomeSources(false, "unavailable")[2].enabled, false);
 });
