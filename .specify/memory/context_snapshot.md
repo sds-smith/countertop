@@ -1,267 +1,305 @@
-# Context Snapshot — MPD/Subsonic (Navidrome) Source Adapter
+# Context Snapshot: Home Redesign, Navigation Reorder, and Wake-on-Touch Fix
 
-## User Intent
+**Status**: Phase 4 Clarification complete at greater than 90% confidence. The
+feature specification is ready for Phase 5 planning in a new session with zero
+chat history.
 
-Build out the currently-stubbed `mpd` source (`backend/app/sources/mpd.py`,
-`MpdSource(Source)`, `name = "mpd"`) into a working audio source for a media
-server running Navidrome + the Subsonic API. The user's preference is a
-server-agnostic client; the exact boundary of that agnosticism was resolved
-during Discovery (see below), not assumed.
+## Housekeeping performed this session
 
-The prior `007-premium-ui` feature has been retired from `.specify/memory/`.
-Its historical artifacts remain under `specs/007-premium-ui/` unless
-explicitly removed later; they are not the active source of truth for this
-feature.
+- Purged the prior `008-mpd-navidrome-playback` feature's active memory:
+  deleted `.specify/memory/spec.md`, `.specify/memory/context_snapshot.md`
+  (pre-existing versions), and `.specify/feature.json`. This feature is now
+  the active spec-kit feature; `/speckit.specify` must create a fresh feature
+  directory under `specs/` and a fresh `.specify/feature.json` pointer.
+- `008-mpd-navidrome-playback` itself is already fully implemented and merged
+  (commit `5f1a25b`, branch `008-mpd-navidrome-playback` is current HEAD).
+  Its backend (`MpdSource`, `SubsonicClient`, `LocalBrowse`, `/api/local/*`,
+  `/art/local/*`) and frontend (`Local` nav tab, `use-local-browse.js`,
+  `localLibraryView`/`localSearchView`/`localCollectionDetailView`) are
+  present and working. This new feature builds the next layer of UI on top of
+  that — it does not redo 008.
+- Phase 1 anchor (constitution v1.1.0) was read and acknowledged for this
+  feature before Discovery began.
 
-## Codebase Grounding (established during Discovery)
+## Feature intent (locked)
 
-- `app/sources/base.py` defines the `Source` ABC: `start(publish)` is
-  abstract; `play/pause/next/prev/seek/set_volume` default to raising
-  `UnsupportedOperation` and are overridden per-adapter. `NowPlaying` is a
-  frozen dataclass with `source, state, title, artist, album, art_url,
-  position_ms, duration_ms, volume, can` (capability flags normalized to the
-  fixed `CAPABILITY_KEYS` = play/pause/next/prev/seek/volume).
-- `SoloistSource` (`app/sources/soloist.py`, `name = "spotify"`) is a pure
-  remote-control adapter: it holds a WebSocket to an already-running external
-  "Soloist" daemon that itself owns real Spotify Connect playback. It does
-  not decode or play audio in Python.
-- `AirPlaySource` (`app/sources/airplay.py`, `name = "airplay"`) has **zero**
-  transport capabilities (all `False`); it only tails the `shairport-sync`
-  metadata pipe for display purposes. `pause()` crudely restarts the
-  `shairport-sync` systemd unit. Real decode/output happens entirely inside
-  `shairport-sync`, outside this codebase.
-- `Hub` (`app/hub.py`) arbitrates among sources purely by `NowPlaying.state`
-  transitions (whichever source starts `playing` becomes `active_source`,
-  prior active source is asked to `pause()`); it is already fully
-  source-agnostic and requires no changes for a new source.
-- `app/main.py` wires sources from `Settings` in `create_app`'s lifespan
-  (`SoloistSource(settings.soloist_ws)`, `AirPlaySource(...)`, `MpdSource()`)
-  and exposes capability-gated `/api/control/{cmd}` generically — also
-  requires no hub/control-endpoint changes for a new source.
-- Browse/library/search (`app/browse.py`, `/api/spotify/*` endpoints, and the
-  frontend `library-view.js`/`search-view.js`/`collection-detail-view.js`,
-  specs 003/004) are **entirely Spotify-specific** today: Spotify URIs,
-  Spotify-shaped normalization, Spotify-only endpoints. There is no existing
-  generic browse abstraction, only a generic transport abstraction
-  (Principle II currently only covers transport, not browse).
-- `Settings` (`app/config.py`) is a `pydantic-settings` `BaseSettings` reading
-  `.env`; existing secret/URL fields (`SPOTIFY_CLIENT_ID`, `SOLOIST_WS` with
-  a loopback-only validator) are the established pattern for adding new
-  Navidrome/Subsonic connection settings (base URL, username, password/token).
-  `SOLOIST_WS` enforces loopback via `ipaddress`/`urlparse`; Navidrome will
-  typically be a LAN host, not loopback, so a new (non-loopback-restricted)
-  validation pattern is needed for its URL, per Principle VI's intent (secrets
-  never logged/exposed) without reusing the loopback-only check verbatim.
+Two deliverables, explicitly confirmed by the user as a single coherent
+scope:
 
-## Discovery Findings (intent locked with user)
+### A. Fix a real, root-caused bug: the "stuck waiting/wake" problem
 
-1. **Protocol identity resolution (locked)**: Do not implement the literal
-   MPD wire protocol as a *replacement* for Subsonic, and do not implement
-   Subsonic as a replacement for MPD. Instead, compose both for distinct
-   concerns:
-   - **Control/playback plane**: a real **MPD daemon** is the actual local
-     audio player on the Pi, controlled via the **MPD wire protocol** (e.g.
-     `python-mpd2` or equivalent) for `play/pause/next/prev/seek/volume`.
-     Provisioning/running that MPD daemon itself is treated like
-     `shairport-sync`/Soloist: an already-provisioned external service,
-     **out of scope for this repository's code** (Phase 0/1 boundary per the
-     constitution's preamble). This repo only writes the Python client that
-     talks to it.
-   - **Library/metadata/stream-resolution plane**: a standard **Subsonic REST
-     API** client (`ping`, `getArtists`, `getAlbumList2`, `search3`,
-     `getPlaylists`, `getPlaylist`, `getCoverArt`, `stream`, etc.) is used to
-     browse Navidrome's catalog and construct authenticated `stream.view`
-     URLs. Those URLs are handed to the MPD daemon to enqueue/play — MPD
-     itself fetches and decodes the remote HTTP stream; no audio decoding
-     happens in Python.
-   - This directly satisfies "build out the mpd source" (real MPD protocol
-     control) and "Navidrome + Subsonic API" (real Subsonic library/stream
-     resolution) simultaneously, without a speculative dual-backend
-     abstraction (not a Principle IV/YAGNI violation — both protocols are
-     used for genuinely distinct concerns, not as interchangeable
-     alternatives to each other).
-2. **Playback locus (locked)**: The Pi plays the audio. It does so via the
-   external MPD daemon (not via Python-side decoding, and not via "remote
-   control of another device" — Navidrome/Subsonic has no Spotify-Connect-like
-   remote-device-control capability to piggyback on).
-3. **Browse scope (locked)**: This feature is **transport + browse**, not
-   transport-only. It must add Navidrome library browse/search (artists,
-   albums, songs, playlists) via the Subsonic client, plus corresponding
-   backend endpoints and frontend views/screens — not just make the `Source`
-   transport methods work.
-4. **Server-agnostic boundary (locked)**: Agnosticism applies on **two
-   independent axes**, each kept strictly generic (no server-specific
-   extensions assumed as load-bearing):
-   - The **MPD control protocol** is standard and inherently player-agnostic
-     (it's not Navidrome-specific at all).
-   - The **Subsonic API usage** is restricted to the **strict, standard
-     Subsonic REST API surface** (not Navidrome-only extensions), so the
-     library/browse/stream-resolution client works unmodified against any
-     Subsonic-compliant server (Navidrome, Airsonic, Gonic, etc.), even
-     though Navidrome is the concrete server used for development/testing.
+**Root cause (confirmed by direct reproduction, not just code reading):**
+`backend/web/app.js` calls `render(h(App), document.getElementById("app"))`.
+Preact does not clear the `#app` container first. `backend/web/index.html`
+ships a static placeholder inside `#app`:
 
-## Explicitly Deferred / Open (NOT yet decided — for upcoming spec/plan work)
+```html
+<div id="app">
+  <main class="loading-shell" aria-live="polite">
+    <p class="eyebrow">Countertop Streamer</p>
+    <h1>Listening for playback...</h1>
+  </main>
+</div>
+```
 
-- Exact new backend endpoint shapes for Navidrome browse/search (whether to
-  mirror the existing `/api/spotify/*` pattern with a parallel `/api/subsonic/*`
-  (or similarly named) surface, or to introduce a more generalized/shared
-  browse abstraction now that a second provider exists) — a real design
-  decision for Phase 3/5, not resolved in Discovery.
-  Existing `Browse`/`library-view.js`/`search-view.js` remain fully
-  Spotify-specific as of this snapshot; whether/how they are refactored to
-  share code with the new Navidrome browse surface is open.
-- Exact Settings field names/shape for Navidrome/Subsonic connection config
-  (base URL, auth strategy — Subsonic supports both legacy cleartext/MD5-token
-  `password`/`token`+`salt` auth; which to use, and how credentials are
-  validated/secured in `.env`, following the `SPOTIFY_CLIENT_ID`/`SOLOIST_WS`
-  pattern in `app/config.py`) — not yet decided.
-- How the adapter maps Subsonic/MPD state into `NowPlaying` (e.g. art_url
-  proxying akin to `/art/spotify`'s `SpotifyArtworkProxy`, since Subsonic
-  `getCoverArt` requires authenticated requests and raw Navidrome URLs should
-  not be exposed directly to the frontend) — to be designed, not decided.
-- Whether/how MPD daemon unavailability (not yet started, wrong host, or the
-  network-reachable Navidrome being down) is surfaced through the existing
-  health/status mechanism (Principle VII) — to be specified.
-- Exact UI/navigation shape for the new library/browse screens (new nav
-  entry vs. extending existing Library/Search views) — implementation detail
-  for planning, not decided in Discovery.
-- MPD daemon host/port discovery and whether it is assumed loopback-only
-  (like Soloist) or LAN-reachable — relevant because a real MPD daemon driven
-  by remote Subsonic stream URLs may reasonably run on the same Pi (loopback)
-  while Navidrome itself is remote (LAN) — not yet decided.
+After Preact mounts, `#app` ends up with **two children**: the live
+`.app-shell` tree AND the original `.loading-shell` `<main>`, which is never
+removed. This was verified directly with a headless-browser check: after full
+hydration, `document.getElementById("app").children.length === 2`,
+`.loading-shell` was still present, and `document.body.scrollHeight` (1499px)
+was roughly double `window.innerHeight` (720px) because `.loading-shell` is
+styled `min-height: 100vh; display: grid; place-content: center;`
+(`backend/web/app.css` ~line 84).
 
-## Phase 3 Definition (2026-11-10)
+This single bug explains what the user reported as two separate problems:
+1. The literal text the user remembered as "Waiting for playback" is actually
+   `"Listening for playback..."` in `index.html`'s static placeholder. The
+   user confirmed it visibly persists below the fold on Home and Now Playing,
+   sometimes requiring a manual scroll to reach the real UI.
+2. The "wake on touch doesn't work" report: the user confirmed (explicit
+   answer: "Yes, that explains it") that what they were tapping and perceiving
+   as a stuck/unresponsive "clock"/waiting screen was actually this dead
+   static `.loading-shell` node, which has zero event handlers and therefore
+   can never respond to touch — not a failure in the real idle/dim-view wake
+   logic.
 
-Phase 3 is complete on GPT-5.6 (Terra). The authoritative feature
-specification is `specs/008-mpd-navidrome-playback/spec.md`, and
-`.specify/feature.json` points to that directory. The specification records:
+**What does NOT need fixing**: The actual idle/dim/wake implementation
+(`backend/web/hooks/use-idle-mode.js`, `backend/web/helpers/idle-helpers.js`,
+`backend/web/views/idle-overlay-view.js`, the `.dim-view` CSS in `app.css`)
+was exercised directly and already works correctly:
+- The existing Playwright test `"five-minute idle view consumes the first
+  pointer and keyboard wake"` in `backend/web/tests/now-playing.spec.js`
+  passes against both the dev source tree and the esbuild production bundle
+  (`COUNTERTOP_WEB_ASSET_ROOT=dist`).
+- `.dim-view` CSS (`position: fixed; z-index: 10; inset: 0;`) has no stacking
+  or ancestor transform/filter conflicts introduced by 007-premium-ui; no
+  `transform`/`filter`/`will-change` was added to `html`/`body`/`#app` that
+  would break fixed positioning.
+- The 007-premium-ui diff (`git show 7ac6a87`) only touched `app.css`,
+  `now-playing-view.js` (added `.ambient-art`/`.now-playing-scrim`, both
+  `pointer-events: none`), `verify-release.mjs`/`.test.js`, and
+  `now-playing.spec.js`/spec docs — it did not touch `app.js`,
+  `use-idle-mode.js`, `idle-helpers.js`, or `idle-overlay-view.js`. So the bug
+  pre-dates 007-premium-ui; it has existed since `app.js`/`index.html` were
+  first written in `002-now-playing-touch-ui` and was never caught because
+  existing tests assert specific elements are visible, never that stray
+  extra content is absent.
 
-- Real MPD protocol control as the local Pi playback plane; the external MPD
-  daemon remains out of scope for provisioning or audio decoding.
-- Strict standard Subsonic REST usage for server health, catalog browse/search,
-  artwork, and stream resolution. No Navidrome-only extension is required.
-- Local-library browsing and track selection in addition to generic transport,
-  while preserving source-agnostic Hub/control behavior and existing
-  Spotify/AirPlay operation.
-- Same-origin artwork and backend-only handling of all server credentials,
-  auth material, authenticated stream URLs, and upstream error bodies.
-- Mock-only test requirements for external I/O, graceful dependency failure
-  and recovery, plus source-asset/built-asset browser coverage and the existing
-  approved frontend size limits.
+**Required fix (locked, not yet designed in detail — Phase 3/5 territory)**:
+The initial Preact mount must result in the static boot placeholder being
+fully removed/replaced the instant the app renders, in every view,
+permanently, for the life of the session — not just visually covered. This
+is the complete scope of "remove 'Waiting for playback' [actually 'Listening
+for playback...'] from all views": once the mount bug is fixed, the
+placeholder only ever exists for the brief pre-hydration instant and never
+appears again, which satisfies the user's requirement. The literal placeholder
+text itself does not need to be reworded; the user's objection was its
+persistence in views, not its wording.
 
-The specification deliberately retains these implementation decisions for
-Phase 4 clarification and Phase 5 planning: public API shape and whether
-existing Spotify-specific browse code should be generalized; configuration
-field names and authentication representation; exact mapping from MPD status
-to `NowPlaying`; health/reconnection presentation; UI navigation layout; and
-MPD host/port validation.
+The user also agreed (second clarifying answer) that real-hardware wake
+verification (per constitution Principle I: automated tests are not a
+substitute for manual hardware checks) remains appropriate as a Phase 7
+acceptance step, even though no code change to the wake/dim logic itself is
+expected.
 
-## Phase 4 Clarification (2026-11-10)
+### B. Home view redesign + navigation reorder (new frontend UI on top of 008)
 
-Phase 4 is complete on GPT-5.6 (Sol) at greater than 90% confidence. Five
-high-impact decisions were integrated into
-`specs/008-mpd-navidrome-playback/spec.md`:
+All of the following were explicitly confirmed:
 
-- Selecting a track replaces MPD's queue with the visible album or playlist
-  context and starts the selected track; a standalone result creates a
-  one-track queue.
-- Subsonic requests use salted-token authentication only, with a fresh random
-  salt and token derived from the backend-only configured password for every
-  request.
-- MPD is a loopback-only control endpoint running on the Countertop Pi;
-  non-loopback MPD configuration is rejected.
-- A Subsonic server may use HTTP only on loopback or private-network
-  addresses; all other hosts require HTTPS before credentials are sent.
-- MPD is authoritative for live transport fields, while mapped Subsonic data
-  supplies display metadata and artwork; available MPD tags are the fallback.
+1. **"Now Playing" widget on Home** (new; does not replace the existing full
+   Now Playing view, which is untouched):
+   - Read-only summary only: art thumbnail, track/artist, and playback state.
+   - Tapping/activating it navigates to the full Now Playing view (`"view" =
+     "now-playing"`) for actual control. No play/pause or other transport
+     controls are duplicated on the Home widget itself.
+   - Must reflect whichever source is currently `active_source` per the
+     existing source-agnostic Hub/`usePlaybackConnection` state
+     (`conn.playback`), consistent with Principle II/III — the widget must not
+     branch on source identity, only render the generic `NowPlaying` shape
+     already used by `now-playing-view.js`.
 
-Public API route names, shared browse-component boundaries, concrete settings
-field names, retry/backoff parameters, and UI navigation layout remain Phase 5
-design decisions because they do not alter the clarified behavior or
-acceptance criteria.
+2. **List of selectable available sources on Home** (new):
+   - Enumerates the configured/available playback sources: Spotify, AirPlay,
+     and Local (MPD/Subsonic), consistent with existing availability signals
+     (`conn.spotifyAvailable`, `conn.localAvailability` from
+     `use-playback-connection.js`'s `/api/health` polling; AirPlay currently
+     has no explicit per-source availability flag in `/api/health` as of this
+     snapshot — Phase 5 planning must decide whether/how to surface AirPlay
+     availability here, e.g. extending the health payload, or treating it as
+     always-available/unknown).
+   - Tapping a source **navigates to that source's existing browse view**
+     (e.g. tapping "Local" opens the Local library screen; tapping "Spotify"
+     opens the existing Spotify Library/Search surface). It does **not**
+     itself switch the Hub's active/arbitration source — arbitration remains
+     purely state-driven per Principle II/existing `Hub` behavior, unchanged.
+   - This list must remain source-agnostic in the UI layer: no special-casing
+     beyond what each source's existing browse entry point already is.
 
-## Phase State
+3. **Remove "Playlists" from Home**: the existing `homePlaylists`
+   collection/section in `backend/web/views/home-view.js` and its supporting
+   state/fetch in `backend/web/hooks/use-browse-collections.js`
+   (`homePlaylists`, `retryHomePlaylists`, the `/api/spotify/playlists` call
+   gated on `view === "home"`) must be removed from the Home view. (Playlists
+   remain reachable elsewhere, e.g. the existing Library view's "Playlists"
+   tab — this item is specifically about removing the Home-page section, not
+   playlists functionality generally.)
 
-Phase 1 anchor is complete: `constitution.md` (v1.1.0) was read and its
-Immutable Laws were acknowledged for this feature.
+4. **Keep "Recently played" on Home, but indicate source per track**:
+   - Keep the existing `recent` collection/section and its retry/loading/
+     empty/unavailable states (`collectionSection` in
+     `backend/web/views/shared.js`) structurally as-is.
+   - Add a small per-card source badge/icon to each recently-played item
+     (user's selected option: "Small badge/icon per card", not a text label
+     and not grouped-by-source sections). Exact visual treatment is a Phase 5
+     design decision; the functional requirement is that each recently-played
+     item visibly indicates which source it came from.
+   - Note: "recently played" today (`/api/spotify/recent`) is Spotify-only;
+     this item's scope requires recently-played to be (or become) a
+     source-labeled list across sources, since a per-item "source" badge is
+     meaningless if the data is always Spotify. Phase 3/5 must decide how
+     recently-played data for non-Spotify sources (e.g. Local/MPD) is
+     sourced — this is explicitly open, not resolved in Discovery.
 
-Phase 2 Discovery is complete: intent was explicitly confirmed with the user,
-including the MPD-daemon-as-player plus Subsonic-as-library architecture.
+5. **Navigation reorder and new default view**:
+   - Current order in `backend/web/app.js`'s `VIEWS` constant:
+     `["now-playing", "home", "library", "search", "local"]`.
+   - New required order: **Home first**, then the remaining views in their
+     existing relative order: `["home", "now-playing", "library", "search",
+     "local"]`. The user did not request any other reordering among the
+     non-Home tabs.
+   - **Home becomes the default/initial view**: `App`'s `useState("now-playing")`
+     for `view` must become `useState("home")`.
 
-Phase 3 Definition is complete: `specs/008-mpd-navidrome-playback/spec.md`
-defines the functional scope and measurable success criteria.
+## Explicitly out of scope / unchanged
 
-Phase 4 Clarification is complete at 94% confidence: all implementation-
-shaping functional and security ambiguities identified within the five-question
-limit are resolved in the specification.
+- No changes to the Hub's source-agnostic arbitration logic
+  (`backend/app/hub.py`) — selecting a source from Home's list is navigation
+  only, not an arbitration override.
+- No changes to the generic `/api/control/{cmd}` transport endpoint or its
+  capability-gating.
+- No changes to 008's already-implemented MPD/Subsonic backend or Local
+  browse frontend beyond what's needed to surface a "Local" entry in the new
+  Home source list and (if decided in Phase 5) contribute to a source-labeled
+  recently-played list.
+- No change to the full Now Playing view's own layout/controls (007-premium-ui
+  styling stays as-is); the new Home widget is additive, read-only, and
+  separate.
+- No rewording of the one-time boot placeholder text itself — only its
+  persistence past initial mount is being fixed.
 
-## Phase 5 Plan and Tasks (2026-11-10)
+## Explicitly deferred / open for Phase 3 (Definition) and Phase 5 (Plan)
 
-Phase 5 is complete on GPT-5.6 (Terra). Its executable source of truth is
-`specs/008-mpd-navidrome-playback/plan.md` and
-`specs/008-mpd-navidrome-playback/tasks.md`, with research and design artifacts
-at `research.md`, `data-model.md`, `contracts/ui-rendering.md`, and
-`quickstart.md`.
+- Exact technical approach for the mount fix (e.g. clearing `#app.innerHTML`
+  before `render()`, passing an explicit empty mount target, or another
+  Preact-idiomatic approach) — implementation detail, not decided here.
+- How AirPlay's availability is determined/surfaced for the Home source list,
+  given `/api/health` currently has no explicit AirPlay availability field.
+- How recently-played is sourced/labeled across multiple playback sources
+  (today it's Spotify-only via `/api/spotify/recent`) to make a meaningful
+  per-track source badge.
+- Exact visual/markup design of the Now Playing widget and the source list
+  (card vs row layout, icons used per source, placement order on the Home
+  page relative to Recently Played).
+- Whether the Home source list's "unavailable" sources are shown (disabled/
+  grayed, per Principle VII's existing unavailable-state pattern) or hidden
+  entirely — not decided in Discovery.
 
-- The plan chooses `python-mpd2`, isolated behind `MpdSource` with threaded
-  protocol work and reconnect monitoring, while retaining the existing generic
-  Hub and control endpoint.
-- A new backend-only `SubsonicClient` uses only standard endpoints and fresh
-  salted-token authentication for every request. Settings enforce loopback MPD
-  and the clarified Subsonic HTTP/TLS policy.
-- `LocalBrowse` and `/api/local/*` deliberately remain parallel to the
-  Spotify-specific browse layer; sharing is limited to matching UI primitives,
-  avoiding a premature provider abstraction.
-- Local selections replace MPD's queue using resolved backend-only stream URLs;
-  MPD supplies transport truth, and mapped catalog data with same-origin
-  artwork supplies display data.
-- The 51 dependency-ordered tasks require red-green-refactor test slices,
-  mock-only external I/O, source/built-asset browser checks, secret-safety
-  assertions, and existing immutable production size limits.
+## Key files referenced during Discovery (for Phase 3/5 re-indexing)
 
-## Phase 6 Analyze and Remediation (2026-11-10)
+- `backend/web/app.js` — `VIEWS` array, `useState("now-playing")` default,
+  `render(h(App), document.getElementById("app"))` mount call.
+- `backend/web/index.html` — static `.loading-shell` / "Listening for
+  playback..." placeholder inside `#app`.
+- `backend/web/app.css` — `.loading-shell` (~line 84, `min-height: 100vh`),
+  `.dim-view`/`.wake-prompt`/`.clock` (~lines 893-917, confirmed unaffected by
+  007-premium-ui).
+- `backend/web/views/home-view.js` — current Home view (`recent`,
+  `homePlaylists` sections) to be redesigned.
+- `backend/web/hooks/use-browse-collections.js` — `recent`/`homePlaylists`
+  state and fetch logic; `homePlaylists`-related code to be removed.
+- `backend/web/views/navigation-view.js` — generic, data-driven nav button
+  renderer; no changes needed beyond the `VIEWS` ordering passed into it from
+  `app.js`.
+- `backend/web/hooks/use-playback-connection.js` — `conn.spotifyAvailable`,
+  `conn.localAvailability`, `conn.playback` (source of truth for the new Home
+  Now Playing widget and source list availability).
+- `backend/web/hooks/use-idle-mode.js`, `backend/web/helpers/idle-helpers.js`,
+  `backend/web/views/idle-overlay-view.js` — existing, working wake/dim logic;
+  read but not expected to change.
+- `backend/web/tests/now-playing.spec.js` — existing idle-wake Playwright test
+  (passes today); new tests must assert the `.loading-shell` placeholder is
+  actually removed from the DOM after mount (a gap in current test coverage
+  that let this bug go unnoticed).
+- `specs/008-mpd-navidrome-playback/` — prior feature's spec/plan/tasks,
+  relevant for the Local source's shape (`/api/local/*`, `LocalBrowse`) that
+  the new Home source list and (possibly) recently-played must account for.
 
-Phase 6 is complete on Claude Sonnet 5. The repo-local `speckit-analyze` skill
-ran its strictly read-only cross-artifact review of `spec.md`, `plan.md`,
-`tasks.md`, and `constitution.md` (v1.1.0) and reported zero CRITICAL/HIGH
-findings and four LOW-severity findings. This phase then applied the
-remediation itself, as a distinct step owned by Phase 6 rather than by the
-read-only sub-skill:
+## Phase 3 Definition Record
 
-- **Terminology drift (I1)**: Retitled `spec.md` ("MPD Navidrome Playback" →
-  "MPD + Standard Subsonic Playback") and its User Story 1 heading ("Play
-  Navidrome Music Locally" → "Play Local Subsonic Music"); mirrored both
-  changes in `tasks.md`'s title and Phase 3 heading, so no artifact title
-  implies a Navidrome-specific (rather than standard-Subsonic-generic)
-  feature. Remaining "Navidrome" mentions are the original user-input quote
-  and explicit "Navidrome-only extensions forbidden" genericity statements,
-  which are correct as written.
-- **Underspecified FR-013 coverage (U1)**: Strengthened T013 in `tasks.md` to
-  explicitly assert `/api/local/play` never returns a stream URL or any
-  proxied/streamed audio payload, tying the test directly to FR-013 (no audio
-  decoding or media proxying in Python).
-- **FR-011/FR-012 process-rule coverage (C1)**: Informational only; these are
-  cross-cutting process requirements already enforced structurally by every
-  task's test-first/mock-only directive. No edit required.
-- **Task-phrasing inconsistency (F1)**: Annotated T036 in `tasks.md` to note
-  `hub.py` is already fully source-agnostic, so the task may legitimately be
-  a no-op; implementers must not add source-identity branching just to force
-  a change.
+- Created active feature directory
+  `specs/009-home-redesign-wake-fix/`, including `spec.md` and the completed
+  specification-quality checklist at `checklists/requirements.md`.
+- Updated `.specify/feature.json` to point to the new feature directory.
+- The specification preserves the Phase 2 locked scope: remove the persistent
+  boot placeholder after the live application mounts; make Home the first and
+  default view; add a read-only active-playback summary; add source navigation;
+  retain recently played with per-card source attribution; and remove playlists
+  only from Home.
+- No clarification markers were retained. The following reasonable defaults
+  resolve the prior open questions:
+  - AirPlay remains visible as a configured source. Until it supplies a
+    dedicated browse destination, it is visibly unavailable for browsing and
+    is not presented as a working content destination.
+  - Home combines recently played tracks from each supported source that
+    supplies listening history. Sources without history contribute no
+    fabricated entries; every displayed card has accurate compact source
+    attribution.
+  - Unavailable configured sources remain visible with an unavailable state,
+    preserving existing graceful-degradation conventions.
+- The specification explicitly excludes Hub arbitration changes, generic
+  transport changes, redesigning the full Now Playing controls, rewording the
+  boot text, and removing playlists outside Home.
+- Constitution v1.1.0 remains applicable: write tests before behavior changes,
+  retain source-agnostic transport and presentation behavior, use mocked
+  external I/O, preserve graceful degraded states, and verify production asset
+  size/build output plus the physical kiosk wake behavior.
 
-No constitution violations were found. PAR-002's frozen byte limits
-(33,971/12,455 raw/gzip JS; 15,622/4,135 raw/gzip CSS) were confirmed to match
-the current `backend/web/tests/verify-release.test.js` baseline exactly, and
-all 16 functional/production requirements (FR-001 through FR-013, PAR-001
-through PAR-003) map to at least one task after remediation.
+## Phase 4 Clarification Record
 
-**Phase 6 confidence score: 97% (GO).** This meets the ≥90% threshold required
-to proceed to Phase 7 without looping back to Phase 4/5.
+Five implementation-significant ambiguities were resolved and encoded directly
+in `specs/009-home-redesign-wake-fix/spec.md`:
+
+1. Home recent history merges Spotify API history with Local and AirPlay tracks
+   observed during the current backend session. Local/AirPlay observations do
+   not require persistence across backend restarts.
+2. Recent entries retain source-specific replay capability: Spotify and Local
+   entries replay through their originating source; AirPlay entries are
+   explicitly read-only because the appliance cannot recreate an external
+   sender's stream.
+3. Home source destinations are deterministic: Spotify opens Library, Local
+   opens Local, and AirPlay has no browse destination.
+4. Every playback event remains distinct, including repeated plays. The merged
+   collection is timestamped, sorted newest-first, and limited to the newest 30
+   events overall.
+5. Spotify and Local source rows are actionable only while their existing
+   health signals report available. AirPlay remains visible as "Playback only"
+   and disabled for browsing; it is not mislabeled as unavailable for playback.
+
+The clarification pass also grounded feasibility in the current code:
+`Browse.recent()` currently discards Spotify's `played_at`, browser
+normalization has no source/timestamp/replay fields, and Home replay currently
+routes every card through Spotify. Phase 5 must therefore design a normalized
+recent-event contract and backend session-history aggregation rather than
+applying a display-only badge patch. The exact in-memory component, playback
+transition boundary, route shape, and visual markup remain planning decisions,
+not unresolved product intent.
+
+Clarification confidence is above 90%. No Hub arbitration, generic transport,
+idle/wake implementation, or persistent datastore expansion was authorized.
 
 ## Next Phase
 
-Phase 7 Implement requires a **new session** on **GPT-5.6 (Sol)** and the
-user issuing `/speckit.implement`. Bootstrap from this snapshot (Phase 6
-confidence score: 97%, recorded above and in `tasks.md`), the constitution,
-and `specs/008-mpd-navidrome-playback/plan.md`/`tasks.md` as the strict
-implementation manifest. Use `tasks.md` to track "Code Reality" after each
-major implementation block.
+Phase 5 (Plan and Tasks) requires a **new session** on **GPT-5.6 (Terra)**.
+Bootstrap from this snapshot, `.specify/memory/constitution.md`, and
+`specs/009-home-redesign-wake-fix/spec.md`, then run `/speckit.plan` followed by
+`/speckit.tasks` without expanding the clarified scope.
