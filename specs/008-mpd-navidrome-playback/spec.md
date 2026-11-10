@@ -1,4 +1,4 @@
-# Feature Specification: MPD Navidrome Playback
+# Feature Specification: MPD + Standard Subsonic Playback
 
 **Feature Branch**: `008-mpd-navidrome-playback`  
 **Created**: 2026-11-10  
@@ -17,7 +17,7 @@
 
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - Play Navidrome Music Locally (Priority: P1)
+### User Story 1 - Play Local Subsonic Music (Priority: P1)
 
 As a listener, I can choose a song from my Subsonic-compatible music server and
 have the Countertop device play it through its locally provisioned MPD daemon,

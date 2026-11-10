@@ -195,9 +195,33 @@ Phase 4 Clarification is complete at 94% confidence: all implementation-
 shaping functional and security ambiguities identified within the five-question
 limit are resolved in the specification.
 
+## Phase 5 Plan and Tasks (2026-11-10)
+
+Phase 5 is complete on GPT-5.6 (Terra). Its executable source of truth is
+`specs/008-mpd-navidrome-playback/plan.md` and
+`specs/008-mpd-navidrome-playback/tasks.md`, with research and design artifacts
+at `research.md`, `data-model.md`, `contracts/ui-rendering.md`, and
+`quickstart.md`.
+
+- The plan chooses `python-mpd2`, isolated behind `MpdSource` with threaded
+  protocol work and reconnect monitoring, while retaining the existing generic
+  Hub and control endpoint.
+- A new backend-only `SubsonicClient` uses only standard endpoints and fresh
+  salted-token authentication for every request. Settings enforce loopback MPD
+  and the clarified Subsonic HTTP/TLS policy.
+- `LocalBrowse` and `/api/local/*` deliberately remain parallel to the
+  Spotify-specific browse layer; sharing is limited to matching UI primitives,
+  avoiding a premature provider abstraction.
+- Local selections replace MPD's queue using resolved backend-only stream URLs;
+  MPD supplies transport truth, and mapped catalog data with same-origin
+  artwork supplies display data.
+- The 51 dependency-ordered tasks require red-green-refactor test slices,
+  mock-only external I/O, source/built-asset browser checks, secret-safety
+  assertions, and existing immutable production size limits.
+
 ## Next Phase
 
-Phase 5 Plan requires a new session on **GPT-5.6 (Terra)** and explicit user
-confirmation to proceed. Bootstrap from this snapshot,
-`specs/008-mpd-navidrome-playback/spec.md`, and the constitution, then run
-`/speckit.plan`; do not begin implementation in that session.
+Phase 6 Analyze requires a **new session** on **Claude Sonnet 5** and explicit
+confirmation to proceed. Bootstrap from this snapshot, the constitution, and
+the feature plan/tasks, then run `/speckit.analyze`. Do not begin
+implementation in that session.
