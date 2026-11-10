@@ -1,228 +1,203 @@
-# Context Snapshot — Premium Audiophile UI Aesthetic
-
-**Feature intent:** Replace the current warm/paper light theme across the
-Countertop Streamer Preact touch UI with a premium, dark, "audiophile"
-aesthetic driven by CSS custom-property tokens (colors, typography, spacing),
-plus a redesigned Now Playing layout/scrubber/transport-control treatment, per
-Constitution v1.1.0.
+# Context Snapshot — MPD/Subsonic (Navidrome) Source Adapter
 
 ## User Intent
 
-Start a new Spec-Kit feature. The prior `006-esbuild-production-build`
-feature is complete and no longer active; its conversation-specific context
-has been purged from this file per explicit user instruction. Its artifacts
-remain on disk at `specs/006-esbuild-production-build/` as a historical
-record (not deleted), consistent with how `005-frontend-separation-concerns`
-was retired previously.
+Build out the currently-stubbed `mpd` source (`backend/app/sources/mpd.py`,
+`MpdSource(Source)`, `name = "mpd"`) into a working audio source for a media
+server running Navidrome + the Subsonic API. The user's preference is a
+server-agnostic client; the exact boundary of that agnosticism was resolved
+during Discovery (see below), not assumed.
 
-This feature is purely a frontend presentation/CSS-architecture change. It
-does not add new backend endpoints, data fields, or source-adapter behavior.
+The prior `007-premium-ui` feature has been retired from `.specify/memory/`.
+Its historical artifacts remain under `specs/007-premium-ui/` unless
+explicitly removed later; they are not the active source of truth for this
+feature.
 
-## Vibe Brief (verbatim intent from user, as design direction — not literal spec text)
+## Codebase Grounding (established during Discovery)
 
-1. **Core Visual & Aesthetic Philosophy**
-   - Palette: true-black base (`#070709`), frosted panels
-     (`rgba(20, 20, 26, 0.65)`), subtle borders (`rgba(255, 255, 255, 0.08)`),
-     high-contrast white text (`#f1f5f9`), muted secondary text (`#94a3b8`),
-     signature cool-blue accent (`#38bdf8`) with soft glow
-     (`rgba(56, 189, 248, 0.15)`).
-   - Typography: sans-serif hierarchy for editorial metadata (title, artist,
-     album, labels), monospace strictly for all numeric/time/stream-spec
-     values to avoid layout jitter.
-   - Atmosphere: immersive ambient background derived from the current
-     track's album artwork, heavily blurred and darkened (approximated —
-     see Technical Constraints below).
-2. **Layout & Spatial Hierarchy**
-   - Asymmetrical landscape split layout optimized for kiosk displays
-     (1024x600 / 1280x800): left column = square album art (12px rounded
-     corners, subtle vignette overlay) with a lower badge row; right column =
-     vertical stack of track metadata, a high-precision progress scrubber
-     with live time codes, and transport controls.
-3. **UI Components & Interaction States**
-   - Scrubber: linear track with gradient fill (`#38bdf8` → `#818cf8`) and a
-     glowing thumb; current time (left), center label, total duration
-     (right).
-   - Transport controls: minimalist SVG icons, hover scale (`1.05`), active
-     color shifts.
-   - Primary Play/Pause: elevated circular button (`64x64px`, solid white
-     background, dark icon), heightened hover scale and shadow bloom.
+- `app/sources/base.py` defines the `Source` ABC: `start(publish)` is
+  abstract; `play/pause/next/prev/seek/set_volume` default to raising
+  `UnsupportedOperation` and are overridden per-adapter. `NowPlaying` is a
+  frozen dataclass with `source, state, title, artist, album, art_url,
+  position_ms, duration_ms, volume, can` (capability flags normalized to the
+  fixed `CAPABILITY_KEYS` = play/pause/next/prev/seek/volume).
+- `SoloistSource` (`app/sources/soloist.py`, `name = "spotify"`) is a pure
+  remote-control adapter: it holds a WebSocket to an already-running external
+  "Soloist" daemon that itself owns real Spotify Connect playback. It does
+  not decode or play audio in Python.
+- `AirPlaySource` (`app/sources/airplay.py`, `name = "airplay"`) has **zero**
+  transport capabilities (all `False`); it only tails the `shairport-sync`
+  metadata pipe for display purposes. `pause()` crudely restarts the
+  `shairport-sync` systemd unit. Real decode/output happens entirely inside
+  `shairport-sync`, outside this codebase.
+- `Hub` (`app/hub.py`) arbitrates among sources purely by `NowPlaying.state`
+  transitions (whichever source starts `playing` becomes `active_source`,
+  prior active source is asked to `pause()`); it is already fully
+  source-agnostic and requires no changes for a new source.
+- `app/main.py` wires sources from `Settings` in `create_app`'s lifespan
+  (`SoloistSource(settings.soloist_ws)`, `AirPlaySource(...)`, `MpdSource()`)
+  and exposes capability-gated `/api/control/{cmd}` generically — also
+  requires no hub/control-endpoint changes for a new source.
+- Browse/library/search (`app/browse.py`, `/api/spotify/*` endpoints, and the
+  frontend `library-view.js`/`search-view.js`/`collection-detail-view.js`,
+  specs 003/004) are **entirely Spotify-specific** today: Spotify URIs,
+  Spotify-shaped normalization, Spotify-only endpoints. There is no existing
+  generic browse abstraction, only a generic transport abstraction
+  (Principle II currently only covers transport, not browse).
+- `Settings` (`app/config.py`) is a `pydantic-settings` `BaseSettings` reading
+  `.env`; existing secret/URL fields (`SPOTIFY_CLIENT_ID`, `SOLOIST_WS` with
+  a loopback-only validator) are the established pattern for adding new
+  Navidrome/Subsonic connection settings (base URL, username, password/token).
+  `SOLOIST_WS` enforces loopback via `ipaddress`/`urlparse`; Navidrome will
+  typically be a LAN host, not loopback, so a new (non-loopback-restricted)
+  validation pattern is needed for its URL, per Principle VI's intent (secrets
+  never logged/exposed) without reusing the loopback-only check verbatim.
 
-## Technical Constraints Established During Discovery
+## Discovery Findings (intent locked with user)
 
-- **Scope is CSS/visual only for this feature.** `NowPlaying` today (see
-  `backend/app/sources/base.py` `NowPlaying` dataclass) carries only
-  `source`, `state`, `title`, `artist`, `album`, `art_url`, `position_ms`,
-  `duration_ms` — no format/codec, sample rate, bit depth, or release year.
-  **Do not add these fields to the spec or imply they exist.** The stream-spec
-  badge row and "Year" metadata called out in the vibe brief are explicitly
-  **out of scope**: no hardcoded/placeholder fake data, and no new backend
-  plumbing in this feature. The badge row concept may be deferred to a future
-  feature once real format/sample-rate/bit-depth/year data is available from
-  a source adapter. The existing real, available fields (source label via
-  `source-badge`, title/artist/album) remain in scope for restyling.
-- **Redesign scope is app-wide.** The new dark/frosted token system
-  (colors, typography) replaces the current light "paper" theme consistently
-  across every view: Now Playing, Home, Library/browse, Search, Collection
-  Detail, and the Idle/dim overlay. The new **asymmetrical split layout**,
-  scrubber, and transport-control treatment described in the brief apply
-  specifically to the **Now Playing** screen; other screens adopt the new
-  tokens/typography but keep their existing structural layouts (card grids,
-  detail headers, etc.) restyled to match, not rebuilt wholesale.
-- **Fonts — system stack only, no new dependencies/assets.** Per
-  Constitution Principle V (resource budget, no runtime CDNs), Inter and
-  JetBrains Mono are **not** added as font files or npm packages. Approved
-  CSS font-family token values:
-  - Sans ("Inter-like"): `-apple-system, BlinkMacSystemFont, "Segoe UI",
-    Roboto, Helvetica, Arial, sans-serif`
-  - Mono ("JetBrains Mono-like", used for all numeric/time values):
-    `ui-monospace, "Cascadia Code", "Roboto Mono", Consolas, monospace`
-- **Ambient background — cheap approximation, not literal `blur(80px)`.**
-  Render a small (~64px) scaled-down copy of the current album art, apply a
-  modest blur (~20-24px) to that small box, then CSS `transform: scale()` it
-  up to fill the background area, layered under a dark overlay/gradient for
-  contrast. This avoids running an expensive large-radius blur filter over a
-  full-size/full-viewport layer on the Raspberry Pi 3B+ GPU, per Constitution
-  Principle V.
-- Preserve Constitution v1.1.0 in full: test-first development with mocked
-  external I/O (Principle I), source-agnostic transport controls (Principle
-  II), layered separation of concerns (Principle III), DRY/YAGNI (Principle
-  IV), the Pi 3B+/1GB resource budget and esbuild production-build discipline
-  already established by feature 006 (Principle V — this feature's CSS/markup
-  changes flow through the existing esbuild pipeline and are subject to its
-  size-budget gate), and same-origin artwork/secret handling (Principle VI).
-- This feature does not reopen or modify the esbuild build pipeline itself
-  (006 is complete); it only changes the CSS/markup content that pipeline
-  bundles. Any resulting change to production JS/CSS size baselines
-  established in 006 must be re-measured and documented, not silently
-  ignored.
+1. **Protocol identity resolution (locked)**: Do not implement the literal
+   MPD wire protocol as a *replacement* for Subsonic, and do not implement
+   Subsonic as a replacement for MPD. Instead, compose both for distinct
+   concerns:
+   - **Control/playback plane**: a real **MPD daemon** is the actual local
+     audio player on the Pi, controlled via the **MPD wire protocol** (e.g.
+     `python-mpd2` or equivalent) for `play/pause/next/prev/seek/volume`.
+     Provisioning/running that MPD daemon itself is treated like
+     `shairport-sync`/Soloist: an already-provisioned external service,
+     **out of scope for this repository's code** (Phase 0/1 boundary per the
+     constitution's preamble). This repo only writes the Python client that
+     talks to it.
+   - **Library/metadata/stream-resolution plane**: a standard **Subsonic REST
+     API** client (`ping`, `getArtists`, `getAlbumList2`, `search3`,
+     `getPlaylists`, `getPlaylist`, `getCoverArt`, `stream`, etc.) is used to
+     browse Navidrome's catalog and construct authenticated `stream.view`
+     URLs. Those URLs are handed to the MPD daemon to enqueue/play — MPD
+     itself fetches and decodes the remote HTTP stream; no audio decoding
+     happens in Python.
+   - This directly satisfies "build out the mpd source" (real MPD protocol
+     control) and "Navidrome + Subsonic API" (real Subsonic library/stream
+     resolution) simultaneously, without a speculative dual-backend
+     abstraction (not a Principle IV/YAGNI violation — both protocols are
+     used for genuinely distinct concerns, not as interchangeable
+     alternatives to each other).
+2. **Playback locus (locked)**: The Pi plays the audio. It does so via the
+   external MPD daemon (not via Python-side decoding, and not via "remote
+   control of another device" — Navidrome/Subsonic has no Spotify-Connect-like
+   remote-device-control capability to piggyback on).
+3. **Browse scope (locked)**: This feature is **transport + browse**, not
+   transport-only. It must add Navidrome library browse/search (artists,
+   albums, songs, playlists) via the Subsonic client, plus corresponding
+   backend endpoints and frontend views/screens — not just make the `Source`
+   transport methods work.
+4. **Server-agnostic boundary (locked)**: Agnosticism applies on **two
+   independent axes**, each kept strictly generic (no server-specific
+   extensions assumed as load-bearing):
+   - The **MPD control protocol** is standard and inherently player-agnostic
+     (it's not Navidrome-specific at all).
+   - The **Subsonic API usage** is restricted to the **strict, standard
+     Subsonic REST API surface** (not Navidrome-only extensions), so the
+     library/browse/stream-resolution client works unmodified against any
+     Subsonic-compliant server (Navidrome, Airsonic, Gonic, etc.), even
+     though Navidrome is the concrete server used for development/testing.
 
-## Intent Lock (confirmed with user)
+## Explicitly Deferred / Open (NOT yet decided — for upcoming spec/plan work)
 
-1. Metadata scope: do not include unsupported stream-spec/year fields in the
-   spec; restyle only real, currently-available data.
-2. Redesign scope: new tokens/typography app-wide; new split-layout/scrubber
-   treatment on Now Playing specifically.
-3. Fonts: approved system font stacks as listed above (no new assets).
-4. Ambient background: approved small-scaled-blur approximation as described
-   above.
+- Exact new backend endpoint shapes for Navidrome browse/search (whether to
+  mirror the existing `/api/spotify/*` pattern with a parallel `/api/subsonic/*`
+  (or similarly named) surface, or to introduce a more generalized/shared
+  browse abstraction now that a second provider exists) — a real design
+  decision for Phase 3/5, not resolved in Discovery.
+  Existing `Browse`/`library-view.js`/`search-view.js` remain fully
+  Spotify-specific as of this snapshot; whether/how they are refactored to
+  share code with the new Navidrome browse surface is open.
+- Exact Settings field names/shape for Navidrome/Subsonic connection config
+  (base URL, auth strategy — Subsonic supports both legacy cleartext/MD5-token
+  `password`/`token`+`salt` auth; which to use, and how credentials are
+  validated/secured in `.env`, following the `SPOTIFY_CLIENT_ID`/`SOLOIST_WS`
+  pattern in `app/config.py`) — not yet decided.
+- How the adapter maps Subsonic/MPD state into `NowPlaying` (e.g. art_url
+  proxying akin to `/art/spotify`'s `SpotifyArtworkProxy`, since Subsonic
+  `getCoverArt` requires authenticated requests and raw Navidrome URLs should
+  not be exposed directly to the frontend) — to be designed, not decided.
+- Whether/how MPD daemon unavailability (not yet started, wrong host, or the
+  network-reachable Navidrome being down) is surfaced through the existing
+  health/status mechanism (Principle VII) — to be specified.
+- Exact UI/navigation shape for the new library/browse screens (new nav
+  entry vs. extending existing Library/Search views) — implementation detail
+  for planning, not decided in Discovery.
+- MPD daemon host/port discovery and whether it is assumed loopback-only
+  (like Soloist) or LAN-reachable — relevant because a real MPD daemon driven
+  by remote Subsonic stream URLs may reasonably run on the same Pi (loopback)
+  while Navidrome itself is remote (LAN) — not yet decided.
 
-## Explicitly Deferred / Open (NOT decided in Discovery)
+## Phase 3 Definition (2026-11-10)
 
-- Exact token naming conventions/CSS custom-property structure (e.g. a
-  `:root` token layer vs. per-component variables) — implementation detail
-  for planning.
-- Exact production size-budget re-baseline numbers (depends on final CSS
-  output; to be measured during planning/implementation per Principle V).
+Phase 3 is complete on GPT-5.6 (Terra). The authoritative feature
+specification is `specs/008-mpd-navidrome-playback/spec.md`, and
+`.specify/feature.json` points to that directory. The specification records:
+
+- Real MPD protocol control as the local Pi playback plane; the external MPD
+  daemon remains out of scope for provisioning or audio decoding.
+- Strict standard Subsonic REST usage for server health, catalog browse/search,
+  artwork, and stream resolution. No Navidrome-only extension is required.
+- Local-library browsing and track selection in addition to generic transport,
+  while preserving source-agnostic Hub/control behavior and existing
+  Spotify/AirPlay operation.
+- Same-origin artwork and backend-only handling of all server credentials,
+  auth material, authenticated stream URLs, and upstream error bodies.
+- Mock-only test requirements for external I/O, graceful dependency failure
+  and recovery, plus source-asset/built-asset browser coverage and the existing
+  approved frontend size limits.
+
+The specification deliberately retains these implementation decisions for
+Phase 4 clarification and Phase 5 planning: public API shape and whether
+existing Spotify-specific browse code should be generalized; configuration
+field names and authentication representation; exact mapping from MPD status
+to `NowPlaying`; health/reconnection presentation; UI navigation layout; and
+MPD host/port validation.
+
+## Phase 4 Clarification (2026-11-10)
+
+Phase 4 is complete on GPT-5.6 (Sol) at greater than 90% confidence. Five
+high-impact decisions were integrated into
+`specs/008-mpd-navidrome-playback/spec.md`:
+
+- Selecting a track replaces MPD's queue with the visible album or playlist
+  context and starts the selected track; a standalone result creates a
+  one-track queue.
+- Subsonic requests use salted-token authentication only, with a fresh random
+  salt and token derived from the backend-only configured password for every
+  request.
+- MPD is a loopback-only control endpoint running on the Countertop Pi;
+  non-loopback MPD configuration is rejected.
+- A Subsonic server may use HTTP only on loopback or private-network
+  addresses; all other hosts require HTTPS before credentials are sent.
+- MPD is authoritative for live transport fields, while mapped Subsonic data
+  supplies display metadata and artwork; available MPD tags are the fallback.
+
+Public API route names, shared browse-component boundaries, concrete settings
+field names, retry/backoff parameters, and UI navigation layout remain Phase 5
+design decisions because they do not alter the clarified behavior or
+acceptance criteria.
 
 ## Phase State
 
 Phase 1 anchor is complete: `constitution.md` (v1.1.0) was read and its
-Immutable Laws acknowledged for this feature. Phase 2 Discovery is complete:
-intent was explicitly confirmed with the user (see Intent Lock above).
-Phase 3 Definition is complete: `specs/007-premium-ui/spec.md` defines the
-user journeys, functional requirements, production-asset requirements,
-measurable outcomes, assumptions, and scope boundaries. Its quality checklist
-at `specs/007-premium-ui/checklists/requirements.md` passes with no
-clarification markers.
+Immutable Laws were acknowledged for this feature.
 
-Phase 3 decisions made from established reasonable defaults:
+Phase 2 Discovery is complete: intent was explicitly confirmed with the user,
+including the MPD-daemon-as-player plus Subsonic-as-library architecture.
 
-- The idle/dim overlay adopts the shared dark palette while preserving its
-  existing dimmed purpose and behavior.
-- Non-essential motion supports the user's reduced-motion preference.
-- Foreground content must meet WCAG AA contrast over supported artwork and
-  backgrounds; this is a design target, not a separate compliance
-  certification.
+Phase 3 Definition is complete: `specs/008-mpd-navidrome-playback/spec.md`
+defines the functional scope and measurable success criteria.
 
-Phase 4 Investigation is complete with clarity confidence above 90%. The user
-confirmed these testable constraints, now encoded in
-`specs/007-premium-ui/spec.md`:
-
-- The no-overlap/no-clipping acceptance gate covers 800x480, 1024x600, and
-  1280x800 landscape kiosk resolutions.
-- Every interactive control provides a minimum 44x44 CSS-pixel touch target.
-- Automated WCAG AA verification covers worst-case light and dark artwork
-  fixtures so contrast does not depend on favorable cover art.
-- `prefers-reduced-motion: reduce` disables non-essential animation and
-  transitions while immediate, perceptible control-state feedback remains.
-
-## Phase 5 Planning Decisions
-
-Phase 5 planning and task generation are complete for
-`specs/007-premium-ui/`. `plan.md`, `tasks.md`, and linked `research.md`,
-`data-model.md`, `contracts/ui-rendering.md`, and `quickstart.md` are the
-implementation design source of truth.
-
-- The existing `backend/web/app.css` remains the single app-wide style
-  boundary. It will expose semantic root-level tokens for the dark/frosted
-  palette, approved system sans/mono stacks, spacing, geometry, contrast, and
-  reduced-motion behavior.
-- `backend/web/views/now-playing-view.js` may add only presentation markup for
-  the asymmetric screen, decorative ambient artwork, and a timeline label. It
-  preserves existing normalized playback data, native range semantics,
-  `data-testid="seek"`, accessible labels, fallback strings, and
-  capability-based transport controls.
-- Ambient art is a decorative duplicate of the existing same-origin `art_url`,
-  rendered at a small source size, modestly blurred, then scaled behind dark
-  overlays. It is omitted for missing/failed art; no full-viewport large-radius
-  blur, canvas processing, proxy route, or new artwork data is allowed.
-- The existing mocked Playwright suite is the frontend test boundary. It will
-  gain light/dark art, supported-kiosk-resolution, contrast, touch target,
-  stable-time, and reduced-motion assertions and must pass for both source and
-  esbuild-built assets.
-- `npm run verify:release` remains mandatory. Current checked-in limits are JS
-  33,659 raw / 12,365 gzip bytes and CSS 11,512 raw / 3,271 gzip bytes. Any
-  post-change limit adjustment must be measured, explicitly justified, and
-  tested; it cannot be silently ignored.
-
-## Phase 6 Verification (`/speckit-analyze`) — Complete
-
-The repo-local `speckit-analyze` skill ran a read-only cross-artifact review of
-`spec.md`, `plan.md`, `tasks.md`, and `constitution.md` v1.1.0. Findings and
-the remediation applied directly to `plan.md`/`tasks.md` (owned by this Phase
-6 step, per the spec-kit skill's remediation contract):
-
-- **E1 (HIGH, Coverage Gap)**: SC-003 requires automated WCAG AA contrast
-  checks across every main view's normal/loading/empty/unavailable states, not
-  just Now Playing, but only T008 (Now Playing) exercised the reusable
-  contrast assertions from T002. **Remediated**: added `T013a` to
-  `tasks.md` (Phase 4/US2) to apply those reusable assertions to Home,
-  Library, Search, Collection Detail, and idle states; T018 now re-runs
-  T013a's assertions.
-- **C1 (MEDIUM, Constitution Alignment, Principle V)**: `plan.md` did not state
-  expected memory/CPU impact for the new decorative blurred/scaled ambient-art
-  `<img>` and app-wide CSS change. **Remediated**: added an "Expected
-  Memory/CPU Impact" note to `plan.md`'s Technical Context stating the impact
-  is negligible (small-image CSS blur, no new network/polling/caches) and that
-  any regression surfaced by `verify:release`/manual kiosk review must be
-  recorded and justified there.
-- **D1 (LOW, Terminology Drift)**: "idle display" (spec.md) vs. "idle
-  overlay"/"dim-overlay" (plan.md, tasks.md, `idle-overlay-view.js`).
-  **Remediated**: added a terminology note to `plan.md`'s Project Structure
-  section and clarified T017 in `tasks.md` that both terms name the same
-  component.
-- **D2 (LOW, Task Parallelism Note)**: `[P]` tasks T002/T003, T008/T009,
-  T013/T014, T019/T020 all edit the same `now-playing.spec.js` file.
-  **Remediated**: added an explicit note to `tasks.md`'s Parallel
-  Opportunities section that this is safe only because each task appends an
-  independent, non-overlapping test block, and such tasks should be
-  sequenced instead if that can't be kept.
-
-No CRITICAL findings (no constitution MUST-principle violation, no missing
-core artifact, no zero-coverage requirement blocking baseline functionality).
-Requirement/success-criteria coverage is 100%/86%-full-plus-one-partial
-pre-remediation, fully closed post-remediation.
-
-**GO/NO-GO**: GO. **Confidence: 95%** post-remediation (all HIGH/MEDIUM/LOW
-findings resolved directly in `plan.md`/`tasks.md`; remaining 5% reflects
-normal implementation-time risk inherent to any CSS/browser-test work, not an
-open spec-kit gap).
+Phase 4 Clarification is complete at 94% confidence: all implementation-
+shaping functional and security ambiguities identified within the five-question
+limit are resolved in the specification.
 
 ## Next Phase
 
-Phase 7 Execution (`/speckit.implement`) requires a **new session** on
-**GPT-5.6 (Sol)**. `tasks.md` (including remediated `T013a`) and `plan.md`
-(including the Principle V impact note and terminology clarification) are the
-implementation manifest; `context_snapshot.md` (this file) records the Phase
-6 confidence score of 95% (≥90% threshold met). Use `plan.md` as a strict
-manifest — do not modify files it does not list.
+Phase 5 Plan requires a new session on **GPT-5.6 (Terra)** and explicit user
+confirmation to proceed. Bootstrap from this snapshot,
+`specs/008-mpd-navidrome-playback/spec.md`, and the constitution, then run
+`/speckit.plan`; do not begin implementation in that session.
