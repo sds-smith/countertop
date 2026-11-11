@@ -75,10 +75,10 @@ them from mocked tests.
 | Source browser tests | PASS with one flaky retry | Home order/navigation tests passed; the full run had 30 passed, 1 skipped, and an unrelated Local playback timeout that passed immediately when retried |
 | Generated-asset browser tests | PASS | `npm run test:e2e:production`: 32 passed, including Home ordering |
 | Release gate | BLOCKED by pre-existing baseline overage | JavaScript: 45,213 raw / 15,077 gzip; CSS: 18,326 raw / 4,586 gzip |
-| Reboot 1: one daemon, loopback listener, Local playback | Pending operator verification | Record service/process/listener result without secrets |
-| Reboot 2: one daemon, loopback listener, Local playback | Pending operator verification | Record service/process/listener result without secrets |
-| Reboot 3: one daemon, loopback listener, Local playback | Pending operator verification | Record service/process/listener result without secrets |
-| Spotify/AirPlay switching through shared output | Pending operator verification | Record `wpctl`/bounded journal diagnosis only if needed |
+| Reboot 1: one daemon, loopback listener, Local playback | PASS | Operator confirmed one `127.0.0.1:6600` MPD listener and successful Local playback |
+| Reboot 2: one daemon, loopback listener, Local playback | PASS | Operator confirmed one `127.0.0.1:6600` MPD listener and successful Local playback |
+| Reboot 3: one daemon, loopback listener, Local playback | PASS | Operator confirmed one `127.0.0.1:6600` MPD listener and successful Local playback |
+| Spotify/AirPlay switching through shared output | PASS | Operator confirmed Local, Spotify, and AirPlay switching without a device-busy failure |
 
 The release measurements exceed the frozen 33,971/12,455 JavaScript and
 15,622/4,135 CSS limits. A clean build from `HEAD`, before this feature's

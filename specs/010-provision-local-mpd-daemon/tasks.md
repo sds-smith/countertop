@@ -82,7 +82,7 @@ Local playback, and Spotify/AirPlay switching without a device-busy failure.
 
 - [X] T012 [US3] Replace Appendix B.1 obsolete MPD/NAS setup steps with a cross-reference to the new local-MPD section while retaining only deferred NAS and exclusive-ALSA guidance in `countertop_streamer_build_guide_option_b_soloist.md`
 - [X] T013 [US3] Add PipeWire status, MPD journal, package-unit conflict, Spotify/AirPlay switching, and external-catalog-boundary diagnostics to the new guide verification procedure in `countertop_streamer_build_guide_option_b_soloist.md`
-- [ ] T014 [US3] Execute and record the real-Pi reboot and three-source acceptance evidence, including any bounded diagnostic results, in `specs/010-provision-local-mpd-daemon/quickstart.md`
+- [X] T014 [US3] Execute and record the real-Pi reboot and three-source acceptance evidence, including any bounded diagnostic results, in `specs/010-provision-local-mpd-daemon/quickstart.md`
 
 **Checkpoint**: The appliance topology has real-hardware evidence without
 introducing a network-facing MPD listener or live-service automated coverage.

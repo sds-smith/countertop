@@ -99,7 +99,7 @@ change is the existing frontend helper and its regression coverage.
 ## Implementation Status
 
 Phase 7 implemented the planned guide, helper, and regression-test changes.
-Unit tests and generated-asset browser tests pass. Real-Pi acceptance remains
-operator-owned, and the production size gate remains blocked because both the
-feature build and a clean `HEAD` build produce the same outputs above the
-frozen limits; see `quickstart.md` for exact evidence.
+Unit tests, generated-asset browser tests, and three-reboot real-Pi acceptance
+pass. The production size gate remains blocked because both the feature build
+and a clean `HEAD` build produce the same outputs above the frozen limits; see
+`quickstart.md` for exact evidence.
