@@ -115,5 +115,10 @@ test("production bundle includes boot replacement and Home workflows", async () 
   assert.match(javascript, /Open Now Playing/);
   assert.match(javascript, /\/api\/home\/recent/);
   assert.match(javascript, /Playback only/);
+  assert.match(
+    javascript,
+    /id:"spotify".*id:"local".*id:"airplay"/,
+    "production Home sources must remain ordered Spotify, Local, AirPlay",
+  );
   assert.doesNotMatch(javascript, /sourceMappingURL/);
 });

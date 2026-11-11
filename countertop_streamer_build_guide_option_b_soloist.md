@@ -519,11 +519,156 @@ On your iPhone, play Pandora, tap the AirPlay icon in the app or Control Center,
 
 > **VERIFY:** Debian-style packages may run `shairport-sync` with its own default config or as a different user. Because it now runs as you, the metadata pipe in `/tmp` is owned by your user, which is what the backend needs. If `shairport-sync` cannot open the audio device, try `output_device = "pipewire"` or check `aplay -L | grep -i pipewire`.
 
-### 1.9 Both sources share the DAC through PipeWire
+### 1.9 Provision local MPD through PipeWire
 
-PipeWire mixes the Soloist and `shairport-sync` streams, so neither blocks the other and there is no "device busy" error. That also means both could play at once, so the Phase 2 backend decides which source is active and pauses the other. When you add hi-res local playback later (MPD from a NAS), see Appendix B for the exclusive-DAC tradeoff.
+Run MPD as the same appliance user that owns PipeWire, Soloist,
+`shairport-sync`, and Countertop. Do not run the package-managed system daemon:
+it cannot reliably join this user's PipeWire session and a second daemon could
+compete for port 6600.
 
-### 1.10 Confirm metadata from AirPlay
+Install MPD, then stop, disable, and mask both package units before creating
+the user service:
+
+```bash
+sudo apt update
+sudo apt install -y mpd
+sudo systemctl stop mpd.service mpd.socket
+sudo systemctl disable mpd.service mpd.socket
+sudo systemctl mask mpd.service mpd.socket
+
+install -d -m 0755 \
+  ~/.config/mpd \
+  ~/.local/share/mpd/music \
+  ~/.local/share/mpd/playlists \
+  ~/.local/state/mpd
+nano ~/.config/mpd/mpd.conf
+```
+
+Paste this configuration:
+
+```conf
+music_directory     "~/.local/share/mpd/music"
+playlist_directory  "~/.local/share/mpd/playlists"
+db_file             "~/.local/share/mpd/database"
+log_file            "~/.local/state/mpd/mpd.log"
+pid_file            "~/.local/state/mpd/pid"
+state_file          "~/.local/state/mpd/state"
+sticker_file        "~/.local/share/mpd/sticker.sql"
+
+bind_to_address     "127.0.0.1"
+port                "6600"
+auto_update         "no"
+
+audio_output {
+    type            "pulse"
+    name            "Countertop PipeWire"
+    mixer_type      "software"
+}
+```
+
+The empty `music_directory` is intentional. Countertop's existing external
+Subsonic-compatible catalog supplies stream URLs to MPD; this procedure does
+not install a catalog server or change its credentials or network topology.
+MPD must remain loopback-only because its protocol is unauthenticated.
+
+Create the systemd user unit:
+
+```bash
+nano ~/.config/systemd/user/mpd.service
+```
+
+```ini
+[Unit]
+Description=Countertop local MPD
+After=pipewire.service pipewire-pulse.service wireplumber.service
+Wants=pipewire.service pipewire-pulse.service wireplumber.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/mpd --no-daemon %h/.config/mpd/mpd.conf
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+```
+
+Section 1.5 already enables linger for this appliance user, so its
+`default.target` starts without an interactive login:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now mpd.service
+systemctl --user status mpd.service --no-pager
+```
+
+#### Real-hardware verification
+
+These checks run on the representative Pi; they are not automated application
+tests and do not replace the mocked test suite.
+
+1. Reboot without logging in, reconnect after boot, and confirm the audio
+   session and MPD user service started:
+
+   ```bash
+   sudo reboot
+   # Reconnect after boot as the appliance user.
+   systemctl --user status pipewire pipewire-pulse wireplumber mpd --no-pager
+   pgrep -a mpd
+   test "$(pgrep -cx mpd)" -eq 1
+   ```
+
+2. Confirm the package units cannot start and exactly one loopback listener
+   owns port 6600. The `is-enabled` checks should print `masked`, both
+   `is-active` checks should print `inactive`, and `ss` must show
+   `127.0.0.1:6600`, never `0.0.0.0:6600`, `[::]:6600`, or a LAN address.
+
+   ```bash
+   systemctl is-enabled mpd.service mpd.socket
+   systemctl is-active mpd.service mpd.socket
+   ss -ltnp | grep ':6600'
+   ```
+
+3. Check the existing backend health response, then use Countertop's Local
+   screen to select one track from the existing external catalog. Confirm the
+   existing Subsonic stream-queue handoff starts playback through MPD:
+
+   ```bash
+   curl -fsS http://127.0.0.1:8000/api/health
+   wpctl status
+   ```
+
+4. Play Local, Spotify, and AirPlay in turn. Confirm all three appear on the
+   shared PipeWire output and no source reports a device-busy error.
+
+If any check fails, keep diagnosis bounded to the existing topology:
+
+```bash
+systemctl --user status pipewire pipewire-pulse wireplumber mpd --no-pager
+journalctl --user -u mpd -b --no-pager
+systemctl status mpd.service mpd.socket --no-pager
+ss -ltnp | grep ':6600'
+wpctl status
+```
+
+An inactive or failed PipeWire service explains Pulse-output failures. An
+unmasked or active package unit explains a second daemon or listener conflict.
+If MPD is healthy but Local catalog browsing or stream queueing fails, inspect
+the existing Countertop service and external catalog availability; do not put
+catalog credentials in MPD or change the catalog topology here.
+
+Repeat the reboot, single-daemon, loopback-listener, Local playback, and
+source-switching checks three times and record the non-secret evidence as
+described in the feature quickstart.
+
+### 1.10 All sources share the DAC through PipeWire
+
+PipeWire mixes the Soloist, `shairport-sync`, and MPD streams, so none blocks
+another with a "device busy" error. That also means sources could play at once,
+so the Phase 2 backend decides which source is active and pauses the other.
+See Appendix B for the deferred NAS and exclusive-DAC tradeoff.
+
+### 1.11 Confirm metadata from AirPlay
 
 ```bash
 timeout 10 cat /tmp/shairport-sync-metadata | head -c 1500
@@ -533,12 +678,12 @@ ls -l /tmp/shairport-sync-metadata
 - While Pandora plays over AirPlay you should see XML-like `<item>...</item>` entries with hex type and code fields and base64 data (title, artist, album, cover art).
 - The pipe should be owned by your user, which lets the backend read it with no extra permissions.
 
-### 1.11 Reboot and go/no-go check
+### 1.12 Reboot and go/no-go check
 
 ```bash
 sudo reboot
 # after boot, with no one logged in:
-systemctl --user status soloist shairport-sync pipewire wireplumber --no-pager
+systemctl --user status soloist shairport-sync mpd pipewire pipewire-pulse wireplumber --no-pager
 free -m
 ```
 
@@ -559,6 +704,7 @@ pw-top                 # xruns should stay near zero
 - [ ] `wpctl status` shows `BossDAC` as the default sink, and Soloist and AirPlay both play through it.
 - [ ] Soloist survives a reboot, shows as a Spotify Connect device, and `soloist ctl status` works.
 - [ ] Pandora plays via AirPlay and the metadata pipe shows title and artist.
+- [ ] Exactly one MPD daemon survives a reboot, listens only on `127.0.0.1:6600`, and Local playback works through the existing external catalog.
 - [ ] The weekly update timer exists and a manual run of the update script succeeds.
 - [ ] With no UI yet, memory use is comfortable (aim for several hundred MB free) and xruns are rare.
 
@@ -1669,13 +1815,18 @@ free -m; df -h
 
 ## Appendix B: Future work
 
-### B.1 Adding the NAS (MPD) source
+### B.1 Deferred NAS and exclusive-ALSA options
 
-1. Set up the NAS share and mount it read-only with systemd automount so boot never hangs if the NAS sleeps: add `x-systemd.automount,x-systemd.idle-timeout=60,_netdev,ro` options in `/etc/fstab`.
-2. Install MPD and point it at the mount: `sudo apt install mpd`; set `music_directory`.
-3. Install `python-mpd2` in the backend venv and implement `MpdSource` against the `Source` interface (status, play, pause, next, seek, volume, library browse, cover art).
-4. Register it in `main.py` with `hub.register(MpdSource())`.
-5. Add a Library tab for local music in the UI.
+The local MPD daemon and existing Local application behavior are provisioned
+in section 1.9. A NAS mount is not required for the external-catalog
+stream-queue flow documented there.
+
+NAS-backed files remain deferred. If added later, mount the share read-only
+with systemd automount so boot never hangs if the NAS sleeps; suitable
+`/etc/fstab` options include
+`x-systemd.automount,x-systemd.idle-timeout=60,_netdev,ro`. Then point the
+existing user MPD service's `music_directory` at that mount and re-run the
+section 1.9 checks.
 
 > **CAUTION:** PipeWire tradeoff for hi-res: with PipeWire in the path, MPD playing through it is resampled to the graph clock and mixed, which is fine for CD-quality files but not bit-perfect. For true bit-perfect or higher-than-48 kHz playback, MPD needs exclusive ALSA access to the DAC, which means PipeWire must release it first (it suspends idle sinks after a short time). Plan for the backend to pause Spotify and AirPlay, wait for the sink to idle, then let MPD open the hardware device directly. This is one place Option A (ALSA/dmix) is simpler.
 

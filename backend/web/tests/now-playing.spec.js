@@ -485,6 +485,11 @@ test("Home source rows navigate without issuing playback controls", async ({
 }) => {
   const mock = await openWithMocks(page, { startOnHome: true });
 
+  await expect(page.locator(".home-source-row strong")).toHaveText([
+    "Spotify",
+    "Local",
+    "AirPlay",
+  ]);
   await expect(page.getByRole("button", { name: /Browse Spotify/ })).toBeEnabled();
   await expect(page.getByRole("button", { name: /Browse Local/ })).toBeEnabled();
   await expect(
@@ -516,6 +521,11 @@ test("Home keeps unavailable and playback-only sources visible but disabled", as
     ],
   });
 
+  await expect(page.locator(".home-source-row strong")).toHaveText([
+    "Spotify",
+    "Local",
+    "AirPlay",
+  ]);
   await expect(
     page.getByRole("button", { name: "Spotify, Unavailable" }),
   ).toBeDisabled();

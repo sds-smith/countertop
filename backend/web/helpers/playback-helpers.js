@@ -19,18 +19,18 @@ export function deriveHomeSources(spotifyAvailable, localAvailability) {
       enabled: spotifyAvailable === true,
     },
     {
-      id: "airplay",
-      label: SOURCE_LABELS.airplay,
-      availability: "playback-only",
-      destination: null,
-      enabled: false,
-    },
-    {
       id: "local",
       label: SOURCE_LABELS.mpd,
       availability: localAvailability === "available" ? "available" : "unavailable",
       destination: "local",
       enabled: localAvailability === "available",
+    },
+    {
+      id: "airplay",
+      label: SOURCE_LABELS.airplay,
+      availability: "playback-only",
+      destination: null,
+      enabled: false,
     },
   ];
 }
