@@ -6,8 +6,6 @@ import {
   failCollectionRequest,
   normalizeBrowseItems,
   normalizeHomeRecent,
-  normalizeSearchQuery,
-  normalizeSearchResponse,
 } from "../helpers/browse-helpers.js";
 
 function newCollection() {
@@ -19,15 +17,8 @@ export function useBrowseCollections({ view, setView }) {
   const [libraryTab, setLibraryTab] = useState("playlists");
   const [libraryPlaylists, setLibraryPlaylists] = useState(newCollection);
   const [albums, setAlbums] = useState(newCollection);
-  const [searchDraft, setSearchDraft] = useState("");
-  const [searchState, setSearchState] = useState({
-    status: "idle",
-    groups: null,
-    query: null,
-  });
   const [actionMessage, setActionMessage] = useState("");
   const [queueNotice, setQueueNotice] = useState("");
-  const searchRequestRef = useRef(0);
   const queueTimerRef = useRef(null);
 
   useEffect(() => () => clearTimeout(queueTimerRef.current), []);
@@ -119,32 +110,6 @@ export function useBrowseCollections({ view, setView }) {
     }
   };
 
-  const setSearch = (status, groups, query) =>
-    setSearchState({ status, groups, query, message: null });
-
-  const submitSearch = async (event, retryQuery = null) => {
-    event?.preventDefault();
-    const query = normalizeSearchQuery(retryQuery ?? searchDraft);
-    if (!query) {
-      setSearchState((state) => ({ ...state, message: "Enter a search phrase." }));
-      return;
-    }
-    setSearch("loading", null, query);
-    const requestId = searchRequestRef.current + 1;
-    searchRequestRef.current = requestId;
-    try {
-      const response = await fetch(
-        `/api/spotify/search?q=${encodeURIComponent(query)}`,
-      );
-      if (!response.ok) throw new Error("search unavailable");
-      const groups = normalizeSearchResponse(await response.json());
-      if (groups === null) throw new Error("invalid search response");
-      if (requestId === searchRequestRef.current) setSearch("success", groups, query);
-    } catch {
-      if (requestId === searchRequestRef.current) setSearch("unavailable", null, query);
-    }
-  };
-
   return {
     recent,
     retryRecent: () => load("/api/home/recent", setRecent, normalizeHomeRecent),
@@ -153,14 +118,10 @@ export function useBrowseCollections({ view, setView }) {
     libraryPlaylists,
     albums,
     retryLibraryCollection: () => load(libraryPath, librarySetter),
-    searchDraft,
-    setSearchDraft,
-    searchState,
     actionMessage,
     setActionMessage,
     queueNotice,
     performAction,
     replayRecent,
-    submitSearch,
   };
 }

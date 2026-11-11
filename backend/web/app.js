@@ -13,7 +13,6 @@ import { idleOverlayView } from "./views/idle-overlay-view.js";
 import { navigationView } from "./views/navigation-view.js";
 import { homeView } from "./views/home-view.js";
 import { libraryView, localLibraryView } from "./views/library-view.js";
-import { localSearchView, searchView } from "./views/search-view.js";
 import {
   collectionDetailView,
   localCollectionDetailView,
@@ -22,8 +21,7 @@ import {
 const VIEWS = [
   ["home", "Home"],
   ["now-playing", "Now Playing"],
-  ["library", "Library"],
-  ["search", "Search"],
+  ["library", "Spotify"],
   ["local", "Local"],
 ];
 
@@ -93,9 +91,7 @@ function App() {
         localAvailable: conn.localAvailability === "available",
       }),
     view === "library" && libraryView(browseProps),
-    view === "search" && searchView(browseProps),
     view === "local" && local.screen === "library" && localLibraryView(local),
-    view === "local" && local.screen === "search" && localSearchView(local),
     view === "local" && local.screen === "detail" && localCollectionDetailView(local),
     view === "detail" &&
       collectionDetailView(

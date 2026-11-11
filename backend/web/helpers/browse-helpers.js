@@ -98,10 +98,6 @@ export function normalizeHomeRecent(value) {
   });
 }
 
-export function normalizeSearchQuery(value) {
-  return typeof value === "string" ? value.trim() : "";
-}
-
 export function normalizeBrowseItems(value) {
   if (!Array.isArray(value)) return null;
   return value
@@ -122,17 +118,6 @@ export function normalizeBrowseItems(value) {
       subtitle: typeof item.subtitle === "string" ? item.subtitle : null,
       image: normalizeBrowseImage(item.image),
     }));
-}
-
-export function normalizeSearchResponse(value) {
-  if (!value || typeof value !== "object") return null;
-  const groups = {};
-  for (const key of ["tracks", "albums", "playlists"]) {
-    const items = normalizeBrowseItems(value[key]);
-    if (items === null) return null;
-    groups[key] = items.slice(0, 10);
-  }
-  return groups;
 }
 
 export function beginCollectionRequest(collection, request) {

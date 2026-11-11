@@ -122,3 +122,17 @@ test("production bundle includes boot replacement and Home workflows", async () 
   );
   assert.doesNotMatch(javascript, /sourceMappingURL/);
 });
+
+test("production bundle exposes only the reduced browse navigation", async () => {
+  const webRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+  await buildProduction({ webRoot });
+  const javascript = await readFile(path.join(webRoot, "dist", "app.js"), "utf8");
+
+  assert.match(
+    javascript,
+    /\[\["home","Home"\],\["now-playing","Now Playing"\],\["library","Spotify"\],\["local","Local"\]\]/,
+  );
+  assert.doesNotMatch(javascript, /\/api\/spotify\/search/);
+  assert.doesNotMatch(javascript, /\/api\/local\/search/);
+  assert.doesNotMatch(javascript, /Search local|Search music/);
+});

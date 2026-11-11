@@ -287,7 +287,7 @@ async function openWithMocks(page, options = {}) {
   };
 }
 
-test("browses, searches, and plays local music through same-origin contracts", async ({
+test("browses and plays local music through same-origin contracts", async ({
   page,
 }) => {
   const album = {
@@ -309,9 +309,6 @@ test("browses, searches, and plays local music through same-origin contracts", a
   const mocks = await openWithMocks(page, {
     local: {
       "GET /api/local/albums": { body: { items: [album] } },
-      "GET /api/local/search": {
-        body: { artists: [], albums: [album], songs: [song], playlists: [] },
-      },
       "GET /api/local/collections/album/album-1": {
         body: { collection: album, items: [song], next_offset: null },
       },
@@ -323,13 +320,10 @@ test("browses, searches, and plays local music through same-origin contracts", a
   await expect(page.getByRole("heading", { name: "Local Library" })).toBeVisible();
   await expect(page.getByText("Blue")).toBeVisible();
   await expect(page.locator('img[src="/art/local/cover-1"]')).toBeVisible();
+  await expect(page.getByRole("button", { name: "Search local" })).toHaveCount(0);
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Search local" }).click();
-  await page.getByLabel("Search local music").fill("blue");
-  await page.getByRole("search").getByRole("button", { name: "Search" }).click();
-  await expect(page.getByRole("button", { name: "All I Want" })).toBeVisible();
-
-  await page.getByRole("button", { name: "Blue" }).click();
+  await page.getByRole("button", { name: "Open" }).click();
   await expect(page.getByRole("heading", { name: "Blue" })).toBeVisible();
   await page.getByRole("button", { name: "Play All I Want" }).click();
   sendState(mocks.sockets[0], {
@@ -446,7 +440,10 @@ test("live mount removes the boot placeholder and starts with ordered Home navig
     .getByRole("navigation", { name: "Primary navigation" })
     .getByRole("button")
     .allTextContents();
-  expect(labels).toEqual(["Home", "Now Playing", "Library", "Search", "Local"]);
+  expect(labels).toEqual(["Home", "Now Playing", "Spotify", "Local"]);
+  await expect(page.getByRole("button", { name: "Search", exact: true })).toHaveCount(
+    0,
+  );
   await expect(page.getByRole("button", { name: "Home", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
@@ -838,24 +835,6 @@ test("premium theme keeps every view and recovery state readable", async ({ page
         { body: [browseItems.playlist] },
       ],
       "GET /api/spotify/albums": { body: [] },
-      "GET /api/spotify/search": [
-        { status: 503, body: { detail: "hidden" } },
-        {
-          body: {
-            tracks: [browseItems.track],
-            albums: [browseItems.album],
-            playlists: [browseItems.playlist],
-          },
-        },
-        { body: { tracks: [], albums: [], playlists: [] } },
-        {
-          body: {
-            tracks: [browseItems.track],
-            albums: [browseItems.album],
-            playlists: [browseItems.playlist],
-          },
-        },
-      ],
       "GET /api/spotify/collections/playlist/p": [
         { delay: 250, status: 503, body: { detail: "hidden" } },
         { body: playlistPage },
@@ -869,7 +848,7 @@ test("premium theme keeps every view and recovery state readable", async ({ page
   await expectContrast(page.getByText("Loading recently played..."));
   await expectContrast(page.getByText("No recently played found."));
 
-  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: "Spotify", exact: true }).click();
   await expectContrast(page.getByRole("heading", { name: "Library" }));
   await expectContrast(page.getByText("Playlists are unavailable."));
   await page.getByRole("button", { name: "Retry playlists" }).click();
@@ -877,19 +856,7 @@ test("premium theme keeps every view and recovery state readable", async ({ page
   await page.getByRole("tab", { name: "Albums" }).click();
   await expectContrast(page.getByText("No albums found."));
 
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  const input = page.getByRole("searchbox", { name: "Search music" });
-  await input.fill("Kitchen");
-  await page.getByRole("button", { name: "Submit search" }).click();
-  await expectContrast(page.getByText("Search is unavailable."));
-  await page.getByRole("button", { name: "Retry search" }).click();
-  await expectContrast(page.getByRole("heading", { name: "Playlists" }));
-  await input.fill("No matches");
-  await page.getByRole("button", { name: "Submit search" }).click();
-  await expectContrast(page.getByText("No matches found."));
-
-  await input.fill("Kitchen");
-  await page.getByRole("button", { name: "Submit search" }).click();
+  await page.getByRole("tab", { name: "Playlists" }).click();
   await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
   await expectContrast(page.getByText("Loading tracks..."));
   await expectContrast(page.getByText("This collection is unavailable."));
@@ -928,7 +895,7 @@ test("premium browse, detail, and idle controls expose clear interaction states"
       .evaluate((element) => getComputedStyle(element).outlineStyle),
   ).not.toBe("none");
 
-  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: "Spotify", exact: true }).click();
   const selectedTab = page.getByRole("tab", { name: "Playlists" });
   await expect(selectedTab).toHaveAttribute("aria-selected", "true");
   await expectTouchTarget(selectedTab);
@@ -1044,7 +1011,7 @@ test("renders initial state, authoritative replacement, progress, and safe fallb
   await expect(page.getByRole("heading", { name: "Hard Sun" })).toBeVisible();
   expect(Date.now() - started).toBeLessThan(3_000);
   await expect(page.getByText("Eddie Vedder")).toBeVisible();
-  await expect(page.getByText("Spotify", { exact: true })).toBeVisible();
+  await expect(page.locator(".source-badge", { hasText: "Spotify" })).toBeVisible();
   await expect(page.getByTestId("art-placeholder")).toBeVisible();
 
   const initialProgress = Number(await page.getByTestId("seek").inputValue());
@@ -1223,7 +1190,7 @@ test("Home retries recent failures and returns to live playback", async ({ page 
   await expect(page.getByRole("heading", { name: "Still Live" })).toBeVisible();
 });
 
-test("Library lazily loads tabs, retries only the selected collection, and plays cards", async ({
+test("Spotify lazily loads tabs, retries only the selected collection, and plays cards", async ({
   page,
 }) => {
   const mock = await openWithMocks(page, {
@@ -1236,7 +1203,7 @@ test("Library lazily loads tabs, retries only the selected collection, and plays
     },
   });
 
-  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Spotify" }).click();
   await expect(page.getByRole("tab", { name: "Playlists" })).toHaveAttribute(
     "aria-selected",
     "true",
@@ -1258,78 +1225,6 @@ test("Library lazily loads tabs, retries only the selected collection, and plays
   });
 });
 
-test("Search submits explicitly, groups results, queues tracks, and retries safely", async ({
-  page,
-}) => {
-  const mock = await openWithMocks(page, {
-    spotify: {
-      "GET /api/spotify/search": [
-        { status: 503, body: { detail: "token value" } },
-        {
-          body: {
-            tracks: [browseItems.track],
-            albums: [browseItems.album],
-            playlists: [browseItems.playlist],
-          },
-        },
-        { body: { tracks: [], albums: [], playlists: [] } },
-      ],
-      "POST /api/spotify/queue": [
-        { status: 503, body: { detail: "queue secret" } },
-        { body: { ok: true } },
-      ],
-    },
-  });
-  await page.getByRole("button", { name: "Search" }).click();
-  const input = page.getByRole("searchbox", { name: "Search music" });
-  await input.fill("  ");
-  await page.getByRole("button", { name: "Submit search" }).click();
-  await expect(page.getByText("Enter a search phrase.")).toBeVisible();
-  expect(
-    mock.spotifyRequests.filter((request) => request.key.endsWith("/search")),
-  ).toHaveLength(0);
-
-  await input.fill("Blue Train");
-  await page.waitForTimeout(50);
-  expect(
-    mock.spotifyRequests.filter((request) => request.key.endsWith("/search")),
-  ).toHaveLength(0);
-  await page.getByRole("button", { name: "Submit search" }).click();
-  await expect(page.getByText("Search is unavailable.")).toBeVisible();
-  await expect(page.getByText("token value")).toHaveCount(0);
-  await page.getByRole("button", { name: "Retry search" }).click();
-
-  for (const heading of ["Tracks", "Albums", "Playlists"]) {
-    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
-  }
-  await page.getByRole("button", { name: /Queue Hard Sun/ }).click();
-  await expect(page.getByText("Could not queue that track. Try again.")).toBeVisible();
-  await expect(page.getByText("queue secret")).toHaveCount(0);
-  await page.getByRole("button", { name: /Queue Hard Sun/ }).click();
-  await expect(page.getByRole("status")).toContainText("Hard Sun queued");
-  await expect(page.getByRole("heading", { name: "Search" })).toBeVisible();
-  expect(mock.spotifyRequests.at(-1)).toMatchObject({
-    key: "POST /api/spotify/queue",
-    body: { uri: browseItems.track.uri },
-  });
-
-  for (const item of Object.values(browseItems)) {
-    await page.getByRole("button", { name: `Play ${item.name}` }).click();
-    await expect(
-      page.getByRole("button", { name: "Now Playing", exact: true }),
-    ).toHaveAttribute("aria-current", "page");
-    expect(mock.spotifyRequests.at(-1)).toMatchObject({
-      key: "POST /api/spotify/play",
-      body: { uri: item.uri },
-    });
-    await page.getByRole("button", { name: "Search", exact: true }).click();
-  }
-
-  await input.fill("No matches");
-  await page.getByRole("button", { name: "Submit search" }).click();
-  await expect(page.getByText("No matches found.")).toBeVisible();
-});
-
 test("Home failed replay stays usable without provider detail", async ({ page }) => {
   await openWithMocks(page, {
     home: {
@@ -1348,7 +1243,7 @@ test("Home failed replay stays usable without provider detail", async ({ page })
   await expect(page.getByText("credential-shaped upstream failure")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: "Spotify", exact: true }).click();
   await page.getByRole("tab", { name: "Albums" }).click();
   await expect(page.getByText("No albums found.")).toBeVisible();
 });
@@ -1384,18 +1279,11 @@ test("browse images stay same-origin and primary navigation remains accessible",
     spotify: {
       "GET /api/spotify/playlists": { body: [] },
       "GET /api/spotify/albums": { body: [] },
-      "GET /api/spotify/search": {
-        body: {
-          tracks: [browseItems.track],
-          albums: [],
-          playlists: [],
-        },
-      },
     },
   });
   sendState(mock.sockets[0], playing);
 
-  const destinations = ["Now Playing", "Home", "Library", "Search"];
+  const destinations = ["Now Playing", "Home", "Spotify", "Local"];
   for (const from of destinations) {
     await page.getByRole("button", { name: from, exact: true }).click();
     for (const to of destinations) {
@@ -1419,19 +1307,13 @@ test("browse images stay same-origin and primary navigation remains accessible",
   await expect(page.getByTestId("browse-art-placeholder")).toBeVisible();
   expect(externalRequests).toEqual([]);
 
-  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: "Spotify", exact: true }).click();
   await expectTouchTarget(page.getByRole("tab", { name: "Playlists" }));
   await expectTouchTarget(page.getByRole("tab", { name: "Albums" }));
-
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  const searchInput = page.getByRole("searchbox", { name: "Search music" });
-  const submit = page.getByRole("button", { name: "Submit search" });
-  await expectTouchTarget(searchInput);
-  await expectTouchTarget(submit);
-  await searchInput.fill("Hard Sun");
-  await submit.click();
-  await expectTouchTarget(page.getByRole("button", { name: "Play Hard Sun" }));
-  await expectTouchTarget(page.getByRole("button", { name: "Queue Hard Sun" }));
+  await expect(page.getByRole("button", { name: "Search", exact: true })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
 
   await page.setViewportSize({ width: 800, height: 480 });
   expect(
@@ -1446,13 +1328,6 @@ test("opens collection cards from browse origins and starts contextual playback"
     spotify: {
       "GET /api/spotify/playlists": { body: [browseItems.playlist] },
       "GET /api/spotify/albums": { body: [browseItems.album] },
-      "GET /api/spotify/search": {
-        body: {
-          tracks: [browseItems.track],
-          albums: [browseItems.album],
-          playlists: [browseItems.playlist],
-        },
-      },
       "GET /api/spotify/collections/playlist/p": { body: playlistPage },
       "GET /api/spotify/collections/album/a": {
         body: {
@@ -1470,7 +1345,7 @@ test("opens collection cards from browse origins and starts contextual playback"
     },
   });
 
-  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Spotify" }).click();
   let collectionInteractions = 0;
   collectionInteractions += 1;
   await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
@@ -1498,7 +1373,7 @@ test("opens collection cards from browse origins and starts contextual playback"
     body: { uri: "spotify:playlist:p" },
   });
 
-  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Spotify" }).click();
   await page.getByRole("tab", { name: "Albums" }).click();
   await page.getByRole("button", { name: "Open Into the Wild" }).click();
   await expect(page.getByRole("heading", { name: "Into the Wild" })).toBeVisible();
@@ -1509,22 +1384,6 @@ test("opens collection cards from browse origins and starts contextual playback"
     "true",
   );
   await expect(page.getByRole("button", { name: "Open Into the Wild" })).toBeVisible();
-
-  await page.getByRole("button", { name: "Search" }).click();
-  await page.getByRole("searchbox", { name: "Search music" }).fill("Kitchen");
-  await page.getByRole("button", { name: "Submit search" }).click();
-  await page.getByRole("button", { name: "Queue Hard Sun" }).click();
-  await expect(page.getByRole("status")).toContainText("Hard Sun queued");
-  await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
-  await expect(page.getByRole("heading", { name: "Kitchen Mix" })).toBeVisible();
-  expect(
-    mock.spotifyRequests.filter((request) => request.key === "POST /api/spotify/queue"),
-  ).toHaveLength(1);
-  await page.getByRole("button", { name: "Back to Search" }).click();
-  await expect(page.getByRole("searchbox", { name: "Search music" })).toHaveValue(
-    "Kitchen",
-  );
-  await expect(page.getByRole("button", { name: "Open Kitchen Mix" })).toBeVisible();
 });
 
 test("collection paging appends once and retries later-page failures", async ({
@@ -1553,7 +1412,7 @@ test("collection paging appends once and retries later-page failures", async ({
     },
   });
 
-  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Spotify" }).click();
   await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
   await page.getByRole("button", { name: "Load more tracks" }).click();
   await expect(page.getByText("Could not load more tracks.")).toBeVisible();
@@ -1593,7 +1452,7 @@ test("Back restores origin state and detail recovery states remain explicit", as
     },
   });
 
-  await page.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Spotify" }).click();
   await page.evaluate(() => {
     document.body.style.minHeight = "1600px";
   });

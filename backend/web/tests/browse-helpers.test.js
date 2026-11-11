@@ -7,8 +7,6 @@ import {
   failCollectionRequest,
   normalizeBrowseItems,
   normalizeHomeRecent,
-  normalizeSearchQuery,
-  normalizeSearchResponse,
 } from "../helpers/browse-helpers.js";
 
 const browseItem = {
@@ -30,12 +28,6 @@ const recentItem = {
   replay: { kind: "spotify", uri: "spotify:track:t" },
 };
 
-test("search queries trim whitespace without changing meaningful casing", () => {
-  assert.equal(normalizeSearchQuery("  Blue Train  "), "Blue Train");
-  assert.equal(normalizeSearchQuery(" \n\t "), "");
-  assert.equal(normalizeSearchQuery(null), "");
-});
-
 test("browse items accept only complete records and same-origin artwork", () => {
   assert.deepEqual(normalizeBrowseItems([browseItem]), [browseItem]);
   assert.deepEqual(
@@ -47,22 +39,6 @@ test("browse items accept only complete records and same-origin artwork", () => 
     [{ ...browseItem, image: null }],
   );
   assert.equal(normalizeBrowseItems({ items: [] }), null);
-});
-
-test("search response validates all three bounded groups", () => {
-  assert.deepEqual(
-    normalizeSearchResponse({
-      tracks: [browseItem],
-      albums: [{ ...browseItem, kind: "album", uri: "spotify:album:a" }],
-      playlists: [],
-    }),
-    {
-      tracks: [browseItem],
-      albums: [{ ...browseItem, kind: "album", uri: "spotify:album:a" }],
-      playlists: [],
-    },
-  );
-  assert.equal(normalizeSearchResponse({ tracks: [] }), null);
 });
 
 test("collection state transitions are immutable and bounded", () => {

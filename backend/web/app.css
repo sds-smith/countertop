@@ -108,7 +108,7 @@ input:focus-visible {
   z-index: 3;
   top: 0;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.35rem;
   width: 100%;
   padding: 0.45rem;
@@ -121,7 +121,6 @@ input:focus-visible {
 .nav-button,
 .tab-button,
 .retry-button,
-.submit-button,
 .queue-button,
 .open-button,
 .detail-back,
@@ -444,8 +443,7 @@ button:disabled {
   margin: 0;
 }
 
-.retry-button,
-.submit-button {
+.retry-button {
   padding-inline: 1.1rem;
   color: #03111e;
   border-color: var(--accent-bright);
@@ -461,33 +459,6 @@ button:disabled {
 .tab-button {
   min-width: 120px;
   padding-inline: 1rem;
-}
-
-.search-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.65rem;
-  margin-bottom: 1rem;
-}
-
-.search-form input {
-  width: 100%;
-  min-width: 0;
-  min-height: 48px;
-  padding: 0.7rem 0.9rem;
-  border: 2px solid var(--line);
-  border-radius: var(--radius-card);
-  color: var(--ink);
-  background: var(--surface-panel);
-}
-
-.search-results {
-  display: grid;
-  gap: 0.4rem;
-}
-
-.empty-group {
-  color: var(--muted);
 }
 
 .action-message,
@@ -949,13 +920,6 @@ button:disabled {
   text-align: center;
 }
 
-.local-toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.75rem;
-  align-items: center;
-}
-
 .local-card {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr) auto;
@@ -970,22 +934,6 @@ button:disabled {
   height: 64px;
   border-radius: 0.65rem;
   object-fit: cover;
-}
-
-.local-result {
-  width: 100%;
-  min-height: 48px;
-  margin-block: 0.25rem;
-  padding: 0.6rem 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: 0.65rem;
-  background: var(--surface);
-  color: inherit;
-  text-align: left;
-}
-
-.local-search-button {
-  min-width: 132px;
 }
 
 .reconnect-overlay {
@@ -1092,10 +1040,6 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 
-  .search-form {
-    grid-template-columns: 1fr;
-  }
-
   .detail-header {
     grid-template-columns: 92px minmax(0, 1fr);
     align-items: center;
@@ -1112,14 +1056,6 @@ button:disabled {
 
   .track-duration {
     display: none;
-  }
-
-  .submit-button {
-    width: 100%;
-  }
-
-  .local-toolbar {
-    grid-template-columns: 1fr;
   }
 
   .local-card {

@@ -11,12 +11,7 @@ export function collectionDetailView(
   retry,
   playEntry,
 ) {
-  const originLabel =
-    detail.origin?.view === "library"
-      ? "Library"
-      : detail.origin?.view === "search"
-        ? "Search"
-        : "Home";
+  const originLabel = detail.origin?.view === "library" ? "Library" : "Home";
   const backButton = h(
     "button",
     {
@@ -157,7 +152,12 @@ export function localCollectionDetailView(local) {
         collection.image
           ? h("img", { src: collection.image, alt: "" })
           : h("div", { class: "detail-art-placeholder" }, "No art"),
-        h("div", null, h("p", { class: "eyebrow" }, collection.kind), h("h1", null, collection.name)),
+        h(
+          "div",
+          null,
+          h("p", { class: "eyebrow" }, collection.kind),
+          h("h1", null, collection.name),
+        ),
       ),
     detail.status === "success" &&
       h(

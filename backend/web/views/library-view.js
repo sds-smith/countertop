@@ -6,10 +6,13 @@ export function localLibraryView(local) {
   return h(
     "main",
     { class: "browse-view local-library" },
-    pageHeader("Local Library", "Albums, artists, and playlists from your music server."),
+    pageHeader(
+      "Local Library",
+      "Albums, artists, and playlists from your music server.",
+    ),
     h(
       "div",
-      { class: "local-toolbar" },
+      null,
       h(
         "div",
         { class: "tabs", role: "tablist", "aria-label": "Local categories" },
@@ -27,19 +30,14 @@ export function localLibraryView(local) {
           ),
         ),
       ),
-      h(
-        "button",
-        {
-          class: "submit-button local-search-button",
-          type: "button",
-          onClick: () => local.setScreen("search"),
-        },
-        "Search local",
-      ),
     ),
     collection.status === "loading" && statePanel("Loading local library..."),
     collection.status === "unavailable" &&
-      statePanel("Local library is unavailable.", "Retry local library", local.retryCategory),
+      statePanel(
+        "Local library is unavailable.",
+        "Retry local library",
+        local.retryCategory,
+      ),
     collection.status === "success" &&
       collection.items.length === 0 &&
       statePanel(`No ${local.category} found.`),

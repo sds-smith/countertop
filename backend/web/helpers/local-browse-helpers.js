@@ -48,18 +48,6 @@ export function normalizeLocalItems(value) {
   return items.every(Boolean) ? items : null;
 }
 
-export function normalizeLocalSearch(value) {
-  if (!value || typeof value !== "object") return null;
-  const groups = {};
-  for (const key of ["artists", "albums", "songs", "playlists"]) {
-    if (!Array.isArray(value[key])) return null;
-    const items = value[key].map(normalizeItem);
-    if (!items.every(Boolean)) return null;
-    groups[key] = items;
-  }
-  return groups;
-}
-
 export function normalizeLocalCollection(value) {
   if (!value || typeof value !== "object") return null;
   const collection = normalizeItem(value.collection);
@@ -78,10 +66,7 @@ export function localPlayPayload(track, context = null) {
   if (!IDENTITY.test(track?.id)) return null;
   const payload = { track_id: track.id };
   if (context) {
-    if (
-      !["album", "playlist"].includes(context.kind) ||
-      !IDENTITY.test(context.id)
-    ) {
+    if (!["album", "playlist"].includes(context.kind) || !IDENTITY.test(context.id)) {
       return null;
     }
     payload.context_kind = context.kind;

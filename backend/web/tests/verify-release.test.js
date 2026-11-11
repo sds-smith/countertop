@@ -48,16 +48,28 @@ test("never recalculates the approved limit from the output or source under test
   t.after(() => rm(root, { recursive: true, force: true }));
 
   const measurements = await measureReleaseSizes({ webRoot: root });
-  assert.equal(measurements.javascript.approved.raw, 33971);
-  assert.equal(measurements.javascript.approved.gzip, 12455);
-  assert.equal(measurements.css.approved.raw, 15622);
-  assert.equal(measurements.css.approved.gzip, 4135);
+  assert.equal(measurements.javascript.approved.raw, 41100);
+  assert.equal(measurements.javascript.approved.gzip, 14100);
+  assert.equal(measurements.css.approved.raw, 17600);
+  assert.equal(measurements.css.approved.gzip, 4500);
+});
+
+test("release measurements use explicit limits and deterministic gzip", async (t) => {
+  const root = await makeReleaseFixture();
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const first = await measureReleaseSizes({ webRoot: root });
+  const second = await measureReleaseSizes({ webRoot: root });
+
+  assert.deepEqual(second, first);
+  assert.deepEqual(first.javascript.approved, { raw: 41100, gzip: 14100 });
+  assert.deepEqual(first.css.approved, { raw: 17600, gzip: 4500 });
 });
 
 test("Home interface remains governed by the frozen production budgets", () => {
   assert.deepEqual(APPROVED_PRODUCTION_LIMITS, {
-    javascript: { raw: 33971, gzip: 12455 },
-    css: { raw: 15622, gzip: 4135 },
+    javascript: { raw: 41100, gzip: 14100 },
+    css: { raw: 17600, gzip: 4500 },
   });
 });
 

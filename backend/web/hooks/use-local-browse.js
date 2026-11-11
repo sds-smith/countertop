@@ -4,7 +4,6 @@ import {
   localPlayPayload,
   normalizeLocalCollection,
   normalizeLocalItems,
-  normalizeLocalSearch,
 } from "../helpers/local-browse-helpers.js";
 
 const emptyCollection = () => ({ status: "idle", items: [] });
@@ -17,8 +16,6 @@ export function useLocalBrowse({ view, setView }) {
     playlists: emptyCollection(),
   });
   const [screen, setScreen] = useState("library");
-  const [searchDraft, setSearchDraft] = useState("");
-  const [search, setSearch] = useState({ status: "idle", groups: null });
   const [detail, setDetail] = useState({ status: "idle", items: [] });
   const [message, setMessage] = useState("");
 
@@ -59,21 +56,6 @@ export function useLocalBrowse({ view, setView }) {
     setMessage("");
   };
 
-  const submitSearch = async (event) => {
-    event?.preventDefault();
-    const query = searchDraft.trim();
-    if (!query) return;
-    setSearch({ status: "loading", groups: null });
-    try {
-      const response = await fetch(`/api/local/search?q=${encodeURIComponent(query)}`);
-      const groups = response.ok ? normalizeLocalSearch(await response.json()) : null;
-      if (groups === null) throw new Error("invalid local search");
-      setSearch({ status: "success", groups });
-    } catch {
-      setSearch({ status: "unavailable", groups: null });
-    }
-  };
-
   const openDetail = async (item) => {
     if (!["album", "playlist"].includes(item.kind)) return;
     setScreen("detail");
@@ -82,9 +64,7 @@ export function useLocalBrowse({ view, setView }) {
       const response = await fetch(
         `/api/local/collections/${item.kind}/${encodeURIComponent(item.id)}`,
       );
-      const page = response.ok
-        ? normalizeLocalCollection(await response.json())
-        : null;
+      const page = response.ok ? normalizeLocalCollection(await response.json()) : null;
       if (page === null) throw new Error("invalid local detail");
       setDetail({ status: "success", ...page });
     } catch {
@@ -116,10 +96,6 @@ export function useLocalBrowse({ view, setView }) {
     retryCategory: () => loadCategory(),
     screen,
     setScreen,
-    searchDraft,
-    setSearchDraft,
-    search,
-    submitSearch,
     detail,
     openDetail,
     play,
