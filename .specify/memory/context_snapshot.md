@@ -1,95 +1,161 @@
-# Context Snapshot: Local MPD Daemon Provisioning + Home Source Reorder
+# Context Snapshot: Restore Production Bundle Budget
 
-**Status**: Phase 6 cold-eye analysis complete and remediated. Confidence
-95%. Ready for Phase 7 implementation in a new session running GPT-5.6 (Sol).
+**Status**: Phase 4 Clarify complete with >90% confidence. Two material
+budget-fallback decisions were integrated into the specification. Ready for
+Phase 5 Plan in a new session running GPT-5.6 (Terra).
+
+## Superseded feature
+
+Feature `010-provision-local-mpd-daemon` is complete, merged, and shipped
+(MPD provisioning documented in the build guide; `deriveHomeSources` already
+reorders to Spotify, Local, AirPlay in production). It is no longer the
+active feature. This snapshot replaces all 010-specific context; refer to
+`specs/010-provision-local-mpd-daemon/` only as historical record, not as
+active guidance.
+
+## Current measured baseline (as of this snapshot)
+
+Running `node scripts/build-production.mjs` + measuring
+`backend/web/dist/{app.js,app.css}` against the checked-in
+`APPROVED_PRODUCTION_LIMITS` in `backend/web/scripts/verify-release.mjs`:
+
+- JavaScript: **45,213 raw / 15,077 gzip** vs approved **33,971 raw / 12,455
+  gzip** (33% over raw, 21% over gzip).
+- CSS: **18,326 raw / 4,586 gzip** vs approved **15,622 raw / 4,135 gzip**
+  (17% over raw, 11% over gzip).
+
+`npm run verify:release` in `backend/web/` currently fails on the size-budget
+assertions in `assertWithinApprovedLimits`. The overage reflects real feature
+growth across specs 007 (premium UI), 008 (MPD/Navidrome playback), and 009
+(Home redesign/wake fix), not a build misconfiguration — esbuild is already
+bundling/minifying with no source maps per `build-production.mjs`.
 
 ## Locked feature intent
 
-Feature `010-provision-local-mpd-daemon` has two deliberately bounded
-deliverables:
+**Goal**: Restore `npm run verify:release` to passing, first targeting the
+existing production budgets (JS 33,971 raw / 12,455 gzip; CSS 15,622 raw /
+4,135 gzip) in `backend/web/scripts/verify-release.mjs`.
 
-1. Extend `countertop_streamer_build_guide_option_b_soloist.md` with an inline,
-   numbered local-MPD provisioning section. It installs MPD, disables and masks
-   package `mpd.service`/`mpd.socket`, configures a per-user daemon at
-   `127.0.0.1:6600`, routes audio through the existing PipeWire Pulse session,
-   and creates an always-restarting systemd user service ordered after the
-   PipeWire user services. It retains the existing linger model and contains
-   clear real-hardware verification.
-2. Reorder only `deriveHomeSources` in
-   `backend/web/helpers/playback-helpers.js` from Spotify, AirPlay, Local to
-   Spotify, Local, AirPlay. Existing labels, availability derivation,
-   destinations, disabled AirPlay behavior, Hub arbitration, generic
-   transports, and source capabilities remain unchanged.
+**Primary strategy**: Reduce bundle size first. Raising
+`APPROVED_PRODUCTION_LIMITS` is an explicit fallback only, to be invoked if
+reduction cannot close the remaining gap without removing user-facing
+behavior (beyond the one named exception below). Before a budget increase may
+be adopted, all allowed reductions must have been attempted and the remaining
+measured overage and blocking constraints documented. Any replacement limits
+must be an explicit, justified, reviewed, source-controlled change to
+`verify-release.mjs` (and its test assertions), not a silent loosening.
+
+**Reduction scope — cosmetic/structural only, with one named exception**:
+- **In scope** (everywhere except the named exception): dead code
+  elimination, CSS custom-property deduplication, esbuild config tuning,
+  minor non-architectural refactors, removing truly unused exports.
+- **Explicitly out of scope / hard constraint**: preserve source-level
+  readability and maintainability. Existing custom hooks, components, and
+  view/helper module structure MUST remain as separate, named, readable
+  units even if that costs bundle bytes. Do not swap Preact for something
+  else. Do not merge hooks/views into mega-files purely to save bytes. Do
+  not lazy-load/code-split views as a reduction technique (that would be an
+  architectural change, not cosmetic/structural).
+- **Named exception — Search removal (frontend only)**: Remove the main
+  Search tab/view and the Local tab's search sub-screen entirely. This
+  includes:
+  - `views/search-view.js` (`searchView`, `localSearchView`) and its usage in
+    `app.js`.
+  - The `["search", "Search"]` entry in `app.js`'s `VIEWS` array and all
+    `view === "search"` branches.
+  - Search-related state/handlers in `hooks/use-browse-collections.js`
+    (`searchDraft`, `searchState`, `submitSearch`, `normalizeSearchQuery`,
+    `normalizeSearchResponse`, `searchRequestRef`, etc.) if they are only
+    used by the removed search view — confirm no other consumer before
+    deleting.
+  - The `"search"` screen in `hooks/use-local-browse.js`'s local screen
+    state; the Local tab's `screen` enum must no longer include `"search"`
+    — Local goes straight to `"library"` (and `"detail"` as already
+    supported).
+  - Associated CSS (`.search-view`, `.search-form`, `.search-results`,
+    `.local-search`, and any selectors used only by search) in `app.css`.
+  - Associated unit tests and Playwright specs covering search behavior must
+    be removed or updated to assert the new, smaller surface (test-first:
+    write/update failing tests asserting search is gone before removing the
+    code).
+  - **Backend is NOT touched**: `/api/spotify/search` and any local search
+    backend endpoint stay exactly as they are — no backend route, handler,
+    or backend test changes. This is a frontend-only removal.
+  - This is the one explicit, named exception to "cosmetic/structural only."
+    No other feature/view/hook removal is in scope.
+
+**Navigation changes (part of the same named exception)**:
+- Main nav becomes, in order: Home, Now Playing, **Spotify** (renamed from
+  "Library"), Local. This is a label-only rename: the underlying view key
+  (`"library"`), routing, and `libraryView`/`localLibraryView` functions keep
+  their current identifiers/structure — only the display text users see
+  changes from "Library" to "Spotify". Update tests that assert the visible
+  label; do not change the `view` key naming internally unless strictly
+  necessary for the label text itself.
+- The Search tab is dropped from the nav entirely (was previously between
+  Library and Local in `VIEWS`).
+
+**Preserved exactly** (no behavior change):
+- Home redesign card order (Spotify, Local, AirPlay) and all Home
+  behavior/recent-history workflow (`/api/home/recent`).
+- Source-agnostic Hub/generic-transport architecture; no source-identity
+  branching introduced or removed.
+- All non-search production Playwright coverage.
+- Test-first development; all application tests mock external I/O.
+- esbuild as the production bundler; no source maps in production output;
+  `backend/web/dist/` remains the only thing the server serves in
+  production.
+
+**Out of scope** (per constitution/AGENTS.md boundaries, unchanged):
+- MPD, Subsonic, backend health, and playback application behavior.
+- Any backend route/handler changes, including backend search endpoints.
+- Deployment tooling.
 
 ## Grounded constraints
 
-- `backend/app/config.py` already validates the default MPD endpoint as
-  loopback-only `127.0.0.1:6600`; do not change backend configuration,
-  `MpdSource`, Subsonic browsing/stream handoff, health reporting, Hub, or
-  generic transport behavior.
-- The external Subsonic-compatible catalog service, its credentials, and its
-  topology remain external. No secrets, stream URLs, or deployment tooling are
-  added to the repository.
-- Existing build-guide sections 1.5-1.8 establish PipeWire, Soloist, and
-  shairport-sync user-service conventions. Appendix B.1 must lose obsolete MPD
-  setup steps and retain only deferred NAS/exclusive-ALSA guidance with a
-  cross-reference to the new local-MPD section.
-- Tests must be written first for the frontend behavior. All application tests
-  use mocked I/O. MPD/PipeWire/reboot/source-switch verification is explicitly
-  manual real-hardware acceptance evidence, not a live-service automated test.
-- The production build uses only generated `backend/web/dist/` assets with no
-  source maps. Limits are JavaScript 33,971 raw / 12,455 deterministic gzip
-  bytes and CSS 15,622 raw / 4,135 deterministic gzip bytes; generated-asset
-  Playwright verification is required.
+- `backend/web/scripts/verify-release.mjs` defines
+  `APPROVED_PRODUCTION_LIMITS` as a checked-in release-policy constant,
+  explicitly documented as not recalculated from the build under test;
+  raising it requires an explicit, reviewed, source-controlled edit to that
+  file (and the limits asserted in `tests/verify-release.test.js`).
+- `backend/web/tests/build-production.test.js` has a production-bundle
+  content assertion (`assert.match(javascript, /id:"spotify".*id:"local".*id:"airplay"/)`)
+  that must continue to pass — Home source order is untouched by this
+  feature.
+- `backend/web/scripts/build-production.mjs` is the canonical reproducible
+  build; it must keep emitting exactly `app.css`, `app.js`, `index.html`,
+  `manifest.json` with no source maps, byte-identical across repeated runs.
+- Any reduction technique must be verified against real measured output
+  (re-run `build-production.mjs` and measure via `verify-release.mjs`'s
+  `measureReleaseSizes`/`formatSizeReport`), not estimated.
 
-## Phase 5 artifacts
+## Phase 4 clarification
 
-- `plan.md`: architecture, constitution gates, concrete files, and explicit
-  no-backend/no-deployment-tooling boundary.
-- `research.md`: decisions for user-service topology, Pulse/PipeWire audio,
-  package-unit exclusion, external catalog boundary, source ordering, and
-  release verification.
-- `data-model.md`: Local MPD daemon, MPD user-service, and ordered Home
-  source-card invariants.
-- `contracts/home-source-cards.md`: internal rendering contract requiring
-  Spotify, Local, AirPlay with preserved source behavior.
-- `quickstart.md`: mocked application release commands and real-Pi evidence
-  required after implementation.
-- `tasks.md`: 17 dependency-ordered tasks: documentation/provisioning (US1),
-  frontend order (US2), physical safety verification (US3), and production
-  release checks.
+- Active feature directory: `specs/011-restore-production-budget`.
+- Active specification: `specs/011-restore-production-budget/spec.md`;
+  `.specify/memory/spec.md` points to it for session restoration.
+- The specification formalizes three independently testable outcomes:
+  first targeting the existing production asset budget; removing only the main
+  and Local Search UI surfaces while presenting Home, Now Playing, Spotify,
+  Local in that order; and preserving all non-Search generated-client
+  journeys.
+- Its 11 functional requirements retain the existing limits as the primary
+  target, require test-first mocked verification, prohibit changes to
+  backend/search endpoint behavior and application playback behavior, and
+  permit reviewed replacement limits only as an evidence-gated fallback.
+- The specification quality checklist at
+  `specs/011-restore-production-budget/checklists/requirements.md` passed
+  all content, completeness, and readiness checks. No clarification markers
+  remain.
+- Phase 4 asked and integrated two clarifications: replacement budgets remain
+  allowed within this feature, and they may be adopted only after all allowed
+  reductions are attempted with the remaining measured overage and blocking
+  constraints documented.
+- Clarification confidence is >90%; no other implementation-material ambiguity
+  remains. Planning must preserve the fallback approval/evidence gate rather
+  than treating current measured output as an automatic new baseline.
 
-## Phase 6 analysis results (applied)
+## Next step
 
-`speckit-analyze` ran read-only against `spec.md`/`plan.md`/`tasks.md` plus
-`research.md`, `data-model.md`, `contracts/home-source-cards.md`,
-`quickstart.md`, the constitution, and the live repo state (code already
-matches the documents: `deriveHomeSources` is currently Spotify/AirPlay/Local
-in `backend/web/helpers/playback-helpers.js`; `homeSourceList` in
-`backend/web/views/home-view.js` consumes it directly with no second sort;
-`verify-release.mjs` already encodes the 33,971/12,455/15,622/4,135 limits;
-Appendix B.1 in the build guide still describes implementing `MpdSource`,
-which is already shipped in `backend/app/sources/mpd.py`, confirming it is
-obsolete as the spec states).
-
-Zero CRITICAL or HIGH findings; no constitution violations; 100% FR/SC
-coverage by tasks (14/14 requirements, one partial). Three MEDIUM/LOW findings
-were remediated directly in `tasks.md` (no `plan.md` changes were needed —
-its Summary/Constitution Check were already accurate at that level of detail):
-
-- **E1 (coverage gap, FR-007)**: No task required the new guide section to
-  state that the external Subsonic catalog's credentials/topology are
-  unchanged. Fixed: T007 now explicitly includes that disclosure statement.
-- **C1 (underspecification, T002)**: The existing
-  `backend/web/tests/playback-helpers.test.js` assertions index the Local
-  entry at `[2]` (today's order); after reordering, that index would silently
-  refer to AirPlay instead. Fixed: T002 now explicitly calls for replacing
-  those index-based assertions, not just adding a new block alongside them.
-- **F1 (terminology drift, T007)**: Task text said "disable/mask" while
-  `research.md`/`data-model.md` specify "stop, disable, and mask" both
-  `mpd.service` and `mpd.socket`. Fixed: T007 wording now matches the
-  documented decision exactly.
-
-GO/NO-GO: **GO**, confidence 95%. Post-remediation `tasks.md` has 100%
-traceable FR/SC coverage, no remaining ambiguity/duplication findings, and no
-open constitution conflicts.
+Start a new session, switch to **GPT-5.6 (Terra)**, and confirm that you want
+to proceed to Plan.
