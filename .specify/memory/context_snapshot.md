@@ -1,8 +1,8 @@
 # Context Snapshot: Restore Production Bundle Budget
 
-**Status**: Phase 4 Clarify complete with >90% confidence. Two material
-budget-fallback decisions were integrated into the specification. Ready for
-Phase 5 Plan in a new session running GPT-5.6 (Terra).
+**Status**: Phase 5 Manifest and Roadmap complete. The implementation plan and
+dependency-ordered task list for feature 011 are written. Ready for the Phase 6
+Analyze handoff.
 
 ## Superseded feature
 
@@ -157,5 +157,20 @@ must be an explicit, justified, reviewed, source-controlled change to
 
 ## Next step
 
-Start a new session, switch to **GPT-5.6 (Terra)**, and confirm that you want
-to proceed to Plan.
+## Phase 5 Planning Decisions
+
+- Design artifacts in `specs/011-restore-production-budget/` prescribe
+  frontend-only removal of the two Search surfaces and exclusive dependencies.
+- `library` remains the internal Spotify key; only its visible label changes.
+- Tests establish four-item navigation and absent Search through existing
+  same-origin mock fixtures. Production Playwright remains against `dist`.
+- Existing limits are the initial gate. Replacement policy needs recorded
+  permitted reductions, measurements, remaining overage, blocking constraints,
+  and an explicit source-controlled review.
+- Backend code/tests/routes, deployment tooling, MPD, Subsonic, backend health,
+  adapters, Hub arbitration, and transport behavior are out of scope.
+
+## Next Step
+
+Start a new session, switch to **Claude Sonnet 5**, and confirm that you want
+to proceed to Analyze.

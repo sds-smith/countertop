@@ -139,9 +139,11 @@ mocked.
   search endpoint behavior, MPD, Subsonic, backend health, or playback
   application behavior.
 - **FR-008**: The frontend source structure MUST remain readable and
-  maintainable; this feature MUST NOT replace the existing UI library, merge
-  separate view, hook, or helper units solely to reduce bytes, or introduce
-  lazy loading or code splitting as a size-reduction technique.
+  maintainable, verified by the existing `npm run lint` and `npm run format`
+  gates passing and by scope review confirming no merged units; this feature
+  MUST NOT replace the existing UI library, merge separate view, hook, or
+  helper units solely to reduce bytes, or introduce lazy loading or code
+  splitting as a size-reduction technique.
 - **FR-009**: The frontend MUST remove only unused Search-related frontend
   behavior and presentation; it MUST retain all other user-facing features.
 - **FR-010**: Automated tests MUST first establish the intended absent Search
