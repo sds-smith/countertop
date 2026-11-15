@@ -1339,7 +1339,7 @@ if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
     sleep 1
   done
 
-  exec cage -- "$browser" \
+  exec cage -s -- "$browser" \
     --kiosk \
     --noerrdialogs \
     --disable-infobars \
@@ -1353,10 +1353,25 @@ if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
 fi
 ```
 
-With a physical keyboard attached, press `Ctrl`+`Alt`+`F2` to switch from the
-tty1 Cage/Chromium kiosk to a terminal on tty2. Press `Ctrl`+`Alt`+`F1` to
-return to the kiosk on tty1. This maintenance path requires a physical
-keyboard; there is no touchscreen-only terminal access.
+Cage disables virtual-terminal switching by default, so the `-s` option above
+is required. With a physical keyboard attached, press `Ctrl`+`Alt`+`F2` to
+switch from the tty1 Cage/Chromium kiosk to a terminal on tty2. Press
+`Ctrl`+`Alt`+`F1` to return to the kiosk on tty1. On keyboards whose function
+row defaults to media controls, include the keyboard's `Fn` key. This
+maintenance path requires a physical keyboard; there is no touchscreen-only
+terminal access.
+
+If the key chord still does not switch terminals, use SSH to separate Cage
+configuration from console availability:
+
+```bash
+sudo chvt 2
+systemctl status getty@tty2 --no-pager --full
+sudo chvt 1
+```
+
+If `chvt` works, verify that the running Cage command includes `-s`. If tty2
+has no login prompt, inspect `getty@tty2` before changing any provisioning.
 
 Reboot, then verify from SSH that the service and kiosk processes are running:
 

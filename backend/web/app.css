@@ -98,10 +98,15 @@ input:focus-visible {
   text-transform: uppercase;
 }
 
+html,
+body,
+body * {
+  cursor: none !important;
+}
+
 .app-shell {
   width: 100%;
   min-height: 100vh;
-  cursor: none;
 }
 
 .reload-display-control {

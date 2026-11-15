@@ -354,16 +354,13 @@ test("kiosk hides the cursor and presents mpd playback as Local", async ({ page 
   );
 
   await expect(page.locator(".source-badge")).toHaveText("Local");
-  await expect
-    .poll(() =>
-      page.locator(".app-shell").evaluate((node) => getComputedStyle(node).cursor),
-    )
-    .toBe("none");
-  await expect
-    .poll(() =>
-      page.locator(".source-badge").evaluate((node) => getComputedStyle(node).cursor),
-    )
-    .toBe("none");
+  for (const selector of ["html", "body", "#app", ".app-shell", ".source-badge"]) {
+    await expect
+      .poll(() =>
+        page.locator(selector).evaluate((node) => getComputedStyle(node).cursor),
+      )
+      .toBe("none");
+  }
 });
 
 test("browses and plays local music through same-origin contracts", async ({

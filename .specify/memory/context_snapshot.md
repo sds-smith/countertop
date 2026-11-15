@@ -82,3 +82,9 @@ Start a new session, switch to **GPT-5.6 (Sol)**, and run `/speckit.implement`. 
   recorded in `quickstart.md`. T029 remains pending because this environment
   has no physical Pi kiosk or keyboard; the required hardware sequence is
   explicitly recorded as pending rather than falsely claimed as complete.
+- The first physical Pi acceptance run partially failed: manual reload passed,
+  while the cursor remained visible and Cage blocked `Ctrl`+`Alt`+`F2`.
+  Follow-up T030-T031 are complete: CSS now suppresses the cursor over the
+  entire document, and the guide launches Cage with its required `-s` VT-switch
+  option plus `Fn`, `chvt`, and tty2 diagnostics. T029 remains open pending a
+  post-remediation hardware retest.

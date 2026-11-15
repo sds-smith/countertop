@@ -115,6 +115,8 @@
 - [X] T027 Run the complete frontend unit, browser-production, lint, format, and release gates from `backend/web/package.json`, and record the resulting post-change raw/gzip output in `specs/012-kiosk-refresh-local/quickstart.md` alongside the T001 pre-change baseline to close the before/after comparison required by Constitution Principle V
 - [X] T028 Run the complete targeted backend unit/contract suite and confirm search endpoints, source adapters, health, and playback behavior remain unchanged in `backend/tests/unit/test_hub.py` and `backend/tests/contract/test_websocket_api.py`
 - [ ] T029 Perform and record the Pi manual acceptance sequence, including first-deploy fallback, stale/current reconnect, manual reload, cursor, Local labels, and physical-keyboard VT switching in `specs/012-kiosk-refresh-local/quickstart.md`
+- [X] T030 [US3] Add full-document cursor coverage and suppress the cursor across the complete Chromium document after the Pi exposed an app-shell boundary gap in `backend/web/tests/now-playing.spec.js` and `backend/web/app.css`
+- [X] T031 [US4] Enable Cage VT-switch key bindings with `-s` and document tty2 diagnostics after physical-keyboard acceptance failed in `countertop_streamer_build_guide_option_b_soloist.md`
 
 ---
 
