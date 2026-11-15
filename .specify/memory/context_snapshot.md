@@ -1,150 +1,54 @@
-# Context Snapshot: Kiosk UX & Local Badge Rename
+# Context Snapshot: Kiosk Refresh and Local Label
 
-**Status**: Phase 4 Clarify complete (2026-11-15, GPT-5.6 Sol). Five
-high-impact release-lifecycle ambiguities were resolved and integrated into the
-active specification. Clarification confidence is 96%; ready for Phase 5 Plan
-in a new session under GPT-5.6 (Terra).
+**Status**: Phase 6 Verification complete (2026-11-15, Claude Sonnet 5). `speckit-analyze` ran read-only and surfaced 3 non-CRITICAL findings (1 MEDIUM constitution-documentation gap, 2 LOW underspecification/documentation gaps); Phase 6 remediated all three directly in `plan.md`, `tasks.md`, and `contracts/frontend-refresh-and-kiosk.md` before any implementation code was written. Post-remediation confidence: 96%. Ready for Phase 7 implementation in a new GPT-5.6 (Sol) session via `/speckit.implement`.
 
-## Superseded feature
+## Active feature
 
-Feature `011-restore-production-budget` is complete, merged, and shipped to
-`main` (esbuild production bundle restored to within the approved
-`APPROVED_PRODUCTION_LIMITS` in `backend/web/scripts/verify-release.mjs`). It
-is no longer the active feature. This snapshot replaces all 011-specific
-context; refer to `specs/011-restore-production-budget/` only as historical
-record, not as active guidance. `.specify/memory/spec.md` no longer points to
-011's spec.
+- **Branch**: `012-kiosk-refresh-local`
+- **Specification**: `specs/012-kiosk-refresh-local/spec.md`
+- **Plan**: `specs/012-kiosk-refresh-local/plan.md`
+- **Tasks**: `specs/012-kiosk-refresh-local/tasks.md`
+- **Design artifacts**: `research.md`, `data-model.md`, `contracts/frontend-refresh-and-kiosk.md`, and `quickstart.md` in the same feature directory.
+- `AGENTS.md` now points only to this feature's Phase 5 artifacts. Feature 011 is historical and must not be used as active implementation guidance.
 
-## Feature description (as given by the user)
+## Locked behavior
 
-1. Remove or hide the cursor pointer on the attached display.
-2. Develop a way to refresh the frontend on the attached display without
-   using the terminal.
-3. Develop a way to access the terminal when a physical keyboard is
-   connected.
-4. Change the Now Playing badge label from "MPD" to "Local" for local
-   playback.
+1. Hide the cursor with CSS on the app shell only; no idle detector, Chromium/Cage flag, dependency, or provisioning change.
+2. The production builder deterministically creates a SHA-256 release identity using Node built-in `crypto`. It covers generated `app.js`, `app.css`, and `index.html` through placeholder-normalized canonical HTML, avoiding an embedded-hash self-reference. Generated HTML and manifest must expose the same identity; unchanged builds must be byte-identical.
+3. Production manifest schema advances to version 2 with the fixed asset list and lowercase 64-hex `release_id`. Production FastAPI validation must reject disagreement between the manifest, generated HTML, canonical hash, and physical asset set. Source maps remain absent.
+4. The browser sends one typed release handshake on every existing `/ws` open/reconnect. The backend validates the loaded identity and the generic source-agnostic Hub sends a typed refresh instruction only when a valid loaded identity differs from the validated current identity. Equality, not order, defines currentness; rollback differences are stale.
+5. Missing/malformed/unknown client release input is invalid, not stale. It never triggers automatic refresh but still receives normal state behavior. Refresh delivery is independent from the normal state snapshot; a signal failure must not stop Now Playing, transport, source availability, or reconnect UI.
+6. The frontend allows one automatic reload per target identity per browser session with `sessionStorage`. A changed target or new browser session is eligible again. The persistent `Reload display` control directly reloads without that deduplication and must work with no automatic signal.
+7. Preserve all internal `mpd` IDs, source arbitration, APIs, browse/replay decisions, backend health, source adapters, search endpoints, and playback behavior. Render its listener-facing label as `Local`, including Now Playing and shared recent-source labels.
+8. Document only physical-keyboard VT switching: `Ctrl`+`Alt`+`F2` to terminal and `Ctrl`+`Alt`+`F1` back to the Cage/Chromium kiosk on tty1. State clearly that touchscreen-only access is not available.
 
-## Relevant existing architecture (read during Discovery)
+## Scope boundaries and quality gates
 
-- Kiosk stack (per `countertop_streamer_build_guide_option_b_soloist.md`
-  Phase 3A, lines ~1268-1379): Raspberry Pi OS Lite, no desktop. Console
-  autologin on tty1 launches `cage` (minimal Wayland compositor) running
-  Chromium in `--kiosk` mode pointed at `http://127.0.0.1:8000/`. This is
-  OS/provisioning (Phase 0/1 equivalent setup), largely outside this repo's
-  application code, documented only in the build guide.
-- Production frontend build: `backend/web/scripts/build-production.mjs` runs
-  esbuild (bundle + minify, no source maps) and writes
-  `backend/web/dist/{app.js,app.css,index.html,manifest.json}`. The manifest
-  today is `{ files: ["index.html","app.js","app.css"], version: 1 }` with no
-  content hash.
-- Release gate: `backend/web/scripts/verify-release.mjs` measures raw/gzip
-  sizes against checked-in `APPROVED_PRODUCTION_LIMITS` and (optionally) runs
-  a production Playwright E2E check.
-- Source-agnostic hub/WebSocket: the frontend already maintains a live
-  WebSocket/hub connection for Now Playing state (see
-  `backend/web/tests/now-playing.spec.js`, `backend/web/app.js`); this is the
-  existing transport to reuse for any reload-signal push, per Principle II/III
-  (no new transport, no source-specific branching).
-- "MPD" today appears as: the internal source id `"mpd"` (used in
-  `backend/web/helpers/browse-helpers.js`, `backend/web/helpers/
-  playback-helpers.js`, `backend/web/views/home-view.js` for logic/branching)
-  and as user-visible label text in views (Now Playing badge, confirmed via
-  `backend/web/tests/now-playing.spec.js` references at lines 51-52, 149,
-  331, 362, 459, 515). The internal id must not change (data-model/contract
-  stability); only display strings change.
-- No `*.service`/provisioning scripts are tracked in this repo (confirmed via
-  search) — kiosk/OS setup lives only in the build-guide markdown, consistent
-  with the constitution's Phase 0/1 scope boundary.
+- No deployment tooling, polling loop, file watcher, new runtime dependency, second transport, or source-specific refresh logic.
+- Keep the existing esbuild production gate and limits: JavaScript <= 41,100 raw / 14,100 deterministic gzip; CSS <= 17,600 raw / 4,500 deterministic gzip.
+- Use test-first development: tests must be written and observed failing before corresponding code. External I/O is mocked in pytest, Node tests, and Playwright.
+- Browser verification must exercise generated `dist` assets. Final verification includes frontend unit/E2E/lint/format/release gates, targeted backend Hub/WebSocket/static-asset tests, and Pi acceptance evidence.
 
-## Locked feature intent (explicitly confirmed by user)
+## Task execution map
 
-1. **Cursor hiding**: CSS-only. Add `cursor: none` to the kiosk app shell/root
-   element so the pointer is always invisible over the page. No idle-tracking
-   JS, no Cage/Chromium launch-flag change, no new dependency. Pure frontend
-   CSS change, testable with existing frontend test tooling.
+- **T001-T002**: baseline/contract setup.
+- **T003-T007**: deterministic build identity and production validation foundation.
+- **T008-T014 (US1)**: automatic stale-client refresh; MVP.
+- **T015-T017 (US2)**: shared manual reload affordance.
+- **T018-T022 (US3)**: cursor hiding and Local presentation only.
+- **T023-T024 (US4)**: documentation-only keyboard procedure.
+- **T025-T029**: final generated-asset, quality, scope, and Pi checks.
 
-2. **Frontend refresh without terminal**: Two parts, both in scope:
-   - **Auto-reload on new deploy**: Extend the existing production build
-     manifest (`backend/web/scripts/build-production.mjs` output,
-     `dist/manifest.json`) with a content hash of the built assets. The
-     backend serves/exposes this hash; it compares the hash each connected
-     kiosk client last loaded against the current one, and pushes a reload
-     signal over the **existing** hub/WebSocket connection when they differ
-     (i.e., a new build was deployed). This is deliberately *not* tied to
-     every backend process restart, since restarts can also happen for crash
-     recovery and must not force a reload mid-playback.
-   - **Manual fallback**: An on-screen reload control (e.g., a small
-     button/affordance in the UI) that triggers `location.reload()` (or
-     equivalent) on demand, independent of the auto-detect path.
-   - Both must respect Principle V (no new runtime dependency, no added
-     polling loops beyond what the existing WebSocket connection already
-     does) and Principle VII (graceful degradation — reload signal failure
-     must not break Now Playing functionality).
+## Phase 6 analysis and remediation (complete)
 
-3. **Terminal access via physical keyboard**: Documentation-only. Update the
-   build guide (`countertop_streamer_build_guide_option_b_soloist.md`, Phase
-   3A kiosk section) to document how to reach a terminal when a physical
-   keyboard is attached (e.g., VT-switch keystroke). No application code, no
-   systemd/provisioning script, no repo-tracked config changes for this item.
-   This explicitly stays within the constitution's existing Phase 0/1
-   out-of-scope boundary.
+`speckit-analyze` cross-referenced `spec.md`, `plan.md`, `tasks.md`, `research.md`, `data-model.md`, the contract, and the constitution, plus the current `backend/app/hub.py`, `main.py`, and `backend/web/*` source. Result: 100% requirement-to-task coverage (21/21 FR+PAR+SC keys), zero duplicate/conflicting requirements, zero unresolved placeholders, zero CRITICAL/HIGH findings. Three findings were remediated directly (this phase's own edit authority, independent of the sub-skill's read-only report):
 
-4. **Badge rename ("MPD" → "Local")**: Replace all user-facing occurrences of
-   the "MPD" label (Now Playing badge, and any other view currently showing
-   "MPD" as a label, e.g. Home recent-history/Library if applicable) with
-   "Local". The internal source id `"mpd"` used for branching/logic in
-   `browse-helpers.js`, `playback-helpers.js`, `home-view.js`, and tests is
-   **unchanged** — only display strings change.
+1. **C1 (MEDIUM, constitution)**: `plan.md`'s Principle V Constitution Check only covered the bundler/byte-budget clause, not the memory/CPU-impact documentation clause. **Fix applied**: added an explicit statement to `plan.md` that the change's memory/CPU impact is negligible (one handshake per connect/reconnect, one `sessionStorage` check, no polling/watcher/background task), so no `free -m`/`pw-top` validation is triggered.
+2. **U1 (LOW, underspecification)**: Neither the contract nor `tasks.md` stated which file owns the release-ID placeholder/meta element in generated HTML. **Fix applied**: added an explicit line to `contracts/frontend-refresh-and-kiosk.md` and reworded T005 in `tasks.md` to state the placeholder is injected and replaced entirely inside `backend/web/scripts/build-production.mjs` during staging; the checked-in source `index.html` is never edited.
+3. **L1 (LOW, documentation gap)**: T001 captured the pre-change `verify:release` baseline in `quickstart.md`, but no task closed the loop with a post-change recording, leaving Constitution Principle V's "before/after" requirement only half-satisfied. **Fix applied**: T027 in `tasks.md` now explicitly directs recording the post-change raw/gzip output in `quickstart.md` alongside the T001 baseline.
 
-## Explicit non-goals / scope boundaries
+**Post-remediation confidence: 96%** (≥90% threshold met). All three fixes are now reflected on disk in `plan.md`, `tasks.md`, and `contracts/frontend-refresh-and-kiosk.md` as of this snapshot — Phase 7 does not need prior chat history to pick them up.
 
-- Do not touch MPD/Subsonic backend behavior, source adapters, backend health
-  reporting, or playback application behavior (per `AGENTS.md` /
-  constitution carry-forward constraint).
-- Do not add deployment tooling beyond what's needed for the manifest
-  content-hash + reload-signal (no new CI jobs, no new bundler).
-- Do not introduce a new dependency for hashing — prefer Node's built-in
-  `node:crypto` (already implicitly available; no new package).
-- Do not change the esbuild production-build gate's size-budget behavior;
-  this feature does not touch `APPROVED_PRODUCTION_LIMITS`.
-- Terminal-access item produces no tracked repo changes other than the build
-  guide documentation edit.
+## Phase 7 handoff
 
-## Phase 4 clarification decisions
-
-1. The first deployment uses the existing reload/reboot procedure because the
-   legacy frontend cannot report a release identity or handle the new refresh
-   instruction. Automatic refresh applies after that bootstrap.
-2. Release identities are compared for equality, not order. Any valid mismatch
-   is stale, including a rollback to an earlier build.
-3. Comparison occurs when the existing live application connection connects or
-   reconnects. The documented atomic asset replacement and backend restart
-   trigger that reconnect; no polling, file watcher, or deployment signal is
-   added.
-4. A missing or malformed loaded identity fails open: no automatic refresh is
-   sent, playback remains usable, and manual refresh remains available.
-5. The display attempts at most one automatic reload for a target release
-   during a browser session. A changed target or new browser session permits
-   another attempt; manual refresh remains available.
-
-Planning may choose the release-message schema, deterministic hash encoding and
-inputs, refresh-control placement, and exact documented VT keystrokes. Those
-are implementation/design details bounded by the clarified behavior rather than
-remaining product ambiguities.
-
-## Phase 3 artifacts
-
-- Active specification:
-  `specs/012-kiosk-refresh-local/spec.md`
-- Quality checklist:
-  `specs/012-kiosk-refresh-local/checklists/requirements.md`
-- Active feature pointer:
-  `.specify/feature.json`
-- Feature branch created by the mandatory pre-specification hook:
-  `012-kiosk-refresh-local`
-
-## Next step
-
-Start a **new session**, switch to **GPT-5.6 (Terra)**, and confirm you want to
-proceed to Plan.
+Start a new session, switch to **GPT-5.6 (Sol)**, and run `/speckit.implement`. Use `plan.md` as the strict file-edit manifest (per the Project Structure section) and `tasks.md` as the dependency-ordered execution list, starting at T001. Update `tasks.md`'s checkboxes and this snapshot after each major block to keep disk memory synchronized with code reality.
