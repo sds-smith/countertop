@@ -136,6 +136,7 @@ const playlistPage = {
 
 async function openWithMocks(page, options = {}) {
   const sockets = [];
+  const clientMessages = [];
   const commands = [];
   const spotifyRequests = [];
   const localRequests = [];
@@ -263,6 +264,13 @@ async function openWithMocks(page, options = {}) {
   });
   await page.routeWebSocket("**/ws", (socket) => {
     sockets.push(socket);
+    socket.onMessage((message) => {
+      try {
+        clientMessages.push(JSON.parse(message));
+      } catch {
+        clientMessages.push(message);
+      }
+    });
   });
 
   await page.goto("/");
@@ -277,6 +285,7 @@ async function openWithMocks(page, options = {}) {
   }
   return {
     sockets,
+    clientMessages,
     commands,
     spotifyRequests,
     localRequests,
@@ -286,6 +295,76 @@ async function openWithMocks(page, options = {}) {
     },
   };
 }
+
+test("production client handshakes and reloads once per refresh target", async ({
+  page,
+}) => {
+  test.skip(!productionAssets, "release identity exists only in generated assets");
+  const session = await openWithMocks(page, { startOnHome: true });
+  const releaseId = await page
+    .locator('meta[name="release-id"]')
+    .getAttribute("content");
+
+  await expect
+    .poll(() => session.clientMessages)
+    .toContainEqual({ type: "release", release_id: releaseId });
+
+  session.sockets[0].send(JSON.stringify({ type: "refresh", release_id: releaseId }));
+  await expect.poll(() => session.sockets.length).toBe(1);
+
+  const target = "a".repeat(64);
+  session.sockets[0].send(JSON.stringify({ type: "refresh", release_id: target }));
+  await expect.poll(() => session.sockets.length).toBe(2);
+  await expect
+    .poll(() => session.clientMessages.filter((message) => message.type === "release"))
+    .toHaveLength(2);
+
+  session.sockets[1].send(JSON.stringify({ type: "refresh", release_id: target }));
+  await page.waitForTimeout(100);
+  expect(session.sockets).toHaveLength(2);
+
+  session.sockets[1].send(JSON.stringify({ type: "refresh", release_id: "malformed" }));
+  await page.waitForTimeout(100);
+  expect(session.sockets).toHaveLength(2);
+});
+
+test("Reload display remains available on every normal view without a signal", async ({
+  page,
+}) => {
+  const session = await openWithMocks(page, { startOnHome: true });
+  for (const view of ["Home", "Now Playing", "Spotify", "Local"]) {
+    if (view !== "Home") {
+      await page.getByRole("button", { name: view, exact: true }).click();
+    }
+    const reload = page.getByRole("button", { name: "Reload display" });
+    await expect(reload).toBeVisible();
+    const socketCount = session.sockets.length;
+    await reload.click();
+    await expect.poll(() => session.sockets.length).toBe(socketCount + 1);
+  }
+});
+
+test("kiosk hides the cursor and presents mpd playback as Local", async ({ page }) => {
+  const session = await openWithMocks(page);
+  session.sockets[0].send(
+    JSON.stringify({
+      type: "state",
+      data: { ...playing, source: "mpd", title: "Local Song" },
+    }),
+  );
+
+  await expect(page.locator(".source-badge")).toHaveText("Local");
+  await expect
+    .poll(() =>
+      page.locator(".app-shell").evaluate((node) => getComputedStyle(node).cursor),
+    )
+    .toBe("none");
+  await expect
+    .poll(() =>
+      page.locator(".source-badge").evaluate((node) => getComputedStyle(node).cursor),
+    )
+    .toBe("none");
+});
 
 test("browses and plays local music through same-origin contracts", async ({
   page,

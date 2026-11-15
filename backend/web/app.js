@@ -103,6 +103,15 @@ function App() {
         detailHook.retryDetail,
         detailHook.playDetailEntry,
       ),
+    h(
+      "button",
+      {
+        class: "retry-button reload-display-control",
+        type: "button",
+        onClick: () => location.reload(),
+      },
+      "Reload display",
+    ),
     conn.connection === "disconnected" &&
       h(
         "div",

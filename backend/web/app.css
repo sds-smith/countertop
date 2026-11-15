@@ -101,6 +101,15 @@ input:focus-visible {
 .app-shell {
   width: 100%;
   min-height: 100vh;
+  cursor: none;
+}
+
+.reload-display-control {
+  position: fixed;
+  z-index: 4;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  min-height: 44px;
 }
 
 .primary-nav {
@@ -130,7 +139,6 @@ input:focus-visible {
   border-radius: var(--radius-control);
   color: var(--ink);
   background: rgba(255, 255, 255, 0.035);
-  cursor: pointer;
   font-weight: 800;
   transition:
     color var(--motion-fast) var(--motion-ease),
@@ -156,7 +164,6 @@ button:active:not(:disabled) {
 }
 
 button:disabled {
-  cursor: not-allowed;
   opacity: 0.42;
 }
 
@@ -231,7 +238,6 @@ button:disabled {
   border-radius: var(--radius-card);
   color: var(--ink);
   background: linear-gradient(135deg, rgba(85, 170, 255, 0.16), var(--surface-panel));
-  cursor: pointer;
   text-align: left;
 }
 
@@ -302,7 +308,6 @@ button:disabled {
   border-radius: 10px;
   color: var(--ink);
   background: var(--surface-panel);
-  cursor: pointer;
 }
 
 .home-source-row span {
@@ -321,7 +326,6 @@ button:disabled {
 }
 
 .browse-card.read-only .card-play {
-  cursor: default;
   opacity: 0.72;
 }
 
@@ -365,7 +369,6 @@ button:disabled {
   border: 0;
   color: var(--ink);
   background: transparent;
-  cursor: pointer;
   text-align: left;
   transition: background var(--motion-fast) var(--motion-ease);
 }
@@ -771,7 +774,6 @@ button:disabled {
   margin: 0;
   accent-color: var(--accent);
   background: transparent;
-  cursor: pointer;
 }
 
 .range::-webkit-slider-runnable-track {
@@ -800,7 +802,6 @@ button:disabled {
 }
 
 .range:disabled {
-  cursor: not-allowed;
   opacity: 0.45;
 }
 
@@ -845,7 +846,6 @@ button:disabled {
   place-items: center;
   color: var(--ink);
   background: var(--surface-elevated);
-  cursor: pointer;
   font-size: 1.15rem;
   transition:
     transform var(--motion-fast) var(--motion-ease),
@@ -878,7 +878,6 @@ button:disabled {
 }
 
 .control-button:disabled {
-  cursor: not-allowed;
   opacity: 0.32;
   filter: saturate(0.2);
 }

@@ -1,5 +1,40 @@
 # Quickstart: Validate Kiosk Refresh and Local Label
 
+## Production asset baseline
+
+Pre-change `npm run verify:release` measurement:
+
+```text
+javascript: output 41037 raw / 14041 gzip bytes; approved limit 41100 raw / 14100 gzip bytes
+css: output 17536 raw / 4434 gzip bytes; approved limit 17600 raw / 4500 gzip bytes
+```
+
+The pre-change generated `dist` inventory contains exactly four files:
+
+```text
+app.css       17536 bytes
+app.js        41037 bytes
+index.html      659 bytes
+manifest.json    56 bytes
+```
+
+The size measurement and production build completed. Browser verification could
+not start in the implementation environment because Playwright's ARM64 Chromium
+binary was not installed; final verification must rerun this gate after the
+browser is available.
+
+Post-change `npm run verify:release` measurement:
+
+```text
+javascript: output 40268 raw / 14072 gzip bytes; approved limit 41100 raw / 14100 gzip bytes
+css: output 17478 raw / 4425 gzip bytes; approved limit 17600 raw / 4500 gzip bytes
+```
+
+The post-change release contains only `index.html`, `app.js`, `app.css`, and
+manifest schema v2, with no source maps. The automated implementation gates
+completed with 48 frontend unit tests, 34 production Playwright tests, and 139
+backend tests passing; frontend/backend lint and format checks also pass.
+
 ## Test-first sequence
 
 1. Add failing Node tests for deterministic IDs, manifest/HTML agreement, and mismatches before editing the builder.
@@ -23,6 +58,10 @@ pytest tests/unit/test_hub.py tests/contract/test_websocket_api.py tests/contrac
 Record the raw/gzip output reported by `npm run verify:release`; it must remain within JS 41,100 / 14,100 and CSS 17,600 / 4,500 bytes. Confirm two unchanged builds produce byte-identical `dist` files and the same identity.
 
 ## Manual Pi acceptance
+
+**Status**: Pending physical Pi access. The automated implementation environment
+has no attached kiosk, DAC, touchscreen, or physical keyboard, so the following
+hardware evidence must be recorded on the target before deployment is accepted.
 
 1. For the first refresh-capable deployment, use the existing Chromium reload/reboot procedure. On a later deploy, a stale kiosk refreshes through WebSocket reconnect; a current kiosk does not refresh after only a backend restart.
 2. Use `Reload display` from Home, Now Playing, Spotify, and Local, including without an automatic signal.

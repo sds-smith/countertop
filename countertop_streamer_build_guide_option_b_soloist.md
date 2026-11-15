@@ -1353,6 +1353,11 @@ if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
 fi
 ```
 
+With a physical keyboard attached, press `Ctrl`+`Alt`+`F2` to switch from the
+tty1 Cage/Chromium kiosk to a terminal on tty2. Press `Ctrl`+`Alt`+`F1` to
+return to the kiosk on tty1. This maintenance path requires a physical
+keyboard; there is no touchscreen-only terminal access.
+
 Reboot, then verify from SSH that the service and kiosk processes are running:
 
 ```bash

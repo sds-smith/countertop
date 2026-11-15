@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import struct
 from pathlib import Path
 
 import httpx
@@ -11,6 +13,8 @@ from app.artwork import SpotifyArtworkProxy
 from app.config import Settings
 from app.main import create_app
 from tests.conftest import FakeSource
+
+RELEASE_ID_PLACEHOLDER = "__COUNTERTOP_RELEASE_ID_PLACEHOLDER__"
 
 
 class StatusSource(FakeSource):
@@ -152,12 +156,36 @@ def test_static_landing_page_is_available(tmp_path: Path) -> None:
 def write_production_assets(web_root: Path) -> None:
     dist = web_root / "dist"
     dist.mkdir(parents=True)
-    (dist / "index.html").write_text("<h1>Production Countertop</h1>")
-    (dist / "app.js").write_text("document.body.dataset.production = 'true';")
-    (dist / "app.css").write_text("body{color:#123}")
+    files = {
+        "index.html": (
+            '<meta name="release-id" '
+            f'content="{RELEASE_ID_PLACEHOLDER}">'
+            "<h1>Production Countertop</h1>"
+        ).encode(),
+        "app.js": b"document.body.dataset.production = 'true';",
+        "app.css": b"body{color:#123}",
+    }
+    digest = hashlib.sha256()
+    for filename in ("index.html", "app.js", "app.css"):
+        name = filename.encode()
+        content = files[filename]
+        digest.update(struct.pack(">Q", len(name)))
+        digest.update(name)
+        digest.update(struct.pack(">Q", len(content)))
+        digest.update(content)
+    release_id = digest.hexdigest()
+    files["index.html"] = files["index.html"].replace(
+        RELEASE_ID_PLACEHOLDER.encode(), release_id.encode()
+    )
+    for filename, content in files.items():
+        (dist / filename).write_bytes(content)
     (dist / "manifest.json").write_text(
         json.dumps(
-            {"files": ["index.html", "app.js", "app.css"], "version": 1},
+            {
+                "files": ["index.html", "app.js", "app.css"],
+                "release_id": release_id,
+                "version": 2,
+            },
             separators=(",", ":"),
         )
         + "\n"
@@ -176,13 +204,20 @@ def test_production_mode_serves_only_validated_generated_assets(
     client, _, _ = make_client(tmp_path, production_assets=True)
 
     with client:
+        assert (
+            client.app.state.current_release_id
+            == json.loads(  # type: ignore[attr-defined]
+                (web_root / "dist" / "manifest.json").read_text()
+            )["release_id"]
+        )
         landing = client.get("/")
         bundle = client.get("/assets/app.js")
         source = client.get("/assets/hooks/source.js")
         source_map = client.get("/assets/app.js.map")
         dependency = client.get("/node_modules/preact/dist/preact.module.js")
 
-    assert landing.text == "<h1>Production Countertop</h1>"
+    assert "<h1>Production Countertop</h1>" in landing.text
+    assert 'name="release-id"' in landing.text
     assert bundle.text == "document.body.dataset.production = 'true';"
     assert source.status_code == 404
     assert source_map.status_code == 404
@@ -194,9 +229,12 @@ def test_production_mode_serves_only_validated_generated_assets(
     [
         None,
         "{not-json",
-        '{"files":["index.html","app.js"],"version":1}',
+        '{"files":["index.html","app.js"],"release_id":"' + "a" * 64 + '","version":2}',
         '{"files":["index.html","app.js","app.css"],"version":2}',
-        '{"files":["index.html","app.js","app.css"],"version":1,"extra":true}',
+        '{"files":["index.html","app.js","app.css"],"release_id":"bad","version":2}',
+        '{"files":["index.html","app.js","app.css"],"release_id":"'
+        + "a" * 64
+        + '","version":2,"extra":true}',
     ],
 )
 def test_production_mode_rejects_missing_or_invalid_manifest(
@@ -227,4 +265,33 @@ def test_production_mode_rejects_missing_declared_output(
     monkeypatch.setattr("app.main.WEB_ROOT", web_root)
 
     with pytest.raises(RuntimeError, match=r"app\.css"):
+        make_client(tmp_path, production_assets=True)
+
+
+@pytest.mark.parametrize("tamper", ["manifest", "html", "content"])
+def test_production_mode_rejects_release_identity_disagreement(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tamper: str,
+) -> None:
+    web_root = tmp_path / "web"
+    write_production_assets(web_root)
+    dist = web_root / "dist"
+    if tamper == "manifest":
+        manifest = json.loads((dist / "manifest.json").read_text())
+        manifest["release_id"] = "a" * 64
+        (dist / "manifest.json").write_text(json.dumps(manifest) + "\n")
+    elif tamper == "html":
+        html = (dist / "index.html").read_text()
+        (dist / "index.html").write_text(
+            html.replace(
+                json.loads((dist / "manifest.json").read_text())["release_id"],
+                "b" * 64,
+            )
+        )
+    else:
+        (dist / "app.js").write_text("document.body.dataset.changed = 'true';")
+    monkeypatch.setattr("app.main.WEB_ROOT", web_root)
+
+    with pytest.raises(RuntimeError, match="release identity"):
         make_client(tmp_path, production_assets=True)

@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
-import { buildProduction } from "./build-production.mjs";
+import { buildProduction, validateProductionAssets } from "./build-production.mjs";
 
 // Checked-in approved production limits (PAR-002 / FR-008). These are
 // release policy, not values recalculated from development sources or from
@@ -94,6 +94,7 @@ export async function verifyRelease({
   runE2E = true,
 } = {}) {
   await buildProduction({ webRoot });
+  await validateProductionAssets(path.join(webRoot, "dist"));
   const measurements = await measureReleaseSizes({ webRoot });
   console.log(formatSizeReport(measurements));
   assertWithinApprovedLimits(measurements);

@@ -1,6 +1,9 @@
 # Context Snapshot: Kiosk Refresh and Local Label
 
-**Status**: Phase 6 Verification complete (2026-11-15, Claude Sonnet 5). `speckit-analyze` ran read-only and surfaced 3 non-CRITICAL findings (1 MEDIUM constitution-documentation gap, 2 LOW underspecification/documentation gaps); Phase 6 remediated all three directly in `plan.md`, `tasks.md`, and `contracts/frontend-refresh-and-kiosk.md` before any implementation code was written. Post-remediation confidence: 96%. Ready for Phase 7 implementation in a new GPT-5.6 (Sol) session via `/speckit.implement`.
+**Status**: Phase 7 automated implementation and verification complete
+(2026-11-15, GPT-5.6 Sol). T001-T028 are complete and all automated gates
+pass. T029 remains pending because it requires the physical Pi kiosk and
+keyboard. Phase 6 post-remediation confidence was 96%.
 
 ## Active feature
 
@@ -52,3 +55,30 @@
 ## Phase 7 handoff
 
 Start a new session, switch to **GPT-5.6 (Sol)**, and run `/speckit.implement`. Use `plan.md` as the strict file-edit manifest (per the Project Structure section) and `tasks.md` as the dependency-ordered execution list, starting at T001. Update `tasks.md`'s checkboxes and this snapshot after each major block to keep disk memory synchronized with code reality.
+
+## Phase 7 implementation progress
+
+- T001-T007 complete. The pre-change production sizes/inventory are recorded.
+- Production builds now inject a release meta element during staging, derive a
+  deterministic SHA-256 identity from length-delimited canonical assets, emit
+  manifest schema v2, and reject manifest/HTML/hash/file-set disagreement.
+- FastAPI validates the same canonical identity and stores it as
+  `app.state.current_release_id`.
+- Focused build/verification tests pass (14 Node tests); production static
+  contract tests pass (16 pytest tests). Playwright remains pending because the
+  implementation environment initially lacked its ARM64 Chromium binary.
+- T008-T014 complete. The generic Hub sends refresh independently before state
+  only for valid unequal identities; `/ws` validates the first handshake; the
+  generated client handshakes on every open and deduplicates automatic reloads
+  per target in `sessionStorage`. Focused US1 checks pass (20 backend tests,
+  8 build tests, and the production Playwright refresh scenario). Playwright's
+  ARM64 Chromium binary is now installed for the remaining gates.
+- T015-T024 complete. A persistent touch-safe manual reload control works from
+  all normal views; the complete app shell suppresses the cursor; Now Playing
+  uses the existing shared `mpd` -> `Local` label without changing internal
+  source data; and the guide documents physical-keyboard tty2/tty1 switching.
+- T025-T028 complete. All frontend and backend automated gates pass, production
+  output remains a four-file no-source-map release, and post-change sizes are
+  recorded in `quickstart.md`. T029 remains pending because this environment
+  has no physical Pi kiosk or keyboard; the required hardware sequence is
+  explicitly recorded as pending rather than falsely claimed as complete.

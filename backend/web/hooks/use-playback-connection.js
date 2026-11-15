@@ -6,6 +6,9 @@ import {
   reconnectDelay,
 } from "../helpers/playback-helpers.js";
 
+const RELEASE_ID_PATTERN = /^[a-f\d]{64}$/;
+const releaseId = document.querySelector("[name=release-id]")?.content;
+
 function websocketUrl() {
   const protocol = location.protocol === "https:" ? "wss:" : "ws:";
   return `${protocol}//${location.host}/ws`;
@@ -33,9 +36,24 @@ export function usePlaybackConnection() {
     const connect = () => {
       if (stopped) return;
       socket = new WebSocket(websocketUrl());
-      socket.addEventListener("message", (event) => {
+      socket.onopen = () => {
+        if (releaseId) {
+          socket.send(JSON.stringify({ type: "release", release_id: releaseId }));
+        }
+      };
+      socket.onmessage = (event) => {
         try {
           const message = JSON.parse(event.data);
+          if (
+            message?.type === "refresh" &&
+            RELEASE_ID_PATTERN.test(message.release_id ?? "")
+          ) {
+            if (message.release_id === releaseId) return;
+            if (window.sessionStorage[message.release_id]) return;
+            window.sessionStorage[message.release_id] = "1";
+            location.reload();
+            return;
+          }
           if (message?.type !== "state" || typeof message.data !== "object") return;
           const state = normalizePlayback(message.data);
           playbackRef.current = state;
@@ -45,16 +63,16 @@ export function usePlaybackConnection() {
           setConnection("connected");
           attempt = 0;
         } catch {}
-      });
-      socket.addEventListener("close", () => {
+      };
+      socket.onclose = () => {
         if (stopped) return;
         connectedRef.current = false;
         setConnection("disconnected");
         const delay = reconnectDelay(attempt);
         attempt += 1;
         retryTimer = setTimeout(connect, delay);
-      });
-      socket.addEventListener("error", () => socket.close());
+      };
+      socket.onerror = () => socket.close();
     };
 
     connect();

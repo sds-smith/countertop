@@ -1,12 +1,30 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { buildProduction } from "../scripts/build-production.mjs";
+import * as productionBuilder from "../scripts/build-production.mjs";
 
-const manifest = '{"files":["index.html","app.js","app.css"],"version":1}\n';
+const { buildProduction } = productionBuilder;
+const releasePattern = /^[0-9a-f]{64}$/;
+
+function canonicalReleaseId(files) {
+  const hash = createHash("sha256");
+  for (const filename of ["index.html", "app.js", "app.css"]) {
+    const name = Buffer.from(filename);
+    const content = files[filename];
+    const length = Buffer.alloc(8);
+    length.writeBigUInt64BE(BigInt(name.byteLength));
+    hash.update(length);
+    hash.update(name);
+    length.writeBigUInt64BE(BigInt(content.byteLength));
+    hash.update(length);
+    hash.update(content);
+  }
+  return hash.digest("hex");
+}
 
 async function makeWebRoot() {
   const root = await mkdtemp(path.join(tmpdir(), "countertop-build-"));
@@ -18,7 +36,7 @@ async function makeWebRoot() {
     writeFile(path.join(root, "app.css"), "body { color: #123456; }\n"),
     writeFile(
       path.join(root, "index.html"),
-      '<link rel="stylesheet" href="/assets/app.css"><script type="module" src="/assets/app.js"></script>\n',
+      '<html><head><link rel="stylesheet" href="/assets/app.css"></head><body><script type="module" src="/assets/app.js"></script></body></html>\n',
     ),
   ]);
   return root;
@@ -51,10 +69,60 @@ test("build emits only the canonical deterministic production asset set", async 
     "manifest.json",
   ]);
   assert.deepEqual(second, first);
-  assert.equal(first["manifest.json"].toString(), manifest);
+  const manifest = JSON.parse(first["manifest.json"]);
+  assert.deepEqual(manifest.files, ["index.html", "app.js", "app.css"]);
+  assert.equal(manifest.version, 2);
+  assert.match(manifest.release_id, releasePattern);
+  assert.match(
+    first["index.html"].toString(),
+    new RegExp(`<meta name="release-id" content="${manifest.release_id}">`),
+  );
+  const canonical = {
+    ...first,
+    "index.html": Buffer.from(
+      first["index.html"]
+        .toString()
+        .replace(manifest.release_id, productionBuilder.RELEASE_ID_PLACEHOLDER),
+    ),
+  };
+  assert.equal(canonicalReleaseId(canonical), manifest.release_id);
   assert.doesNotMatch(first["app.js"].toString(), /sourceMappingURL/);
   assert.doesNotMatch(first["app.css"].toString(), /sourceMappingURL/);
   assert.doesNotMatch(first["index.html"].toString(), /type="importmap"/);
+});
+
+test("validation rejects manifest, embedded identity, and canonical hash mismatches", async (t) => {
+  const root = await makeWebRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await buildProduction({ webRoot: root });
+  const output = path.join(root, "dist");
+
+  const originalManifest = await readFile(path.join(output, "manifest.json"), "utf8");
+  const manifest = JSON.parse(originalManifest);
+  await writeFile(
+    path.join(output, "manifest.json"),
+    `${JSON.stringify({ ...manifest, release_id: "a".repeat(64) })}\n`,
+  );
+  await assert.rejects(
+    productionBuilder.validateProductionAssets(output),
+    /release identity/,
+  );
+
+  await writeFile(path.join(output, "manifest.json"), originalManifest);
+  const htmlPath = path.join(output, "index.html");
+  const originalHtml = await readFile(htmlPath, "utf8");
+  await writeFile(htmlPath, originalHtml.replace(manifest.release_id, "b".repeat(64)));
+  await assert.rejects(
+    productionBuilder.validateProductionAssets(output),
+    /release identity/,
+  );
+
+  await writeFile(htmlPath, originalHtml);
+  await writeFile(path.join(output, "app.js"), "document.body.dataset.changed='1';");
+  await assert.rejects(
+    productionBuilder.validateProductionAssets(output),
+    /release identity/,
+  );
 });
 
 test("two builds from clean output produce byte-identical files", async (t) => {

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
 import re
+import struct
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -32,8 +34,10 @@ SPOTIFY_URI = re.compile(r"^spotify:(track|album|playlist):[A-Za-z0-9]+$")
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
 PRODUCTION_MANIFEST = {
     "files": ["index.html", "app.js", "app.css"],
-    "version": 1,
+    "version": 2,
 }
+RELEASE_ID_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+RELEASE_ID_PLACEHOLDER = "__COUNTERTOP_RELEASE_ID_PLACEHOLDER__"
 
 
 class SpotifyUri(BaseModel):
@@ -90,7 +94,7 @@ def _production_assets_enabled(settings: Settings | None) -> bool:
         raise RuntimeError("Invalid COUNTERTOP_PRODUCTION_ASSETS value") from error
 
 
-def _validated_production_root(web_root: Path) -> Path:
+def _validated_production_root(web_root: Path) -> tuple[Path, str]:
     root = web_root / "dist"
     manifest_path = root / "manifest.json"
     try:
@@ -100,7 +104,14 @@ def _validated_production_root(web_root: Path) -> Path:
             f"Invalid production asset manifest: {manifest_path}"
         ) from error
 
-    if manifest != PRODUCTION_MANIFEST:
+    if (
+        not isinstance(manifest, dict)
+        or set(manifest) != {"files", "release_id", "version"}
+        or manifest.get("files") != PRODUCTION_MANIFEST["files"]
+        or manifest.get("version") != PRODUCTION_MANIFEST["version"]
+        or not isinstance(manifest.get("release_id"), str)
+        or RELEASE_ID_PATTERN.fullmatch(manifest["release_id"]) is None
+    ):
         raise RuntimeError("Invalid production asset manifest schema")
 
     expected = {*PRODUCTION_MANIFEST["files"], "manifest.json"}
@@ -119,7 +130,53 @@ def _validated_production_root(web_root: Path) -> Path:
         output = root / filename
         if not output.is_file() or output.is_symlink():
             raise RuntimeError(f"Invalid production asset output: {filename}")
-    return root
+
+    try:
+        html = (root / "index.html").read_text(encoding="utf-8")
+        expected_meta = f'<meta name="release-id" content="{manifest["release_id"]}">'
+        if html.count(expected_meta) != 1:
+            raise RuntimeError(
+                "Generated HTML release identity does not match the manifest"
+            )
+        canonical = {
+            filename: (root / filename).read_bytes()
+            for filename in PRODUCTION_MANIFEST["files"]
+        }
+        canonical["index.html"] = html.replace(
+            manifest["release_id"], RELEASE_ID_PLACEHOLDER
+        ).encode()
+    except (OSError, UnicodeError) as error:
+        raise RuntimeError("Invalid production release identity") from error
+
+    digest = hashlib.sha256()
+    for filename in PRODUCTION_MANIFEST["files"]:
+        name = filename.encode()
+        content = canonical[filename]
+        digest.update(struct.pack(">Q", len(name)))
+        digest.update(name)
+        digest.update(struct.pack(">Q", len(content)))
+        digest.update(content)
+    if digest.hexdigest() != manifest["release_id"]:
+        raise RuntimeError(
+            "Canonical production release identity does not match the manifest"
+        )
+    return root, manifest["release_id"]
+
+
+def _release_id_from_handshake(payload: str) -> str | None:
+    try:
+        message = json.loads(payload)
+    except json.JSONDecodeError:
+        return None
+    if (
+        not isinstance(message, dict)
+        or message.get("type") != "release"
+        or set(message) != {"type", "release_id"}
+        or not isinstance(message.get("release_id"), str)
+        or RELEASE_ID_PATTERN.fullmatch(message["release_id"]) is None
+    ):
+        return None
+    return message["release_id"]
 
 
 def create_app(
@@ -133,7 +190,10 @@ def create_app(
     recent_history: RecentHistory | None = None,
 ) -> FastAPI:
     production_assets = _production_assets_enabled(settings)
-    asset_root = _validated_production_root(WEB_ROOT) if production_assets else WEB_ROOT
+    if production_assets:
+        asset_root, current_release_id = _validated_production_root(WEB_ROOT)
+    else:
+        asset_root, current_release_id = WEB_ROOT, None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):  # type: ignore[no-untyped-def]
@@ -205,6 +265,7 @@ def create_app(
             await app.state.subsonic.close()
 
     app = FastAPI(lifespan=lifespan)
+    app.state.current_release_id = current_release_id
     app.mount("/assets", StaticFiles(directory=asset_root), name="assets")
     if not production_assets:
         app.mount(
@@ -256,12 +317,24 @@ def create_app(
     async def websocket_state(websocket: WebSocket) -> None:
         await websocket.accept()
         hub: Hub = websocket.app.state.hub
-        await hub.connect(websocket)
+        connected = False
         try:
+            loaded_release_id = _release_id_from_handshake(
+                await websocket.receive_text()
+            )
+            await hub.connect(
+                websocket,
+                loaded_release_id=loaded_release_id,
+                current_release_id=websocket.app.state.current_release_id,
+            )
+            connected = True
             while True:
                 await websocket.receive_text()
         except WebSocketDisconnect:
-            hub.disconnect(websocket)
+            pass
+        finally:
+            if connected:
+                hub.disconnect(websocket)
 
     async def browse_response(request: Request, operation: str):
         browse_service: Browse = request.app.state.browse

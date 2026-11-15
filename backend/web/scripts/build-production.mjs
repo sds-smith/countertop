@@ -1,29 +1,63 @@
 import { build } from "esbuild";
+import { createHash } from "node:crypto";
 import {
   copyFile,
+  lstat,
   mkdir,
   readFile,
   readdir,
   rename,
   rm,
-  stat,
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const manifest = {
-  files: ["index.html", "app.js", "app.css"],
-  version: 1,
-};
-const manifestText = `${JSON.stringify(manifest)}\n`;
-const expectedFiles = [...manifest.files, "manifest.json"].sort();
+const manifestFiles = ["index.html", "app.js", "app.css"];
+const expectedFiles = [...manifestFiles, "manifest.json"].sort();
+const releaseIdPattern = /^[0-9a-f]{64}$/;
+export const RELEASE_ID_PLACEHOLDER = "__COUNTERTOP_RELEASE_ID_PLACEHOLDER__";
+// These properties are private to the bundled Preact application and never
+// cross an HTTP, WebSocket, DOM, or test-selector boundary.
+const mangledInternalProps =
+  /^(__.*|playbackRef|connectedRef|spotifyAvailable|localAvailability|setActionMessage|actionMessage|detailArtFailed|onDetailArtError|openDetail|localAvailable|onOpenNowPlaying|onSelectSource|loadMoreDetail|retryDetail|playDetailEntry|backFromDetail)$/;
 
-async function validateAssetSet(root) {
+function updateLengthDelimited(hash, value) {
+  const length = Buffer.alloc(8);
+  length.writeBigUInt64BE(BigInt(value.byteLength));
+  hash.update(length);
+  hash.update(value);
+}
+
+async function calculateReleaseId(root) {
+  const hash = createHash("sha256");
+  for (const filename of manifestFiles) {
+    const name = Buffer.from(filename);
+    let content = await readFile(path.join(root, filename));
+    if (filename === "index.html") {
+      content = Buffer.from(
+        content
+          .toString("utf8")
+          .replace(
+            /(<meta name="release-id" content=")(?:[0-9a-f]{64}|__COUNTERTOP_RELEASE_ID_PLACEHOLDER__)(">)/,
+            `$1${RELEASE_ID_PLACEHOLDER}$2`,
+          ),
+      );
+    }
+    updateLengthDelimited(hash, name);
+    updateLengthDelimited(hash, content);
+  }
+  return hash.digest("hex");
+}
+
+export async function validateProductionAssets(root) {
   const parsed = JSON.parse(await readFile(path.join(root, "manifest.json"), "utf8"));
   if (
-    parsed.version !== manifest.version ||
-    JSON.stringify(parsed.files) !== JSON.stringify(manifest.files)
+    parsed.version !== 2 ||
+    JSON.stringify(parsed.files) !== JSON.stringify(manifestFiles) ||
+    !releaseIdPattern.test(parsed.release_id) ||
+    JSON.stringify(Object.keys(parsed).sort()) !==
+      JSON.stringify(["files", "release_id", "version"])
   ) {
     throw new Error("Production asset manifest does not match the required schema");
   }
@@ -36,7 +70,8 @@ async function validateAssetSet(root) {
     ) {
       throw new Error(`Unsafe production asset path: ${relativePath}`);
     }
-    if (!(await stat(path.join(root, relativePath))).isFile()) {
+    const output = await lstat(path.join(root, relativePath));
+    if (!output.isFile() || output.isSymbolicLink()) {
       throw new Error(`Production asset is not a regular file: ${relativePath}`);
     }
   }
@@ -44,6 +79,19 @@ async function validateAssetSet(root) {
   const actualFiles = (await readdir(root)).sort();
   if (JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) {
     throw new Error("Production asset set contains undeclared output");
+  }
+
+  const htmlPath = path.join(root, "index.html");
+  const html = await readFile(htmlPath, "utf8");
+  const expectedMeta = `<meta name="release-id" content="${parsed.release_id}">`;
+  if (html.split(expectedMeta).length !== 2) {
+    throw new Error("Generated HTML release identity does not match the manifest");
+  }
+  const calculated = await calculateReleaseId(root);
+  if (calculated !== parsed.release_id) {
+    throw new Error(
+      "Canonical production release identity does not match the manifest",
+    );
   }
 }
 
@@ -65,7 +113,9 @@ export async function buildProduction({
       bundle: true,
       legalComments: "none",
       logLevel: "silent",
+      mangleProps: mangledInternalProps,
       minify: true,
+      reserveProps: /^__proto__$/,
       sourcemap: false,
       target: ["chrome120"],
     };
@@ -85,15 +135,33 @@ export async function buildProduction({
     await copyFile(path.join(root, "index.html"), path.join(staging, "index.html"));
     const htmlPath = path.join(staging, "index.html");
     const html = await readFile(htmlPath, "utf8");
-    await writeFile(
-      htmlPath,
-      html.replace(
+    const productionHtml = html
+      .replace(
         /\s*<script type="importmap" data-development-only>[\s\S]*?<\/script>/,
         "",
-      ),
+      )
+      .replace(
+        "</head>",
+        `  <meta name="release-id" content="${RELEASE_ID_PLACEHOLDER}">\n</head>`,
+      );
+    if (!productionHtml.includes(RELEASE_ID_PLACEHOLDER)) {
+      throw new Error("Production HTML does not contain a head element");
+    }
+    await writeFile(htmlPath, productionHtml);
+    const releaseId = await calculateReleaseId(staging);
+    await writeFile(
+      htmlPath,
+      productionHtml.replace(RELEASE_ID_PLACEHOLDER, releaseId),
     );
-    await writeFile(path.join(staging, "manifest.json"), manifestText);
-    await validateAssetSet(staging);
+    await writeFile(
+      path.join(staging, "manifest.json"),
+      `${JSON.stringify({
+        files: manifestFiles,
+        release_id: releaseId,
+        version: 2,
+      })}\n`,
+    );
+    await validateProductionAssets(staging);
 
     let hadPreviousOutput = false;
     try {

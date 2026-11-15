@@ -1,12 +1,13 @@
 import { h } from "preact";
 import { formatTime } from "../helpers/shared-helpers.js";
-import { maySend } from "../helpers/playback-helpers.js";
+import { maySend, SOURCE_LABELS } from "../helpers/playback-helpers.js";
 import { controlButton } from "./shared.js";
 
 const SCRUB_KEYS = ["ArrowLeft", "ArrowRight", "Home", "End"];
 
 function sourceLabel(source) {
   if (!source) return "No source";
+  if (SOURCE_LABELS[source]) return SOURCE_LABELS[source];
   return `${source.charAt(0).toUpperCase()}${source.slice(1)}`;
 }
 

@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { browseCard, pageHeader, statePanel } from "../views/shared.js";
 import { homePlaybackSummary, homeSourceList } from "../views/home-view.js";
+import { normalizePlayback } from "../helpers/playback-helpers.js";
 
 test("pageHeader renders an eyebrow, title heading, and description", () => {
   const node = pageHeader("Home", "Recently heard.");
@@ -113,8 +114,22 @@ test("recent cards show shared source labels and disable absent replay", () => {
     },
     () => {},
   );
+  const local = browseCard(
+    {
+      kind: "recent",
+      uri: "event-3",
+      name: "Local Song",
+      subtitle: "Local Artist",
+      source: "mpd",
+      replay: { kind: "local", track_id: "track-1" },
+    },
+    () => {},
+  );
   assert.match(JSON.stringify(spotify), /Spotify/);
   assert.match(JSON.stringify(airplay), /AirPlay/);
+  assert.match(JSON.stringify(local), /Local/);
+  assert.doesNotMatch(JSON.stringify(local), /MPD|Mpd/);
+  assert.equal(normalizePlayback({ source: "mpd" }).source, "mpd");
   assert.equal(airplay.props.children[0].props.disabled, true);
   assert.equal(airplay.props.children[0].props.onClick, undefined);
 });

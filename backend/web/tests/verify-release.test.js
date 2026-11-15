@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -10,6 +10,7 @@ import {
   formatSizeReport,
   measureReleaseSizes,
 } from "../scripts/verify-release.mjs";
+import { buildProduction } from "../scripts/build-production.mjs";
 
 async function makeReleaseFixture() {
   const root = await mkdtemp(path.join(tmpdir(), "countertop-release-"));
@@ -71,6 +72,34 @@ test("Home interface remains governed by the frozen production budgets", () => {
     javascript: { raw: 41100, gzip: 14100 },
     css: { raw: 17600, gzip: 4500 },
   });
+});
+
+test("release identity and manifest schema remain deterministic across builds", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "countertop-identity-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await Promise.all([
+    writeFile(path.join(root, "app.js"), 'document.body.dataset.app = "ready";\n'),
+    writeFile(path.join(root, "app.css"), "body { color: #123456; }\n"),
+    writeFile(
+      path.join(root, "index.html"),
+      '<html><head></head><body><script type="module" src="/assets/app.js"></script></body></html>\n',
+    ),
+  ]);
+
+  await buildProduction({ webRoot: root });
+  const first = JSON.parse(
+    await readFile(path.join(root, "dist", "manifest.json"), "utf8"),
+  );
+  await buildProduction({ webRoot: root });
+  const second = JSON.parse(
+    await readFile(path.join(root, "dist", "manifest.json"), "utf8"),
+  );
+
+  assert.deepEqual(Object.keys(first).sort(), ["files", "release_id", "version"]);
+  assert.deepEqual(first.files, ["index.html", "app.js", "app.css"]);
+  assert.equal(first.version, 2);
+  assert.match(first.release_id, /^[0-9a-f]{64}$/);
+  assert.deepEqual(second, first);
 });
 
 test("fails when any raw or gzip output exceeds its matching approved limit", () => {

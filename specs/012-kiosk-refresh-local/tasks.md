@@ -9,8 +9,8 @@
 
 **Purpose**: Capture the current production artifact measurement and establish the implementation contract before code changes.
 
-- [ ] T001 Record the pre-change `npm run verify:release` raw/gzip report and the four-file `dist` inventory in `specs/012-kiosk-refresh-local/quickstart.md`
-- [ ] T002 Review the release identity, WebSocket envelope, reload-deduplication, and tty switching decisions in `specs/012-kiosk-refresh-local/contracts/frontend-refresh-and-kiosk.md`
+- [X] T001 Record the pre-change `npm run verify:release` raw/gzip report and the four-file `dist` inventory in `specs/012-kiosk-refresh-local/quickstart.md`
+- [X] T002 Review the release identity, WebSocket envelope, reload-deduplication, and tty switching decisions in `specs/012-kiosk-refresh-local/contracts/frontend-refresh-and-kiosk.md`
 
 ---
 
@@ -20,11 +20,11 @@
 
 **⚠️ CRITICAL**: Complete and prove this phase before wiring browser or Hub refresh behavior.
 
-- [ ] T003 [P] Add failing deterministic identity, generated-HTML/manifest agreement, mismatch rejection, and byte-identical rebuild coverage in `backend/web/tests/build-production.test.js`
-- [ ] T004 [P] Add failing production static-asset schema, embedded identity, and canonical-hash rejection coverage in `backend/tests/contract/test_status_and_static_api.py`
-- [ ] T005 Implement canonical asset hashing, release-ID placeholder injection into the staged `index.html` (meta element added during the build, not in the checked-in source file), replacement with the computed identity, manifest schema v2, and output validation, entirely in `backend/web/scripts/build-production.mjs`
-- [ ] T006 Update the production manifest schema validation and store the validated current release identity for WebSocket use in `backend/app/main.py`
-- [ ] T007 Add release-ID determinism and manifest-schema assertions without changing checked-in size policy in `backend/web/tests/verify-release.test.js`
+- [X] T003 [P] Add failing deterministic identity, generated-HTML/manifest agreement, mismatch rejection, and byte-identical rebuild coverage in `backend/web/tests/build-production.test.js`
+- [X] T004 [P] Add failing production static-asset schema, embedded identity, and canonical-hash rejection coverage in `backend/tests/contract/test_status_and_static_api.py`
+- [X] T005 Implement canonical asset hashing, release-ID placeholder injection into the staged `index.html` (meta element added during the build, not in the checked-in source file), replacement with the computed identity, manifest schema v2, and output validation, entirely in `backend/web/scripts/build-production.mjs`
+- [X] T006 Update the production manifest schema validation and store the validated current release identity for WebSocket use in `backend/app/main.py`
+- [X] T007 Add release-ID determinism and manifest-schema assertions without changing checked-in size policy in `backend/web/tests/verify-release.test.js`
 
 **Checkpoint**: A production build publishes only the canonical asset set; generated HTML, manifest, and backend validation agree on a deterministic release ID.
 
@@ -38,16 +38,16 @@
 
 ### Tests for User Story 1
 
-- [ ] T008 [P] [US1] Add failing generic-Hub tests for current, stale, rollback, missing/malformed identities and isolated refresh-send failure in `backend/tests/unit/test_hub.py`
-- [ ] T009 [P] [US1] Add failing `/ws` contract tests for valid release handshakes, invalid input fallback, refresh/state ordering, and backend restart with unchanged identity in `backend/tests/contract/test_websocket_api.py`
-- [ ] T010 [P] [US1] Extend mock WebSocket support and add failing browser tests for handshake emission, stale/current behavior, refresh failure, and one-reload-per-target/session in `backend/web/tests/now-playing.spec.js`
+- [X] T008 [P] [US1] Add failing generic-Hub tests for current, stale, rollback, missing/malformed identities and isolated refresh-send failure in `backend/tests/unit/test_hub.py`
+- [X] T009 [P] [US1] Add failing `/ws` contract tests for valid release handshakes, invalid input fallback, refresh/state ordering, and backend restart with unchanged identity in `backend/tests/contract/test_websocket_api.py`
+- [X] T010 [P] [US1] Extend mock WebSocket support and add failing browser tests for handshake emission, stale/current behavior, refresh failure, and one-reload-per-target/session in `backend/web/tests/now-playing.spec.js`
 
 ### Implementation for User Story 1
 
-- [ ] T011 [US1] Extend source-agnostic message delivery to evaluate valid loaded/current release identities, emit a typed refresh instruction, and preserve independent state delivery in `backend/app/hub.py`
-- [ ] T012 [US1] Parse and validate the first release handshake, pass connection metadata to the Hub, and retain existing WebSocket disconnect handling in `backend/app/main.py`
-- [ ] T013 [US1] Read the generated release identity, send the typed handshake on each socket open/reconnect, ignore malformed messages, and enforce session-scoped automatic reload deduplication in `backend/web/hooks/use-playback-connection.js`
-- [ ] T014 [US1] Run the focused Hub, WebSocket contract, build, and Playwright refresh tests and repair only regressions in `backend/tests/unit/test_hub.py`, `backend/tests/contract/test_websocket_api.py`, `backend/web/tests/build-production.test.js`, and `backend/web/tests/now-playing.spec.js`
+- [X] T011 [US1] Extend source-agnostic message delivery to evaluate valid loaded/current release identities, emit a typed refresh instruction, and preserve independent state delivery in `backend/app/hub.py`
+- [X] T012 [US1] Parse and validate the first release handshake, pass connection metadata to the Hub, and retain existing WebSocket disconnect handling in `backend/app/main.py`
+- [X] T013 [US1] Read the generated release identity, send the typed handshake on each socket open/reconnect, ignore malformed messages, and enforce session-scoped automatic reload deduplication in `backend/web/hooks/use-playback-connection.js`
+- [X] T014 [US1] Run the focused Hub, WebSocket contract, build, and Playwright refresh tests and repair only regressions in `backend/tests/unit/test_hub.py`, `backend/tests/contract/test_websocket_api.py`, `backend/web/tests/build-production.test.js`, and `backend/web/tests/now-playing.spec.js`
 
 **Checkpoint**: Deploy/reconnect behavior is automatic for a stale valid display, silent for a current/invalid display, rollback-safe, and non-disruptive to Now Playing.
 
@@ -61,12 +61,12 @@
 
 ### Tests for User Story 2
 
-- [ ] T015 [US2] Add failing Playwright coverage that stubs reload and activates the shared manual control from every normal view without a refresh message in `backend/web/tests/now-playing.spec.js`
+- [X] T015 [US2] Add failing Playwright coverage that stubs reload and activates the shared manual control from every normal view without a refresh message in `backend/web/tests/now-playing.spec.js`
 
 ### Implementation for User Story 2
 
-- [ ] T016 [US2] Render an accessible persistent `Reload display` control in the application shell and wire it directly to browser reload in `backend/web/app.js`
-- [ ] T017 [US2] Add compact, touch-target-safe shared reload-control styling without changing navigation layout behavior in `backend/web/app.css`
+- [X] T016 [US2] Render an accessible persistent `Reload display` control in the application shell and wire it directly to browser reload in `backend/web/app.js`
+- [X] T017 [US2] Add compact, touch-target-safe shared reload-control styling without changing navigation layout behavior in `backend/web/app.css`
 
 **Checkpoint**: Manual reload works with no WebSocket delivery and no new application destination.
 
@@ -80,14 +80,14 @@
 
 ### Tests for User Story 3
 
-- [ ] T018 [P] [US3] Add failing unit coverage for listener-facing `mpd` source labels while asserting the source payload remains `mpd` in `backend/web/tests/shared-view.test.js`
-- [ ] T019 [P] [US3] Add failing Playwright coverage for computed kiosk cursor hiding and the Now Playing `Local` badge in `backend/web/tests/now-playing.spec.js`
+- [X] T018 [P] [US3] Add failing unit coverage for listener-facing `mpd` source labels while asserting the source payload remains `mpd` in `backend/web/tests/shared-view.test.js`
+- [X] T019 [P] [US3] Add failing Playwright coverage for computed kiosk cursor hiding and the Now Playing `Local` badge in `backend/web/tests/now-playing.spec.js`
 
 ### Implementation for User Story 3
 
-- [ ] T020 [US3] Replace Now Playing's capitalization-only source formatter with the shared listener label mapping while preserving `mpd` data flow in `backend/web/views/now-playing-view.js`
-- [ ] T021 [US3] Hide the pointer across the complete application shell with CSS only in `backend/web/app.css`
-- [ ] T022 [US3] Confirm no internal source identifier, arbitration, transport, browse, or recent-history behavior changed in `backend/web/helpers/playback-helpers.js` and `backend/app/hub.py`
+- [X] T020 [US3] Replace Now Playing's capitalization-only source formatter with the shared listener label mapping while preserving `mpd` data flow in `backend/web/views/now-playing-view.js`
+- [X] T021 [US3] Hide the pointer across the complete application shell with CSS only in `backend/web/app.css`
+- [X] T022 [US3] Confirm no internal source identifier, arbitration, transport, browse, or recent-history behavior changed in `backend/web/helpers/playback-helpers.js` and `backend/app/hub.py`
 
 **Checkpoint**: The kiosk is cursor-free and consistently says Local without a source-contract or playback regression.
 
@@ -99,8 +99,8 @@
 
 **Independent Test**: A maintainer follows the guide's explicit physical-keyboard prerequisite and `Ctrl`+`Alt`+`F2` / `Ctrl`+`Alt`+`F1` sequence without changing tracked provisioning or runtime files.
 
-- [ ] T023 [US4] Add concise physical-keyboard terminal and kiosk-return instructions beside the tty1/Cage startup guidance in `countertop_streamer_build_guide_option_b_soloist.md`
-- [ ] T024 [US4] Verify the guide's tty references match the existing tty1 Cage launch condition and make no touchscreen-only access or provisioning claim in `countertop_streamer_build_guide_option_b_soloist.md`
+- [X] T023 [US4] Add concise physical-keyboard terminal and kiosk-return instructions beside the tty1/Cage startup guidance in `countertop_streamer_build_guide_option_b_soloist.md`
+- [X] T024 [US4] Verify the guide's tty references match the existing tty1 Cage launch condition and make no touchscreen-only access or provisioning claim in `countertop_streamer_build_guide_option_b_soloist.md`
 
 **Checkpoint**: Terminal access is operational documentation only and remains outside application behavior.
 
@@ -110,10 +110,10 @@
 
 **Purpose**: Validate production output, quality gates, scope boundaries, and Pi acceptance evidence.
 
-- [ ] T025 [P] Verify generated production assets have no source maps, contain only the manifest-declared files, retain the approved raw/gzip limits, and exercise built assets in `backend/web/scripts/verify-release.mjs`
-- [ ] T026 [P] Run and resolve lint/format regressions through the configured frontend paths in `backend/web/package.json`
-- [ ] T027 Run the complete frontend unit, browser-production, lint, format, and release gates from `backend/web/package.json`, and record the resulting post-change raw/gzip output in `specs/012-kiosk-refresh-local/quickstart.md` alongside the T001 pre-change baseline to close the before/after comparison required by Constitution Principle V
-- [ ] T028 Run the complete targeted backend unit/contract suite and confirm search endpoints, source adapters, health, and playback behavior remain unchanged in `backend/tests/unit/test_hub.py` and `backend/tests/contract/test_websocket_api.py`
+- [X] T025 [P] Verify generated production assets have no source maps, contain only the manifest-declared files, retain the approved raw/gzip limits, and exercise built assets in `backend/web/scripts/verify-release.mjs`
+- [X] T026 [P] Run and resolve lint/format regressions through the configured frontend paths in `backend/web/package.json`
+- [X] T027 Run the complete frontend unit, browser-production, lint, format, and release gates from `backend/web/package.json`, and record the resulting post-change raw/gzip output in `specs/012-kiosk-refresh-local/quickstart.md` alongside the T001 pre-change baseline to close the before/after comparison required by Constitution Principle V
+- [X] T028 Run the complete targeted backend unit/contract suite and confirm search endpoints, source adapters, health, and playback behavior remain unchanged in `backend/tests/unit/test_hub.py` and `backend/tests/contract/test_websocket_api.py`
 - [ ] T029 Perform and record the Pi manual acceptance sequence, including first-deploy fallback, stale/current reconnect, manual reload, cursor, Local labels, and physical-keyboard VT switching in `specs/012-kiosk-refresh-local/quickstart.md`
 
 ---

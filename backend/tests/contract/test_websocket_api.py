@@ -12,8 +12,8 @@ from app.sources.base import NowPlaying
 from tests.conftest import FakeSource
 
 
-def test_websocket_receives_initial_state() -> None:
-    app = create_app(
+def make_app() -> object:
+    return create_app(
         settings=Settings(
             SPOTIFY_CLIENT_ID="client",
             SUBSONIC_URL="https://music.example.test",
@@ -24,12 +24,63 @@ def test_websocket_receives_initial_state() -> None:
         sources=[],
     )
 
+
+def test_websocket_receives_initial_state_after_invalid_handshake() -> None:
+    app = make_app()
+
     with TestClient(app) as client:
         with client.websocket_connect("/ws") as websocket:
+            websocket.send_json({"type": "release"})
             message = websocket.receive_json()
 
     assert message["type"] == "state"
     assert message["data"]["source"] == "none"
+
+
+@pytest.mark.parametrize(
+    "handshake",
+    [
+        {"type": "unknown", "release_id": "b" * 64},
+        {"type": "release"},
+        {"type": "release", "release_id": "BAD"},
+        [],
+    ],
+)
+def test_websocket_invalid_release_handshake_falls_back_to_state(handshake) -> None:
+    app = make_app()
+    app.state.current_release_id = "a" * 64
+
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws") as websocket:
+            websocket.send_json(handshake)
+            message = websocket.receive_json()
+
+    assert message["type"] == "state"
+
+
+def test_websocket_stale_release_receives_refresh_before_state() -> None:
+    app = make_app()
+    app.state.current_release_id = "a" * 64
+
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws") as websocket:
+            websocket.send_json({"type": "release", "release_id": "b" * 64})
+            refresh = websocket.receive_json()
+            state = websocket.receive_json()
+
+    assert refresh == {"type": "refresh", "release_id": "a" * 64}
+    assert state["type"] == "state"
+
+
+def test_websocket_current_release_survives_backend_restart_without_refresh() -> None:
+    release_id = "a" * 64
+    for _ in range(2):
+        app = make_app()
+        app.state.current_release_id = release_id
+        with TestClient(app) as client:
+            with client.websocket_connect("/ws") as websocket:
+                websocket.send_json({"type": "release", "release_id": release_id})
+                assert websocket.receive_json()["type"] == "state"
 
 
 class ClientProbe:

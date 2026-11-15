@@ -11,14 +11,21 @@ from tests.conftest import FakeSource
 
 
 class FakeClient:
-    def __init__(self, *, fail: bool = False, stall: bool = False) -> None:
+    def __init__(
+        self,
+        *,
+        fail: bool = False,
+        fail_type: str | None = None,
+        stall: bool = False,
+    ) -> None:
         self.fail = fail
+        self.fail_type = fail_type
         self.stall = stall
         self.messages: list[dict[str, object]] = []
         self.closed = False
 
     async def send_json(self, message: dict[str, object]) -> None:
-        if self.fail:
+        if self.fail or message.get("type") == self.fail_type:
             raise RuntimeError("disconnected")
         if self.stall:
             await asyncio.Future()
@@ -135,3 +142,49 @@ async def test_mpd_uses_same_arbitration_and_pauses_prior_source() -> None:
     assert hub.active_source is mpd
     assert spotify.calls == [("pause", None)]
     assert hub.state.source == "mpd"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("loaded_release_id", "expects_refresh"),
+    [
+        ("a" * 64, False),
+        ("b" * 64, True),
+        ("0" * 64, True),
+        (None, False),
+        ("malformed", False),
+    ],
+)
+async def test_connect_refreshes_only_valid_unequal_release_id(
+    loaded_release_id: str | None,
+    expects_refresh: bool,
+) -> None:
+    hub = Hub()
+    client = FakeClient()
+
+    await hub.connect(
+        client,
+        loaded_release_id=loaded_release_id,
+        current_release_id="a" * 64,
+    )
+
+    assert [message["type"] for message in client.messages] == (
+        ["refresh", "state"] if expects_refresh else ["state"]
+    )
+    assert client in hub.clients
+
+
+@pytest.mark.asyncio
+async def test_refresh_send_failure_does_not_prevent_state_delivery() -> None:
+    hub = Hub()
+    client = FakeClient(fail_type="refresh")
+
+    await hub.connect(
+        client,
+        loaded_release_id="b" * 64,
+        current_release_id="a" * 64,
+    )
+
+    assert [message["type"] for message in client.messages] == ["state"]
+    assert client in hub.clients
+    assert client.closed is False
