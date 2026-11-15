@@ -1,9 +1,11 @@
 # Active Feature Specification
 
-The active Phase 3 specification is:
+The active feature is **Kiosk Refresh and Local Label**. Its complete Phase 3
+specification is maintained at
+[`specs/012-kiosk-refresh-local/spec.md`](../../specs/012-kiosk-refresh-local/spec.md).
 
-`specs/011-restore-production-budget/spec.md`
-
-Its requirements are authoritative for the restore-production-bundle-budget
-feature. The full specification is retained in the feature directory so later
-phases can work from a stable, feature-scoped artifact.
+The feature hides the kiosk cursor, adds safe automatic and manual frontend
+refresh paths, documents physical-keyboard terminal access, and changes
+listener-visible local-source labels from "MPD" to "Local." It preserves the
+internal `mpd` source identity, existing playback behavior, source-agnostic
+transport, and approved production asset limits.
