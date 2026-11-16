@@ -15,6 +15,10 @@
 - Q: What should happen when a display reports no release identity or a malformed identity? → A: Send no automatic refresh; preserve playback and leave manual refresh available.
 - Q: How should the display avoid an automatic reload loop when the target release does not load? → A: Attempt one automatic reload per target release during a browser session.
 
+### Hardware acceptance 2026-11-16
+
+- Q: What should hide the pointer when Cage 0.3.1 recreates its compositor cursor after Chromium reload despite computed `cursor: none`? → A: Use a generated per-user transparent Xcursor theme; do not overwrite system cursor files or add a runtime daemon.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Stay Current After a Release (Priority: P1)
@@ -223,8 +227,8 @@ the provisioned appliance to reach a terminal and return to the kiosk.
   CSS raw and deterministic gzip limits in PAR-002, and repeated unchanged
   builds are byte-identical.
 - **SC-006**: A maintainer can follow the build-guide keyboard instructions to
-  reach a terminal and return to the kiosk without altering application or
-  device provisioning files.
+  reach a terminal and return to the kiosk; the documented Cage `-s` option is
+  present.
 
 ## Assumptions
 
@@ -234,9 +238,10 @@ the provisioned appliance to reach a terminal and return to the kiosk.
   screens and does not require authentication.
 - Only listener-visible text changes from "MPD" to "Local"; the internal
   identifier remains a compatibility boundary.
-- Physical-keyboard terminal access is a documented operational procedure, not
-  a request for new operating-system setup, deployment tooling, or runtime
-  application behavior.
+- Physical-keyboard terminal access remains a documented operational procedure.
+  Hardware acceptance permits a generated per-user transparent cursor theme
+  and Cage environment variables, but no runtime daemon or system cursor
+  overwrite.
 - Automatic release refresh applies after the refresh-capable frontend has been
   loaded once through the existing deployment reload/reboot procedure.
 - The existing deployment procedure atomically replaces the production assets

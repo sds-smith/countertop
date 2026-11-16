@@ -1313,7 +1313,50 @@ command -v cage
 command -v chromium || command -v chromium-browser
 ```
 
-#### 3A.3 Auto-login and auto-start
+#### 3A.3 Create a transparent kiosk cursor theme
+
+Cage 0.3.1 honors `XCURSOR_PATH` and `XCURSOR_THEME`. Create a per-user
+transparent theme so Chromium reloads cannot restore the compositor cursor.
+This does not overwrite system cursor files. `xcursorgen` is needed only to
+generate the static cursor file:
+
+```bash
+sudo apt install -y --no-install-recommends x11-apps
+
+theme="$HOME/.local/share/icons/CountertopBlank"
+work="$HOME/.cache/countertop-blank-cursor"
+install -d "$theme/cursors" "$work"
+
+printf '%s' \
+  'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAGklEQVR42u3BAQEAAACCIP+vbkhAAQAAAO8GECAAAcm1w7EAAAAASUVORK5CYII=' \
+  | base64 --decode > "$work/blank.png"
+printf '32 0 0 blank.png\n' > "$work/blank.cursor"
+(cd "$work" && xcursorgen blank.cursor "$theme/cursors/left_ptr")
+
+for name in default arrow pointer hand1 hand2 text xterm crosshair move \
+  not-allowed wait progress; do
+  ln -sfn left_ptr "$theme/cursors/$name"
+done
+
+cat > "$theme/index.theme" <<'EOF'
+[Icon Theme]
+Name=CountertopBlank
+Comment=Transparent cursor for the Countertop kiosk
+EOF
+
+# Cage/wlroots may request the special default theme rather than the named one.
+if [ ! -e "$HOME/.local/share/icons/default" ] && \
+  [ ! -L "$HOME/.local/share/icons/default" ]; then
+  ln -s CountertopBlank "$HOME/.local/share/icons/default"
+fi
+```
+
+The generated theme has no runtime process. After confirming it works,
+`x11-apps` may be removed; the files under `~/.local/share/icons` remain. Do
+not replace `default` if it already exists as a real directory; inspect that
+existing per-user theme before changing it.
+
+#### 3A.4 Auto-login and auto-start
 
 The kiosk starts from the tty1 login shell. Console autologin is therefore a
 hard prerequisite, not an optional convenience.
@@ -1334,6 +1377,9 @@ if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
     echo "Chromium is not installed" >&2
     exit 1
   fi
+
+  export XCURSOR_PATH="$HOME/.local/share/icons"
+  export XCURSOR_THEME="CountertopBlank"
 
   until curl -fsS -o /dev/null http://127.0.0.1:8000/; do
     sleep 1
@@ -1373,7 +1419,8 @@ sudo chvt 1
 If `chvt` works, verify that the running Cage command includes `-s`. If tty2
 has no login prompt, inspect `getty@tty2` before changing any provisioning.
 
-Reboot, then verify from SSH that the service and kiosk processes are running:
+Reboot, then verify from SSH that the service, kiosk processes, and cursor
+environment are present:
 
 ```bash
 sudo reboot
@@ -1384,6 +1431,8 @@ systemctl --user is-active countertop
 curl -fsS -o /dev/null -w 'landing: %{http_code}\n' \
   http://127.0.0.1:8000/
 pgrep -a -f 'cage|chromium'
+tr '\0' '\n' < "/proc/$(pgrep -o cage)/environ" | \
+  grep -E '^XCURSOR_(PATH|THEME)='
 systemctl status getty@tty1 --no-pager --full
 ```
 
@@ -1399,7 +1448,7 @@ journalctl -b --no-pager -n 300 | \
 If Chromium shows a blank page, first confirm the three HTTP requests in
 section 3A.5. Test `--disable-gpu` only after the HTTP path is known to work.
 
-#### 3A.4 Implemented frontend structure
+#### 3A.5 Implemented frontend structure
 
 FastAPI returns `backend/web/index.html` at `/` and mounts the same directory
 read-only at `/assets`. Runtime scripts, styles, and Preact modules are
@@ -1433,7 +1482,7 @@ npm run check
 The automated browser suite mocks every HTTP and WebSocket interaction; it
 must not contact the Pi, Soloist, Spotify, or use credentials.
 
-#### 3A.5 Verify static delivery and live behavior
+#### 3A.6 Verify static delivery and live behavior
 
 Verify the shipped document and representative assets with GET requests. Do
 not use `curl -I` for `/`; the explicit landing route accepts GET.
@@ -1468,7 +1517,7 @@ All three must report `200`. On the touchscreen:
 - Leave paused/stopped playback inactive for five minutes. The dim clock view
   must appear, and its first pointer or keyboard interaction must wake only.
 
-#### 3A.6 Verify the phone remote
+#### 3A.7 Verify the phone remote
 
 The application listens on port 8000 and does not provide HTTPS. Use:
 
@@ -1494,7 +1543,7 @@ client isolation or a VPN that blocks local traffic. Verify the 360-430 CSS
 pixel portrait layout has no horizontal scrolling and all controls remain at
 least 48x48 CSS pixels.
 
-#### 3A.7 Performance and audio checks
+#### 3A.8 Performance and audio checks
 
 ```bash
 free -m

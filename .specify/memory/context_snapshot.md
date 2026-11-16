@@ -16,7 +16,10 @@ keyboard. Phase 6 post-remediation confidence was 96%.
 
 ## Locked behavior
 
-1. Hide the cursor with CSS on the app shell only; no idle detector, Chromium/Cage flag, dependency, or provisioning change.
+1. Hide the browser cursor with document-wide CSS. Hardware acceptance proved
+   Chromium reload recreates Cage's compositor cursor, so the user approved a
+   per-user transparent Xcursor theme for confirmed Cage 0.3.1. Do not
+   overwrite system cursor files or add a runtime daemon.
 2. The production builder deterministically creates a SHA-256 release identity using Node built-in `crypto`. It covers generated `app.js`, `app.css`, and `index.html` through placeholder-normalized canonical HTML, avoiding an embedded-hash self-reference. Generated HTML and manifest must expose the same identity; unchanged builds must be byte-identical.
 3. Production manifest schema advances to version 2 with the fixed asset list and lowercase 64-hex `release_id`. Production FastAPI validation must reject disagreement between the manifest, generated HTML, canonical hash, and physical asset set. Source maps remain absent.
 4. The browser sends one typed release handshake on every existing `/ws` open/reconnect. The backend validates the loaded identity and the generic source-agnostic Hub sends a typed refresh instruction only when a valid loaded identity differs from the validated current identity. Equality, not order, defines currentness; rollback differences are stale.
@@ -88,3 +91,9 @@ Start a new session, switch to **GPT-5.6 (Sol)**, and run `/speckit.implement`. 
   entire document, and the guide launches Cage with its required `-s` VT-switch
   option plus `Fn`, `chvt`, and tty2 diagnostics. T029 remains open pending a
   post-remediation hardware retest.
+- A second hardware check proved the VT round-trip hides the pointer but
+  `Reload display` recreates it. Cage 0.3.1 was confirmed. T032 documents a
+  generated `CountertopBlank` per-user Xcursor theme and exports its Cage
+  environment. Adding a per-user `default` symlink to that theme made the
+  pointer remain hidden across boot, browser reload, and a VT round-trip.
+  T029 remains open for the rest of the physical acceptance sequence.

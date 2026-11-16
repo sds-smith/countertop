@@ -7,7 +7,7 @@
 
 Make the installed kiosk self-refresh after a frontend release without adding polling, deployment tooling, or a second live transport. The production build derives a deterministic SHA-256 release identity from the generated asset set, puts it in the checked manifest and generated HTML, and continues atomic output publication. The browser reports it through the existing `/ws` connection; the generic Hub instructs only a valid stale client to refresh. Browser-session state permits one automatic reload per target identity; a visible manual control remains available.
 
-The same frontend increment hides the cursor through application-shell CSS and maps the internal `mpd` source identifier to the listener label `Local`. The physical-keyboard terminal procedure is documented in the existing tty1/Cage kiosk guide only.
+The same frontend increment hides the browser cursor through document-wide CSS and maps the internal `mpd` source identifier to the listener label `Local`. Hardware acceptance additionally requires a per-user transparent Xcursor theme because Chromium reload recreates Cage's compositor cursor. The physical-keyboard terminal procedure is documented in the existing tty1/Cage kiosk guide only.
 
 ## Technical Context
 
@@ -31,7 +31,7 @@ The same frontend increment hides the cursor through application-shell CSS and m
 - Principle II: The Hub remains source-agnostic. Release comparison accepts client metadata independently of Spotify, AirPlay, and `mpd`; no adapter or source-priority behavior changes.
 - Principle III: Browser reload/deduplication, build identity generation, production validation/Hub messaging, and keyboard documentation stay in their respective layers.
 - Principle IV: Preserve reconnect, state-snapshot, availability, and transport fallbacks. A malformed/missing identity never triggers refresh. A refresh-send failure cannot prevent the state snapshot attempt or change playback behavior.
-- Principle V: esbuild remains the only production bundler. Generated output stays four canonical files without maps. Record before/after raw and deterministic-gzip output from `npm run verify:release`. Expected memory/CPU impact is negligible: the change adds one small handshake message per connection/reconnect, a single `sessionStorage` read/write for reload deduplication, and no polling, file watching, or new background task, so no `free -m`/`pw-top` validation beyond existing manual acceptance checks is required.
+- Principle V: esbuild remains the only production bundler. Generated output stays four canonical files without maps. Record before/after raw and deterministic-gzip output from `npm run verify:release`. Expected memory/CPU impact is negligible: the change adds one small handshake message per connection/reconnect, a single `sessionStorage` read/write, and a static transparent cursor file loaded by Cage, with no polling, file watching, runtime process, or new background task.
 - Principle VI: Do not read or document secrets. The identity hashes public generated assets only.
 - Principle VII: WebSocket loss retains the reconnect UI; manual reload is independent of automatic signaling.
 
@@ -79,4 +79,4 @@ countertop_streamer_build_guide_option_b_soloist.md
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
-| None | N/A | N/A |
+| Per-user transparent Xcursor theme | Hardware acceptance proved Cage/Chromium restores its compositor cursor after every browser reload despite computed `cursor: none`; the user approved this narrow provisioning exception | More CSS cannot control the Wayland compositor cursor, automated VT switching is disruptive, and replacing system cursor files is destructive |

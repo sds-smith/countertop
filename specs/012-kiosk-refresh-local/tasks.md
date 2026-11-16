@@ -117,6 +117,7 @@
 - [ ] T029 Perform and record the Pi manual acceptance sequence, including first-deploy fallback, stale/current reconnect, manual reload, cursor, Local labels, and physical-keyboard VT switching in `specs/012-kiosk-refresh-local/quickstart.md`
 - [X] T030 [US3] Add full-document cursor coverage and suppress the cursor across the complete Chromium document after the Pi exposed an app-shell boundary gap in `backend/web/tests/now-playing.spec.js` and `backend/web/app.css`
 - [X] T031 [US4] Enable Cage VT-switch key bindings with `-s` and document tty2 diagnostics after physical-keyboard acceptance failed in `countertop_streamer_build_guide_option_b_soloist.md`
+- [X] T032 [US3] Document a non-destructive per-user transparent Xcursor theme and Cage 0.3.1 environment after reload was proven to recreate the compositor cursor in `countertop_streamer_build_guide_option_b_soloist.md`
 
 ---
 

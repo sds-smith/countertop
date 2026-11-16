@@ -74,6 +74,13 @@ Remediation applied after this run:
 - If keyboard switching still fails, use the guide's `chvt` and
   `getty@tty2` checks to distinguish keyboard/Cage configuration from tty
   availability.
+- The VT round-trip hid the pointer, but `Reload display` restored it. Cage
+  0.3.1 was confirmed, and the user approved the guide's per-user transparent
+  Xcursor theme as the durable compositor-level remediation.
+- Hardware retest passed after adding the per-user `default` theme alias:
+  the pointer is hidden after boot and remains hidden after both `Reload
+  display` and a tty2/tty1 VT round-trip. Touch and the remaining full
+  acceptance sequence must still be confirmed before closing T029.
 
 1. For the first refresh-capable deployment, use the existing Chromium reload/reboot procedure. On a later deploy, a stale kiosk refreshes through WebSocket reconnect; a current kiosk does not refresh after only a backend restart.
 2. Use `Reload display` from Home, Now Playing, Spotify, and Local, including without an automatic signal.

@@ -38,7 +38,9 @@ Client ignores malformed data, records a valid new target in browser-session sto
 
 ## Presentation and Operations
 
-- App shell/root uses `cursor: none`.
+- The complete document uses `cursor: none`; Cage 0.3.1 loads the generated
+  per-user `CountertopBlank` theme through `XCURSOR_PATH` and `XCURSOR_THEME`
+  so Chromium reload cannot restore a visible compositor cursor.
 - Persistent accessible `Reload display` calls the browser reload API and works without WebSocket.
 - Every listener-visible `mpd` label is `Local`; internal source value remains `mpd`.
 - The guide documents only physical-keyboard `Ctrl`+`Alt`+`F2` (terminal) and `Ctrl`+`Alt`+`F1` (tty1 kiosk), explicitly excluding touchscreen-only access.

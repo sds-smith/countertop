@@ -20,6 +20,6 @@
 
 ## Kiosk presentation and operation
 
-- **Decision**: Put an accessible `Reload display` button in the shared application shell; add `cursor: none` to that shell; map `mpd` through the shared display-label map to `Local`; document `Ctrl`+`Alt`+`F2` for a terminal and `Ctrl`+`Alt`+`F1` for the tty1 kiosk.
-- **Rationale**: The control is present on every normal screen, cursor hiding is CSS-only, the source ID remains a compatibility boundary, and the guide already establishes the kiosk on tty1.
-- **Alternatives considered**: A view-specific/manual-maintenance control, a source rename, and a terminal service/button are rejected as insufficient or out of scope.
+- **Decision**: Put an accessible `Reload display` button in the shared application shell; retain document-wide `cursor: none`; map `mpd` through the shared display-label map to `Local`; and launch Cage 0.3.1 with `-s` plus a per-user transparent Xcursor theme.
+- **Rationale**: Hardware acceptance proved Chromium reload recreates Cage's Wayland cursor even when computed CSS is `none`. Cage 0.3.1 receives `XCURSOR_PATH`/`XCURSOR_THEME`, but wlroots can still request the special `default` theme; a per-user `default` symlink to the generated static theme made the cursor remain hidden across boot, reload, and a VT round-trip without a daemon or system-file overwrite. The source ID remains a compatibility boundary and tty1/tty2 switching remains keyboard-only.
+- **Alternatives considered**: CSS-only suppression failed on hardware; automated VT round-trips flash away from the kiosk; replacing system cursor files is destructive; `unclutter` targets X11 and adds a runtime process.
