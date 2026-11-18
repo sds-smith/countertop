@@ -42,7 +42,7 @@ Completed on 2026-11-18:
 - Frontend unit verification passed: 48 tests. Development Playwright feature
   verification passed for kiosk reload presentation, Local artist albums, and
   Local/Spotify isolation.
-- The production release gate passed all 36 generated-asset browser tests,
+- The production release gate passed all 38 generated-asset browser tests,
   deterministic repeated-build checks, manifest/output checks, and source-map
   exclusion checks.
 - Final JavaScript is 40,109 raw / 14,099 deterministic gzip bytes, within the

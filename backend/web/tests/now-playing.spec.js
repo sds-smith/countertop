@@ -98,6 +98,71 @@ const browseItems = {
   },
 };
 
+const localArtists = [
+  {
+    id: "artist-1",
+    kind: "artist",
+    name: "Joni Mitchell",
+    image: null,
+  },
+  {
+    id: "artist-empty",
+    kind: "artist",
+    name: "Empty Artist",
+    image: null,
+  },
+  {
+    id: "artist-offline",
+    kind: "artist",
+    name: "Offline Artist",
+    image: null,
+  },
+];
+
+const localArtistAlbum = {
+  id: "album-1",
+  kind: "album",
+  name: "Blue",
+  subtitle: "Joni Mitchell",
+  image: "/art/local/cover-1",
+};
+
+const localArtistSong = {
+  id: "song-1",
+  kind: "song",
+  name: "All I Want",
+  artist: "Joni Mitchell",
+  album: "Blue",
+  duration_ms: 212000,
+  image: "/art/local/cover-1",
+};
+
+function localArtistMocks() {
+  return {
+    local: {
+      "GET /api/local/artists": { body: { items: localArtists } },
+      "GET /api/local/artists/artist-1/albums": {
+        body: { items: [localArtistAlbum] },
+      },
+      "GET /api/local/artists/artist-empty/albums": {
+        body: { items: [] },
+      },
+      "GET /api/local/artists/artist-offline/albums": {
+        status: 503,
+        body: { detail: "credential-shaped upstream failure" },
+      },
+      "GET /api/local/collections/album/album-1": {
+        body: {
+          collection: localArtistAlbum,
+          items: [localArtistSong],
+          next_offset: null,
+        },
+      },
+      "POST /api/local/play": { body: { ok: true } },
+    },
+  };
+}
+
 const playlistPage = {
   collection: {
     kind: "playlist",
@@ -432,64 +497,10 @@ test("browses and plays local music through same-origin contracts", async ({
   ).toBe(false);
 });
 
-test("local artist cards open scoped albums through pointer and keyboard", async ({
+test("local artist pointer activation opens scoped albums and existing playback", async ({
   page,
 }) => {
-  const artists = [
-    {
-      id: "artist-1",
-      kind: "artist",
-      name: "Joni Mitchell",
-      image: null,
-    },
-    {
-      id: "artist-empty",
-      kind: "artist",
-      name: "Empty Artist",
-      image: null,
-    },
-    {
-      id: "artist-offline",
-      kind: "artist",
-      name: "Offline Artist",
-      image: null,
-    },
-  ];
-  const album = {
-    id: "album-1",
-    kind: "album",
-    name: "Blue",
-    subtitle: "Joni Mitchell",
-    image: "/art/local/cover-1",
-  };
-  const song = {
-    id: "song-1",
-    kind: "song",
-    name: "All I Want",
-    artist: "Joni Mitchell",
-    album: "Blue",
-    duration_ms: 212000,
-    image: "/art/local/cover-1",
-  };
-  const mocks = await openWithMocks(page, {
-    local: {
-      "GET /api/local/artists": { body: { items: artists } },
-      "GET /api/local/artists/artist-1/albums": {
-        body: { items: [album] },
-      },
-      "GET /api/local/artists/artist-empty/albums": {
-        body: { items: [] },
-      },
-      "GET /api/local/artists/artist-offline/albums": {
-        status: 503,
-        body: { detail: "credential-shaped upstream failure" },
-      },
-      "GET /api/local/collections/album/album-1": {
-        body: { collection: album, items: [song], next_offset: null },
-      },
-      "POST /api/local/play": { body: { ok: true } },
-    },
-  });
+  const mocks = await openWithMocks(page, localArtistMocks());
 
   await page.getByRole("button", { name: "Local" }).click();
   await page.getByRole("tab", { name: "Artists" }).click();
@@ -515,6 +526,22 @@ test("local artist cards open scoped albums through pointer and keyboard", async
 
   await page.getByRole("button", { name: "Local" }).click();
   await page.getByRole("button", { name: "Back to Local Library" }).click();
+  await expect(page.getByRole("tab", { name: "Artists" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(mocks.spotifyRequests).toEqual([]);
+  expect(
+    mocks.localRequests.some((request) => JSON.stringify(request).includes("spotify:")),
+  ).toBe(false);
+});
+
+test("local artist keyboard activation handles empty albums and back navigation", async ({
+  page,
+}) => {
+  await openWithMocks(page, localArtistMocks());
+
+  await page.getByRole("button", { name: "Local" }).click();
   await page.getByRole("tab", { name: "Artists" }).click();
   const emptyArtist = page.getByRole("button", { name: /Empty Artist/ });
   await emptyArtist.focus();
@@ -525,7 +552,15 @@ test("local artist cards open scoped albums through pointer and keyboard", async
     "aria-selected",
     "true",
   );
+});
 
+test("unavailable local artist albums preserve navigation and hide upstream detail", async ({
+  page,
+}) => {
+  const mocks = await openWithMocks(page, localArtistMocks());
+
+  await page.getByRole("button", { name: "Local" }).click();
+  await page.getByRole("tab", { name: "Artists" }).click();
   const offlineArtist = page.getByRole("button", { name: /Offline Artist/ });
   await offlineArtist.focus();
   await page.keyboard.press("Space");
