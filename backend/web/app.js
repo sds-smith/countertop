@@ -91,7 +91,7 @@ function App() {
         localAvailable: conn.localAvailability === "available",
       }),
     view === "library" && libraryView(browseProps),
-    view === "local" && local.screen === "library" && localLibraryView(local),
+    view === "local" && local.screen !== "detail" && localLibraryView(local),
     view === "local" && local.screen === "detail" && localCollectionDetailView(local),
     view === "detail" &&
       collectionDetailView(
@@ -108,9 +108,10 @@ function App() {
       {
         class: "retry-button reload-display-control",
         type: "button",
+        "aria-label": "Reload display",
         onClick: () => location.reload(),
       },
-      "Reload display",
+      "↻",
     ),
     conn.connection === "disconnected" &&
       h(

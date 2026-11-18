@@ -109,6 +109,17 @@ class LocalBrowse:
         ]
         return {"items": _items("artist", values)}
 
+    async def artist_albums(self, artist_id: str) -> dict[str, list[dict[str, Any]]]:
+        artist_id = validate_id(artist_id)
+        response = await self._cached(
+            f"artist-albums:{artist_id}",
+            "getArtist",
+            id=artist_id,
+        )
+        artist = response.get("artist", {})
+        albums = artist.get("album") if isinstance(artist, dict) else None
+        return {"items": _items("album", albums)}
+
     async def albums(self) -> dict[str, list[dict[str, Any]]]:
         response = await self._cached(
             "albums",

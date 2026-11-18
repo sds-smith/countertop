@@ -328,20 +328,24 @@ test("production client handshakes and reloads once per refresh target", async (
   expect(session.sockets).toHaveLength(2);
 });
 
-test("Reload display remains available on every normal view without a signal", async ({
+test("Reload display is an accessible kiosk-only icon with native behavior", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 800, height: 480 });
   const session = await openWithMocks(page, { startOnHome: true });
-  for (const view of ["Home", "Now Playing", "Spotify", "Local"]) {
-    if (view !== "Home") {
-      await page.getByRole("button", { name: view, exact: true }).click();
-    }
-    const reload = page.getByRole("button", { name: "Reload display" });
-    await expect(reload).toBeVisible();
-    const socketCount = session.sockets.length;
-    await reload.click();
-    await expect.poll(() => session.sockets.length).toBe(socketCount + 1);
-  }
+  const reload = page.getByRole("button", { name: "Reload display" });
+  await expect(reload).toBeVisible();
+  await expect(reload).toHaveText("↻");
+
+  const socketCount = session.sockets.length;
+  await reload.click();
+  await expect.poll(() => session.sockets.length).toBe(socketCount + 1);
+
+  await page.setViewportSize({ width: 600, height: 800 });
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Reload display", includeHidden: true }),
+  ).toBeHidden();
 });
 
 test("kiosk hides the cursor and presents mpd playback as Local", async ({ page }) => {
@@ -428,6 +432,112 @@ test("browses and plays local music through same-origin contracts", async ({
   ).toBe(false);
 });
 
+test("local artist cards open scoped albums through pointer and keyboard", async ({
+  page,
+}) => {
+  const artists = [
+    {
+      id: "artist-1",
+      kind: "artist",
+      name: "Joni Mitchell",
+      image: null,
+    },
+    {
+      id: "artist-empty",
+      kind: "artist",
+      name: "Empty Artist",
+      image: null,
+    },
+    {
+      id: "artist-offline",
+      kind: "artist",
+      name: "Offline Artist",
+      image: null,
+    },
+  ];
+  const album = {
+    id: "album-1",
+    kind: "album",
+    name: "Blue",
+    subtitle: "Joni Mitchell",
+    image: "/art/local/cover-1",
+  };
+  const song = {
+    id: "song-1",
+    kind: "song",
+    name: "All I Want",
+    artist: "Joni Mitchell",
+    album: "Blue",
+    duration_ms: 212000,
+    image: "/art/local/cover-1",
+  };
+  const mocks = await openWithMocks(page, {
+    local: {
+      "GET /api/local/artists": { body: { items: artists } },
+      "GET /api/local/artists/artist-1/albums": {
+        body: { items: [album] },
+      },
+      "GET /api/local/artists/artist-empty/albums": {
+        body: { items: [] },
+      },
+      "GET /api/local/artists/artist-offline/albums": {
+        status: 503,
+        body: { detail: "credential-shaped upstream failure" },
+      },
+      "GET /api/local/collections/album/album-1": {
+        body: { collection: album, items: [song], next_offset: null },
+      },
+      "POST /api/local/play": { body: { ok: true } },
+    },
+  });
+
+  await page.getByRole("button", { name: "Local" }).click();
+  await page.getByRole("tab", { name: "Artists" }).click();
+  await page.getByRole("button", { name: /Joni Mitchell/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Joni Mitchell albums" }),
+  ).toBeVisible();
+  await expect(page.getByText("Blue")).toBeVisible();
+  await expect(page.getByText("Red")).toHaveCount(0);
+  await page.getByRole("button", { name: "Open Blue" }).click();
+  await expect(page.getByRole("heading", { name: "Blue" })).toBeVisible();
+  await page.getByRole("button", { name: "Play All I Want" }).click();
+  await expect
+    .poll(() => mocks.localRequests.at(-1))
+    .toMatchObject({
+      key: "POST /api/local/play",
+      body: {
+        track_id: "song-1",
+        context_kind: "album",
+        context_id: "album-1",
+      },
+    });
+
+  await page.getByRole("button", { name: "Local" }).click();
+  await page.getByRole("button", { name: "Back to Local Library" }).click();
+  await page.getByRole("tab", { name: "Artists" }).click();
+  const emptyArtist = page.getByRole("button", { name: /Empty Artist/ });
+  await emptyArtist.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("No albums found.")).toBeVisible();
+  await page.getByRole("button", { name: "Back to Local Library" }).click();
+  await expect(page.getByRole("tab", { name: "Artists" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+
+  const offlineArtist = page.getByRole("button", { name: /Offline Artist/ });
+  await offlineArtist.focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByText("Local library is unavailable.")).toBeVisible();
+  await expect(page.getByText("credential-shaped upstream failure")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Now Playing" })).toBeEnabled();
+  expect(mocks.spotifyRequests).toEqual([]);
+  expect(
+    mocks.localRequests.some((request) => JSON.stringify(request).includes("spotify:")),
+  ).toBe(false);
+});
+
 test("local outage retries without disabling existing navigation", async ({ page }) => {
   await openWithMocks(page, {
     health: [
@@ -464,6 +574,66 @@ test("local outage retries without disabling existing navigation", async ({ page
   await page.getByRole("button", { name: "Retry local library" }).click();
   await expect(page.getByText("Recovered Album")).toBeVisible();
   await expect(page.getByText("No art")).toBeVisible();
+});
+
+test("local playlist context and Spotify browsing remain isolated", async ({
+  page,
+}) => {
+  const playlist = {
+    id: "playlist-1",
+    kind: "playlist",
+    name: "Local Kitchen",
+    image: null,
+  };
+  const song = {
+    id: "song-1",
+    kind: "song",
+    name: "All I Want",
+    artist: "Joni Mitchell",
+    album: "Blue",
+    duration_ms: 212000,
+    image: null,
+  };
+  const mocks = await openWithMocks(page, {
+    local: {
+      "GET /api/local/playlists": { body: { items: [playlist] } },
+      "GET /api/local/collections/playlist/playlist-1": {
+        body: { collection: playlist, items: [song], next_offset: null },
+      },
+      "POST /api/local/play": { body: { ok: true } },
+    },
+    spotify: {
+      "GET /api/spotify/playlists": { body: [browseItems.playlist] },
+    },
+  });
+
+  await page.getByRole("button", { name: "Local" }).click();
+  await page.getByRole("tab", { name: "Playlists" }).click();
+  await page.getByRole("button", { name: "Open Local Kitchen" }).click();
+  await page.getByRole("button", { name: "Play All I Want" }).click();
+  await expect
+    .poll(() => mocks.localRequests.at(-1))
+    .toMatchObject({
+      key: "POST /api/local/play",
+      body: {
+        track_id: "song-1",
+        context_kind: "playlist",
+        context_id: "playlist-1",
+      },
+    });
+  expect(mocks.healthChecks).toBeGreaterThan(0);
+  await expect(page.getByText("Local library is unavailable")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Spotify" }).click();
+  await expect(page.getByRole("button", { name: /Play Kitchen Mix/ })).toBeVisible();
+  expect(
+    mocks.localRequests.some((request) => JSON.stringify(request).includes("spotify:")),
+  ).toBe(false);
+  expect(
+    mocks.spotifyRequests.some((request) =>
+      JSON.stringify(request).includes("artist-"),
+    ),
+  ).toBe(false);
 });
 
 function sendState(socket, state) {

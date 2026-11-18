@@ -1,18 +1,56 @@
 import { h } from "preact";
 import { collectionSection, pageHeader, statePanel } from "./shared.js";
 
+function localCard(item, local) {
+  const artist = item.kind === "artist";
+  return h(
+    artist ? "button" : "article",
+    {
+      class: "browse-card local-card",
+      key: item.id,
+      type: artist ? "button" : undefined,
+      onClick: artist ? () => local.openDetail(item) : undefined,
+    },
+    item.image
+      ? h("img", { src: item.image, alt: "", loading: "lazy" })
+      : h("span", { class: "browse-art-placeholder" }, "No art"),
+    h("strong", null, item.name),
+    h("span", null, item.subtitle || item.kind),
+    ["album", "playlist"].includes(item.kind) &&
+      h(
+        "button",
+        {
+          class: "open-button",
+          type: "button",
+          "aria-label": `Open ${item.name}`,
+          onClick: () => local.openDetail(item),
+        },
+        "Open",
+      ),
+  );
+}
+
 export function localLibraryView(local) {
-  const collection = local.collection;
+  const artistView = local.screen === "artist";
+  const collection = artistView ? local.detail : local.collection;
   return h(
     "main",
-    { class: "browse-view local-library" },
+    { class: "browse-view" },
+    artistView &&
+      h(
+        "button",
+        {
+          class: "detail-back",
+          type: "button",
+          onClick: () => local.chooseCategory("artists"),
+        },
+        "Back to Local Library",
+      ),
     pageHeader(
-      "Local Library",
+      artistView ? `${collection.collection.name} albums` : "Local Library",
       "Albums, artists, and playlists from your music server.",
     ),
-    h(
-      "div",
-      null,
+    !artistView &&
       h(
         "div",
         { class: "tabs", role: "tablist", "aria-label": "Local categories" },
@@ -30,42 +68,22 @@ export function localLibraryView(local) {
           ),
         ),
       ),
-    ),
     collection.status === "loading" && statePanel("Loading local library..."),
     collection.status === "unavailable" &&
       statePanel(
         "Local library is unavailable.",
-        "Retry local library",
-        local.retryCategory,
+        artistView ? null : "Retry local library",
+        artistView ? null : local.retryCategory,
       ),
     collection.status === "success" &&
       collection.items.length === 0 &&
-      statePanel(`No ${local.category} found.`),
+      statePanel(`No ${artistView ? "albums" : local.category} found.`),
     collection.status === "success" &&
+      collection.items.length > 0 &&
       h(
         "div",
         { class: "card-grid" },
-        collection.items.map((item) =>
-          h(
-            "article",
-            { class: "browse-card local-card", key: item.id },
-            item.image
-              ? h("img", { src: item.image, alt: "", loading: "lazy" })
-              : h("span", { class: "browse-art-placeholder" }, "No art"),
-            h("strong", null, item.name),
-            h("span", null, item.subtitle || item.kind),
-            ["album", "playlist"].includes(item.kind) &&
-              h(
-                "button",
-                {
-                  class: "open-button",
-                  type: "button",
-                  onClick: () => local.openDetail(item),
-                },
-                "Open",
-              ),
-          ),
-        ),
+        collection.items.map((item) => localCard(item, local)),
       ),
     local.message && h("p", { class: "action-message", role: "alert" }, local.message),
   );

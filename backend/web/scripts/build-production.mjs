@@ -20,7 +20,7 @@ export const RELEASE_ID_PLACEHOLDER = "__COUNTERTOP_RELEASE_ID_PLACEHOLDER__";
 // These properties are private to the bundled Preact application and never
 // cross an HTTP, WebSocket, DOM, or test-selector boundary.
 const mangledInternalProps =
-  /^(__.*|playbackRef|connectedRef|spotifyAvailable|localAvailability|setActionMessage|actionMessage|detailArtFailed|onDetailArtError|openDetail|localAvailable|onOpenNowPlaying|onSelectSource|loadMoreDetail|retryDetail|playDetailEntry|backFromDetail)$/;
+  /^(__.*|playback|playbackRef|connectedRef|receivedAt|connection|spotifyAvailable|localAvailability|setActionMessage|actionMessage|detailArtFailed|onDetailArtError|openDetail|localAvailable|onOpenNowPlaying|onSelectSource|loadMoreDetail|retryDetail|playDetailEntry|backFromDetail|category|chooseCategory|retryCategory|screen|setScreen|detail|message|idleMode|clock|dimViewRef|recordInteraction|wake|onWake|artFailed|onArtError|connected|canSeek|canVolume|sendTransport|onSeekInput|onSeekCommit|onVolumeInput|onVolumeCommit)$/;
 
 function updateLengthDelimited(hash, value) {
   const length = Buffer.alloc(8);

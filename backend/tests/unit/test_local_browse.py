@@ -32,6 +32,21 @@ class FakeSubsonic:
                     "index": [{"artist": [{"id": "artist-1", "name": "Joni Mitchell"}]}]
                 }
             },
+            "getArtist": {
+                "artist": {
+                    "id": "artist-1",
+                    "name": "Joni Mitchell",
+                    "album": [
+                        {
+                            "id": "album-1",
+                            "name": "Blue",
+                            "artist": "Joni Mitchell",
+                            "coverArt": "cover-1",
+                            "streamUrl": "https://backend-only.invalid/secret",
+                        }
+                    ],
+                }
+            },
             "getAlbum": {
                 "album": {
                     "id": "album-1",
@@ -124,6 +139,47 @@ async def test_caches_catalog_and_rejects_invalid_opaque_ids() -> None:
         await browse.collection("album", "../secret", offset=0)
     with pytest.raises(InvalidSelection):
         await browse.search(" ")
+
+
+@pytest.mark.asyncio
+async def test_artist_albums_are_normalized_cached_and_scoped_by_opaque_id() -> None:
+    client = FakeSubsonic()
+    browse = LocalBrowse(client, FakeMpd())
+
+    first = await browse.artist_albums("artist-1")
+    second = await browse.artist_albums("artist-1")
+
+    assert first == {
+        "items": [
+            {
+                "id": "album-1",
+                "kind": "album",
+                "name": "Blue",
+                "subtitle": "Joni Mitchell",
+                "cover_art_id": "cover-1",
+                "image": "/art/local/cover-1",
+            }
+        ]
+    }
+    assert second == first
+    assert client.calls.count(("getArtist", {"id": "artist-1"})) == 1
+    assert "http" not in repr(first).lower()
+    assert "secret" not in repr(first).lower()
+
+    with pytest.raises(InvalidSelection):
+        await browse.artist_albums("../secret")
+
+
+@pytest.mark.asyncio
+async def test_artist_albums_accept_an_empty_or_missing_album_list() -> None:
+    class EmptyArtistSubsonic(FakeSubsonic):
+        async def request(self, endpoint: str, **params: object) -> dict[str, object]:
+            self.calls.append((endpoint, params))
+            return {"artist": {"id": params["id"], "name": "No Releases"}}
+
+    browse = LocalBrowse(EmptyArtistSubsonic(), FakeMpd())
+
+    assert await browse.artist_albums("artist-empty") == {"items": []}
 
 
 @pytest.mark.asyncio

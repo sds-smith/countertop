@@ -462,6 +462,10 @@ def create_app(
     async def local_artists(request: Request):
         return await local_response(request, "artists")
 
+    @app.get("/api/local/artists/{artist_id}/albums")
+    async def local_artist_albums(request: Request, artist_id: str):
+        return await local_response(request, "artist_albums", artist_id)
+
     @app.get("/api/local/albums")
     async def local_albums(request: Request):
         return await local_response(request, "albums")

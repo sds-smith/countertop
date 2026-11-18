@@ -15,8 +15,8 @@ independently testable.
 **Purpose**: Establish the bounded release and test baseline without changing
 application behavior.
 
-- [ ] T001 Run and record the existing production asset size report and deterministic-build release baseline using `backend/web/scripts/verify-release.mjs`
-- [ ] T002 Verify the focused backend and frontend test commands documented in `specs/013-native-reload-local-artists/quickstart.md` before adding feature tests
+- [X] T001 Run and record the existing production asset size report and deterministic-build release baseline using `backend/web/scripts/verify-release.mjs`
+- [X] T002 Verify the focused backend and frontend test commands documented in `specs/013-native-reload-local-artists/quickstart.md` before adding feature tests
 
 ---
 
@@ -25,7 +25,7 @@ application behavior.
 **Purpose**: Extend the existing Local Library contract surface that blocks the
 artist-albums user flow.
 
-- [ ] T003 Add the artist-albums HTTP contract shape and failure expectations to `specs/013-native-reload-local-artists/contracts/local-artist-albums.md`
+- [X] T003 Add the artist-albums HTTP contract shape and failure expectations to `specs/013-native-reload-local-artists/contracts/local-artist-albums.md`
 
 **Checkpoint**: Contract is explicit; User Story 1 can begin test-first.
 
@@ -43,17 +43,17 @@ remain navigable.
 
 ### Tests for User Story 1
 
-- [ ] T004 [P] [US1] Add failing `artist_albums` (wrapping the Subsonic `getArtist` endpoint) normalization, opaque-ID validation, cache-key, empty-result, and no-upstream-URL tests in `backend/tests/unit/test_local_browse.py`
-- [ ] T005 [P] [US1] Add failing API route tests for valid, invalid, and sanitized unavailable artist-album responses in `backend/tests/contract/test_local_api.py`
-- [ ] T006 [US1] Add failing mocked browser coverage for pointer/touch and keyboard artist-card activation, filtered albums, album detail/playback, Artists-tab back navigation, empty state, and unavailable state in `backend/web/tests/now-playing.spec.js`
+- [X] T004 [P] [US1] Add failing `artist_albums` (wrapping the Subsonic `getArtist` endpoint) normalization, opaque-ID validation, cache-key, empty-result, and no-upstream-URL tests in `backend/tests/unit/test_local_browse.py`
+- [X] T005 [P] [US1] Add failing API route tests for valid, invalid, and sanitized unavailable artist-album responses in `backend/tests/contract/test_local_api.py`
+- [X] T006 [US1] Add failing mocked browser coverage for pointer/touch and keyboard artist-card activation, filtered albums, album detail/playback, Artists-tab back navigation, empty state, and unavailable state in `backend/web/tests/now-playing.spec.js`
 
 ### Implementation for User Story 1
 
-- [ ] T007 [US1] Implement `LocalBrowse.artist_albums(artist_id)`: a cached and normalized album lookup with opaque artist-ID validation, backed by the Subsonic `getArtist` endpoint, in `backend/app/local_browse.py`
-- [ ] T008 [US1] Expose `GET /api/local/artists/{artist_id}/albums` through the existing local error-sanitization path in `backend/app/main.py`
-- [ ] T009 [US1] Add selected-artist album state, same-origin fetch, loading/empty/unavailable transitions, and Artists-tab back action in `backend/web/hooks/use-local-browse.js`
-- [ ] T010 [US1] Make only existing Local artist cards keyboard and pointer activatable, render the artist-albums screen using existing album-card/Open behavior, and preserve album/playlist card behavior in `backend/web/views/library-view.js`
-- [ ] T011 [US1] Adjust the existing local-card responsive layout only as needed to retain usable artist-card activation without adding an artist-card visual control in `backend/web/app.css`
+- [X] T007 [US1] Implement `LocalBrowse.artist_albums(artist_id)`: a cached and normalized album lookup with opaque artist-ID validation, backed by the Subsonic `getArtist` endpoint, in `backend/app/local_browse.py`
+- [X] T008 [US1] Expose `GET /api/local/artists/{artist_id}/albums` through the existing local error-sanitization path in `backend/app/main.py`
+- [X] T009 [US1] Add selected-artist album state, same-origin fetch, loading/empty/unavailable transitions, and Artists-tab back action in `backend/web/hooks/use-local-browse.js`
+- [X] T010 [US1] Make only existing Local artist cards keyboard and pointer activatable, render the artist-albums screen using existing album-card/Open behavior, and preserve album/playlist card behavior in `backend/web/views/library-view.js`
+- [X] T011 [US1] Adjust the existing local-card responsive layout only as needed to retain usable artist-card activation without adding an artist-card visual control in `backend/web/app.css`
 
 **Checkpoint**: Artist browsing is independently usable and routes album detail
 and playback through the unchanged local collection flow.
@@ -71,12 +71,12 @@ visible.
 
 ### Tests for User Story 2
 
-- [ ] T012 [US2] Replace the existing always-visible reload assertion with failing kiosk and phone viewport, accessible-name, icon-only, and activation coverage in `backend/web/tests/now-playing.spec.js`. Visibility is driven entirely by the CSS `max-width: 600px` media query (see research.md), so static kiosk- and phone-sized viewport checks are sufficient; a live-resize-crossing assertion is intentionally out of scope.
+- [X] T012 [US2] Replace the existing always-visible reload assertion with failing kiosk and phone viewport, accessible-name, icon-only, and activation coverage in `backend/web/tests/now-playing.spec.js`. Visibility is driven entirely by the CSS `max-width: 600px` media query (see research.md), so static kiosk- and phone-sized viewport checks are sufficient; a live-resize-crossing assertion is intentionally out of scope.
 
 ### Implementation for User Story 2
 
-- [ ] T013 [US2] Retain the existing `location.reload()` handler while giving the reload button an accessible name and icon-only content in `backend/web/app.js`
-- [ ] T014 [US2] Scope `.reload-display-control` to the established 600px breakpoint and size the icon-only control accessibly in `backend/web/app.css`
+- [X] T013 [US2] Retain the existing `location.reload()` handler while giving the reload button an accessible name and icon-only content in `backend/web/app.js`
+- [X] T014 [US2] Scope `.reload-display-control` to the established 600px breakpoint and size the icon-only control accessibly in `backend/web/app.css`
 
 **Checkpoint**: The same generated app serves both display sizes without a
 mobile route, display signal, dependency, or downloaded icon asset.
@@ -94,12 +94,12 @@ transport path is introduced.
 
 ### Tests for User Story 3
 
-- [ ] T015 [US3] Extend regression assertions for unchanged Local album/playlist context playback, Spotify browse isolation, health availability, and no Spotify identifier in Local requests in `backend/web/tests/now-playing.spec.js`
-- [ ] T016 [US3] Add backend regression assertions that artist-album failures preserve the existing sanitized Local Library error contract in `backend/tests/contract/test_local_api.py`
+- [X] T015 [US3] Extend regression assertions for unchanged Local album/playlist context playback, Spotify browse isolation, health availability, and no Spotify identifier in Local requests in `backend/web/tests/now-playing.spec.js`
+- [X] T016 [US3] Add backend regression assertions that artist-album failures preserve the existing sanitized Local Library error contract in `backend/tests/contract/test_local_api.py`
 
 ### Implementation for User Story 3
 
-- [ ] T017 [US3] Refine only the feature code needed to satisfy the new regression assertions while preserving existing source identity, search, health, and transport behavior in `backend/app/local_browse.py`, `backend/app/main.py`, and `backend/web/hooks/use-local-browse.js`
+- [X] T017 [US3] Refine only the feature code needed to satisfy the new regression assertions while preserving existing source identity, search, health, and transport behavior in `backend/app/local_browse.py`, `backend/app/main.py`, and `backend/web/hooks/use-local-browse.js`
 
 **Checkpoint**: New artist browsing coexists with unchanged browse, health, and
 playback flows.
@@ -111,10 +111,10 @@ playback flows.
 **Purpose**: Validate the completed change against production constraints and
 the documented acceptance flow.
 
-- [ ] T018 Run focused mocked backend verification in `backend/tests/unit/test_local_browse.py` and `backend/tests/contract/test_local_api.py`
-- [ ] T019 Run frontend unit, development browser, lint, and formatting checks from `backend/web/package.json`
-- [ ] T020 Run generated-asset browser verification, source-map/output validation, deterministic-build validation, and raw/gzip budget checks through `backend/web/scripts/verify-release.mjs`
-- [ ] T021 Record final JavaScript/CSS raw and deterministic gzip measurements, negligible memory/CPU expectation, and the completed acceptance evidence in `specs/013-native-reload-local-artists/quickstart.md`
+- [X] T018 Run focused mocked backend verification in `backend/tests/unit/test_local_browse.py` and `backend/tests/contract/test_local_api.py`
+- [X] T019 Run frontend unit, development browser, lint, and formatting checks from `backend/web/package.json`
+- [X] T020 Run generated-asset browser verification, source-map/output validation, deterministic-build validation, and raw/gzip budget checks through `backend/web/scripts/verify-release.mjs`
+- [X] T021 Record final JavaScript/CSS raw and deterministic gzip measurements, negligible memory/CPU expectation, and the completed acceptance evidence in `specs/013-native-reload-local-artists/quickstart.md`
 
 ---
 

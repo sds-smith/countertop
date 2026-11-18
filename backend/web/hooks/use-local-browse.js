@@ -8,6 +8,11 @@ import {
 
 const emptyCollection = () => ({ status: "idle", items: [] });
 
+async function localItems(path) {
+  const response = await fetch(path);
+  return response.ok ? normalizeLocalItems(await response.json()) : null;
+}
+
 export function useLocalBrowse({ view, setView }) {
   const [category, setCategory] = useState("albums");
   const [collections, setCollections] = useState({
@@ -25,9 +30,8 @@ export function useLocalBrowse({ view, setView }) {
       [selected]: { ...value[selected], status: "loading" },
     }));
     try {
-      const response = await fetch(`/api/local/${selected}`);
-      const items = response.ok ? normalizeLocalItems(await response.json()) : null;
-      if (items === null) throw new Error("invalid local catalog");
+      const items = await localItems(`/api/local/${selected}`);
+      if (items === null) throw new Error();
       setCollections((value) => ({
         ...value,
         [selected]: { status: "success", items },
@@ -57,15 +61,23 @@ export function useLocalBrowse({ view, setView }) {
   };
 
   const openDetail = async (item) => {
-    if (!["album", "playlist"].includes(item.kind)) return;
-    setScreen("detail");
+    const artist = item.kind === "artist";
+    setScreen(artist ? "artist" : "detail");
     setDetail({ status: "loading", items: [], collection: item });
     try {
-      const response = await fetch(
-        `/api/local/collections/${item.kind}/${encodeURIComponent(item.id)}`,
-      );
-      const page = response.ok ? normalizeLocalCollection(await response.json()) : null;
-      if (page === null) throw new Error("invalid local detail");
+      let page;
+      if (artist) {
+        const items = await localItems(
+          `/api/local/artists/${encodeURIComponent(item.id)}/albums`,
+        );
+        page = items && { collection: item, items };
+      } else {
+        const response = await fetch(
+          `/api/local/collections/${item.kind}/${encodeURIComponent(item.id)}`,
+        );
+        page = response.ok ? normalizeLocalCollection(await response.json()) : null;
+      }
+      if (page === null) throw new Error();
       setDetail({ status: "success", ...page });
     } catch {
       setDetail({ status: "unavailable", items: [], collection: item });
@@ -82,7 +94,7 @@ export function useLocalBrowse({ view, setView }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (!response.ok) throw new Error("local playback unavailable");
+      if (!response.ok) throw new Error();
       setView("now-playing");
     } catch {
       setMessage("Could not start local playback. Try again.");

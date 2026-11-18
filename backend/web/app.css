@@ -930,6 +930,9 @@ button:disabled {
   gap: 0.7rem;
   align-items: center;
   padding: 0.65rem;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
 }
 
 .local-card img,
@@ -984,6 +987,10 @@ button:disabled {
 }
 
 @media (max-width: 600px) {
+  .reload-display-control {
+    display: none;
+  }
+
   .primary-nav {
     gap: 0.2rem;
     padding-inline: 0.25rem;

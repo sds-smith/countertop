@@ -45,6 +45,21 @@ class FakeLocalBrowse:
         self._check()
         return {"items": [{"id": "album-1", "kind": "album", "name": "Blue"}]}
 
+    async def artist_albums(self, artist_id: str) -> dict[str, Any]:
+        self._check()
+        if artist_id == "invalid!":
+            raise InvalidSelection
+        return {
+            "items": [
+                {
+                    "id": "album-1",
+                    "kind": "album",
+                    "name": "Blue",
+                    "image": "/art/local/cover-1",
+                }
+            ]
+        }
+
     async def playlists(self) -> dict[str, Any]:
         self._check()
         return {"items": []}
@@ -125,6 +140,34 @@ def test_local_catalog_search_and_detail_contracts_are_safe() -> None:
     text = detail.text
     for forbidden in ("fixture-password", "token=", "stream.view", "http"):
         assert forbidden not in text
+
+
+def test_local_artist_albums_route_is_normalized_and_sanitized(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client, local, _, _ = make_client()
+    with client:
+        valid = client.get("/api/local/artists/artist-1/albums")
+        invalid = client.get("/api/local/artists/invalid!/albums")
+        local.fail = True
+        unavailable = client.get("/api/local/artists/artist-1/albums")
+
+    assert valid.status_code == 200
+    assert valid.json()["items"] == [
+        {
+            "id": "album-1",
+            "kind": "album",
+            "name": "Blue",
+            "image": "/art/local/cover-1",
+        }
+    ]
+    assert invalid.status_code == 422
+    assert invalid.json() == {"detail": "Invalid local request"}
+    assert unavailable.status_code == 503
+    assert unavailable.json() == {"detail": "Local library unavailable"}
+    for forbidden in ("raw upstream", "token=", "http"):
+        assert forbidden not in unavailable.text
+        assert forbidden not in caplog.text
 
 
 def test_local_play_accepts_standalone_and_paired_context_without_stream_payload() -> (
