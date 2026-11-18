@@ -524,7 +524,10 @@ test("local artist pointer activation opens scoped albums and existing playback"
       },
     });
 
-  await page.getByRole("button", { name: "Local" }).click();
+  await expect(
+    page.getByRole("button", { name: "Now Playing", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "Local", exact: true }).click();
   await page.getByRole("button", { name: "Back to Local Library" }).click();
   await expect(page.getByRole("tab", { name: "Artists" })).toHaveAttribute(
     "aria-selected",
