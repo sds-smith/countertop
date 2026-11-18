@@ -1,15 +1,12 @@
 <!-- SPECKIT START -->
-Current feature: Kiosk Refresh and Local Label. The Phase 5 source of truth is
-`specs/012-kiosk-refresh-local/plan.md` and its linked `research.md`,
-`data-model.md`, `contracts/frontend-refresh-and-kiosk.md`, `quickstart.md`,
-and `tasks.md`.
+Current feature: Native Reload Icon and Local Artist Albums. The Phase 3 source
+of truth is `specs/013-native-reload-local-artists/spec.md`.
 
-Read those artifacts before implementation. Implement only the planned feature:
-hide the kiosk cursor, add automatic refresh through the existing generic
-WebSocket plus a manual reload control, document keyboard terminal switching,
-and render the existing `mpd` source as Local. Preserve test-first development,
-mock-only external I/O, source-agnostic Hub/generic transports, production
-asset budgets and esbuild gate, backend search endpoints, and all source,
-health, and playback behavior. Do not add deployment tooling, polling, file
-watching, a new runtime dependency, or a source-specific refresh path.
+Implement only the planned feature: show the existing reload action only on
+kiosk-sized displays and as an accessible icon, and make Local Library artist
+cards keyboard-operable entry points to an artist-albums screen. Preserve the
+existing reload semantics, album and playlist flows, source identity, health,
+search, and playback behavior. Do not add a mobile-specific route/build or
+display signal, a dependency or asset for the icon, a visual element to artist
+cards, Spotify artist behavior, or a source-specific transport path.
 <!-- SPECKIT END -->
