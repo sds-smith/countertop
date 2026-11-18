@@ -1,179 +1,117 @@
-# Context Snapshot: Native Reload Icon & Local Artist Albums
+# Context Snapshot: Native Reload Icon and Local Artist Albums
 
-**Status**: Phase 4 (Investigation) complete (2026-11-18, GPT-5.6 Sol) with
-96% clarification confidence. The active specification is
-`specs/013-native-reload-local-artists/spec.md`, mirrored in
-`.specify/memory/spec.md`; its completed quality checklist is at
-`specs/013-native-reload-local-artists/checklists/requirements.md`. This
-snapshot preserves the locked decisions and clarification outcome for Phase 5
-(`/speckit.plan`) in a new session.
+**Status**: Phase 6 (Verification/Analyze) complete on 2026-11-18. The
+repo-local `speckit-analyze` cold-review found zero CRITICAL/HIGH findings and
+three LOW findings (naming ambiguity around the new `artist_albums` lookup vs.
+the Subsonic `getArtist` endpoint it wraps, and an undocumented rationale for
+not testing live breakpoint-crossing). All three were remediated directly in
+`tasks.md` and `quickstart.md` (see "Phase 6 completion" below). Post-remediation
+confidence: 97%. GO for Phase 7. The active feature is
+`013-native-reload-local-artists` on its matching feature branch.
 
-## Active feature
+## Source of truth
 
-- **Working title**: Native Reload Icon & Local Artist Albums
-- **Feature directory**: `specs/013-native-reload-local-artists`.
-- **Feature pointer**: `.specify/feature.json` now references the active
-  feature directory.
-- **Historical feature**: `012-kiosk-refresh-local` (Phase 7 implementation
-  previously completed). Do not use it as active implementation guidance;
-  its `AGENTS.md` pointer and `.specify/memory/spec.md` content are
-  superseded by this snapshot and must be replaced once the new `spec.md`
-  exists.
+- Requirements: `specs/013-native-reload-local-artists/spec.md`
+- Implementation manifest: `specs/013-native-reload-local-artists/plan.md`
+- Research decisions: `specs/013-native-reload-local-artists/research.md`
+- Entities and client state: `specs/013-native-reload-local-artists/data-model.md`
+- API contract: `specs/013-native-reload-local-artists/contracts/local-artist-albums.md`
+- Execution sequence: `specs/013-native-reload-local-artists/tasks.md`
+- Test and release procedure: `specs/013-native-reload-local-artists/quickstart.md`
+- Agent guidance in `AGENTS.md` points to the Phase 5 plan and preserves the
+  no-new-route/build/signal/dependency/artist-card-element/source-transport
+  constraints.
 
-## Locked intent (three in-scope changes)
+## Locked feature scope
 
-1. **Reload control scoped to the native kiosk display only.**
-   - Today, `backend/web/app.js` always renders a persistent button
-     (`class: "retry-button reload-display-control"`, text "Reload display",
-     `onClick: () => location.reload()`) regardless of viewport.
-   - Change: render this control only on the native kiosk display, not on a
-     phone accessing the same responsive app ("mobile remote"). There is no
-     separate remote route/build — it is the same Preact app at different
-     viewport sizes.
-   - Detection mechanism: **viewport width breakpoint**, reusing/extending
-     the existing phone-sized breakpoint convention already present in
-     `backend/web/app.css` (`@media (max-width: 600px) { .primary-nav { ... } }`).
-     Hide the reload control at/below that breakpoint; show it above it. No
-     new signal (no server-injected flag, no query param/route) — explicitly
-     rejected in Discovery.
-   - The `location.reload()` behavior, lack of dedup, and all other reload
-     semantics from the `012-kiosk-refresh-local` feature are unchanged by
-     this work; only visibility is scoped.
+1. **Kiosk-only reload control**
+   - Preserve the existing native button and `location.reload()` behavior.
+   - Use the established `@media (max-width: 600px)` breakpoint to hide it on
+     phone-sized displays. Do not add a mobile route/build or JavaScript
+     display-detection signal.
+   - Render an icon-only Unicode glyph while preserving the accessible name
+     `Reload display`. Do not add an asset, icon library, or font dependency.
 
-2. **Reload control becomes icon-only, not text.**
-   - Replace the visible "Reload display" text node with a unicode glyph
-     (e.g. `⟳`, exact glyph to be finalized in Plan/implementation) inside an
-     `aria-hidden="true"` span, following the existing `controlButton`
-     pattern in `backend/web/views/shared.js` (compare `◀◀`, `▶▶`, `◖` in
-     `now-playing-view.js`).
-   - The accessible name must be preserved for assistive tech — keep
-     `aria-label="Reload display"` (or equivalent visually-hidden text) on
-     the button itself so screen reader behavior does not regress.
-   - No new dependency, icon font, or SVG asset — plain unicode glyph only,
-     consistent with Constitution Principle V (no new runtime dependencies)
-     and the app's existing icon convention.
+2. **Local artist-albums browsing**
+   - Only Local Library artist cards become keyboard, pointer, and touch
+     activation points. Do not add visible artist-card controls or add Spotify
+     artist browsing.
+   - `LocalBrowse.artist_albums(artist_id)` will validate opaque IDs, cache a
+     Subsonic `getArtist` response through the existing bounded TTL cache, and
+     normalize only that artist's albums.
+   - `GET /api/local/artists/{artist_id}/albums` reuses existing sanitized
+     local error behavior: invalid selection is 422 and service failure is
+     503. It does not expose upstream URLs or alter search/health endpoints.
+   - The Preact local-browse hook owns artist-albums state. Loading, successful
+     empty, and unavailable results use established state panels. The Back
+     action returns to Local Library with the Artists category selected.
+   - Selected albums reuse existing `openDetail`, local collection detail, and
+     `LocalBrowse.play` paths; no source-specific transport path is added.
 
-3. **Local artist cards become clickable, navigating to a new
-   artist-albums screen (no visual change to the artist card itself).**
-   - Scope: **Local library only** — the "Artists" tab in
-     `localLibraryView` (`backend/web/views/library-view.js`). Spotify's
-     `libraryView` has no artists tab and is out of scope.
-   - Current state: a local artist card renders only an image (or
-     placeholder), name, and subtitle — no button of any kind (unlike
-     album/playlist cards, which get a visible "Open" button via
-     `local.openDetail`). `useLocalBrowse`'s `openDetail` in
-     `backend/web/hooks/use-local-browse.js` currently early-returns for any
-     kind other than `album`/`playlist`, so selecting an artist today does
-     nothing.
-   - **Locked behavior**: do NOT add a visible "Open" button or any other
-     visual element to the artist card. Instead, add a click handler
-     (keyboard-operable, e.g. a native `<button>`-semantics wrapper or
-     `role="button"`+`tabindex`/`onKeyDown` if the card stays an `<article>`)
-     directly to the existing card so that clicking/activating anywhere on
-     it navigates to a **new mid-level screen** showing that artist's
-     albums.
-   - That new screen renders the artist's albums as **album cards, each
-     with its own visible "Open" button** — i.e., it should look and behave
-     like the existing album-card pattern (image, name, subtitle, "Open"
-     button), reusing as much of the existing card/section rendering as
-     practical rather than duplicating markup.
-   - Opening an album from that screen drills into the **existing**
-     track-list detail view (`localCollectionDetailView` in
-     `backend/web/views/collection-detail-view.js`) — no changes to that
-     track-list view are implied by this feature.
-   - Back navigation from the artist-albums screen returns to the Local
-     Library artists tab, consistent with the existing
-     `setScreen("library")` convention used elsewhere in
-     `use-local-browse.js`.
-   - **Backend gap requiring new code**: `backend/app/local_browse.py`'s
-     `LocalBrowse.collection()` only supports `kind in {"album", "playlist"}`
-     and there is no call to the Subsonic `getArtist` endpoint anywhere in
-     the codebase. Plan/implementation must add a method (e.g.
-     `artist_albums(identity)`) that calls Subsonic `getArtist` and returns
-     the artist's albums normalized the same way as `albums()`/`_items()`,
-     exposed via a new FastAPI route (exact path TBD in Plan — e.g.
-     `/api/local/collections/artist/{id}` as a sibling of the existing
-     `/api/local/collections/{kind}/{collection_id}` route, or a dedicated
-     route; Plan phase decides). This uses a Subsonic endpoint already
-     treated as a fixed external interface under Constitution Principle II
-     (External interfaces treated as fixed) — it is not a new runtime
-     dependency. Follow the existing `BoundedTTLCache` caching pattern and
-     `validate_id`/`OPAQUE_ID` input validation already used by
-     `LocalBrowse`.
+3. **Preservation requirements**
+   - Existing Local album/playlist flows, Spotify library behavior, source
+     identity, health reporting, search, automatic refresh, and playback
+     behavior remain unchanged.
+   - The same Preact bundle continues to serve both kiosk and phone-sized
+     displays.
 
-## Explicitly out of scope / rejected during Discovery
+## Architecture and validation decisions
 
-- No separate "mobile remote" route, build, or entry point is being created.
-- No server-side kiosk-detection flag and no query-param/path-based
-  detection for item 1 — viewport breakpoint only.
-- No SVG icon or icon library for item 2 — unicode glyph only.
-- No visible "Open" button (or any other visible UI change) on the local
-  artist card for item 3 — click handler only; the new "Open" buttons live
-  on the album cards in the new artist-albums screen, not on the artist
-  card.
-- No changes to Spotify library artist handling (it has none and this
-  feature does not add any).
-- No changes to the track-list detail view's rendering, play behavior, or
-  the existing album/playlist `openDetail` flow beyond what's needed to
-  route artist selection to the new screen instead of being a no-op.
+- The relevant code is confined to `backend/app/local_browse.py`,
+  `backend/app/main.py`, and the existing Preact app/hook/view/style files in
+  `backend/web/`; no persistent schema, source adapter, or new project is
+  required.
+- Test-first is mandatory: tasks specify mocked pytest unit/contract coverage
+  and Playwright coverage before implementation. The shared browser spec must
+  be edited sequentially even though backend test files may be parallelized.
+- Production output remains esbuild-generated and minified at
+  `backend/web/dist/` with source maps excluded. `npm run verify:release` is
+  the release gate and enforces repeat-build identity plus JavaScript limits
+  of 41,100 raw / 14,100 deterministic gzip bytes and CSS limits of 17,600 raw
+  / 4,500 deterministic gzip bytes.
+- No constitution exception is needed. Expected idle memory/CPU impact is
+  negligible; no polling, unbounded cache, or background task is introduced.
 
-## Constitution alignment notes (for Plan phase Constitution Check)
+## Phase 5 completion
 
-- Principle I (Test-First): new backend `artist_albums`/route and new
-  frontend artist-click/albums-screen behavior each need failing tests
-  before implementation, following existing patterns in
-  `backend/web/tests/now-playing.spec.js` and the backend's local-browse
-  test suite (locate the actual pytest file for `local_browse.py` in Plan
-  research — not yet located in this Discovery pass).
-- Principle II (Pluggable Source Abstraction / fixed external interfaces):
-  Subsonic `getArtist` is an existing fixed external interface; adding a
-  call to it is in-bounds. Hub/UI source-agnosticism is unaffected since
-  this is Local-library-only browse UI, not transport/hub logic.
-- Principle IV (DRY/YAGNI): the new artist-albums screen should reuse
-  existing card rendering (`browseCard`/`collectionSection` in
-  `views/shared.js`, or the local-card pattern in `library-view.js`) rather
-  than introducing a third parallel card implementation.
-- Principle V (Lightweight builds): no new runtime dependency anticipated
-  (unicode glyph, no icon lib; existing Subsonic client reused). Plan must
-  still record raw/gzip size deltas for the frontend change per the
-  existing esbuild gate.
-- Principle VI/VII: no secrets or resilience concerns identified; the new
-  artist-albums fetch should follow the same unavailable/error-state
-  pattern (`status: "unavailable"`) already used by `useLocalBrowse`.
+- `plan.md`, `research.md`, `data-model.md`, API contract, and `quickstart.md`
+  are complete.
+- `tasks.md` contains 21 dependency-ordered checklist tasks: US1 artist
+  albums, US2 kiosk reload presentation, US3 regression preservation, then
+  release verification.
+- The optional `before_plan`, `after_plan`, `before_tasks`, and `after_tasks`
+  Git commit hooks were identified but not executed. The workspace policy
+  prohibits this agent from modifying Git index or history.
 
-## Phase 3 outcome
+## Phase 6 completion
 
-- The specification formalizes the three locked changes with 13 functional
-  requirements, four production-asset requirements, five measurable success
-  criteria, and no clarification markers.
-- The retained assumptions are that the established phone breakpoint separates
-  kiosk from remote presentation, existing artist-card content is sufficient
-  without a visual affordance, and unavailable artist data uses the current
-  unavailable-state treatment.
-- Phase 4 must validate the specification rather than revisit locked
-  decisions. In particular, retain viewport-only reload visibility,
-  accessible unicode icon presentation, Local-only artist browsing, clickable
-  artist cards without a new visual element, and preserved album-detail and
-  playback behavior.
+- Ran the repo-local `speckit-analyze` skill (read-only) against `spec.md`,
+  `plan.md`, `tasks.md`, `data-model.md`, `research.md`, the API contract, and
+  `quickstart.md`, cross-checked against current source
+  (`backend/app/local_browse.py`, `backend/app/main.py`, `backend/web/app.js`,
+  `backend/web/app.css`, `backend/web/views/library-view.js`,
+  `backend/web/hooks/use-local-browse.js`, `backend/web/package.json`).
+- Findings: 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW. No constitution violations.
+  Requirement/success-criteria coverage was 100% (17/17 FR+PAR, 5/5 SC each
+  mapped to >=1 task) before remediation.
+- Remediation applied directly to planning artifacts (owned by Phase 6, not
+  the read-only sub-skill):
+  - `tasks.md` T004 and T007: renamed the ambiguous `getArtist` lookup to the
+    actual public method `LocalBrowse.artist_albums(artist_id)`, with an
+    explicit note that it wraps the Subsonic `getArtist` endpoint internally.
+  - `tasks.md` T012: added a note that reload-visibility verification is
+    CSS-media-query-driven (static kiosk/phone viewport checks), so a live
+    resize-crossing test is intentionally out of scope.
+  - `quickstart.md`: updated the matching `getArtist` reference to
+    `artist_albums` (backed by Subsonic `getArtist`) for consistency with
+    `research.md` and the remediated `tasks.md`.
+- Post-remediation GO/NO-GO: **GO**, confidence 97% (>= 90% threshold).
 
-## Phase 4 clarification outcome
+## Phase 7 handoff
 
-- A structured ambiguity and feasibility scan found no material unresolved
-  decisions worth formal clarification; zero questions were required and the
-  feature specification remains unchanged.
-- Loading, successful-empty, and unavailable artist-album states can follow
-  the existing Local Library state-panel conventions. The specification
-  already distinguishes an empty album collection from retrieval failure.
-- Existing local detail navigation already returns to the Local Library while
-  preserving the selected `artists` category. The new mid-level
-  artist-albums screen needs its own back action to that same Artists tab;
-  album detail and playback semantics remain unchanged.
-- Route shape, exact unicode reload glyph, cache key/TTL, and reuse of existing
-  card helpers are implementation-design decisions for Plan, not functional
-  ambiguities.
-- Confidence is **96%**, exceeding the Phase 5 entry threshold.
-
-## Phase 4 handoff
-
-Start a new session, switch to **GPT-5.6 (Terra)**, and confirm intent to
-proceed to Plan.
+Start a new session, switch to **GPT-5.6 (Sol)**, and run `/speckit.implement`.
+`tasks.md` (21 dependency-ordered tasks across Setup, Foundational, US1, US2,
+US3, and Polish/Verification phases) is the current execution manifest;
+`plan.md` is the strict file-scope manifest. No constitution exception is
+required. Do not modify files outside those listed in `plan.md`'s Project
+Structure.

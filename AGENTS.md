@@ -1,6 +1,7 @@
 <!-- SPECKIT START -->
-Current feature: Native Reload Icon and Local Artist Albums. The Phase 3 source
-of truth is `specs/013-native-reload-local-artists/spec.md`.
+Current feature: Native Reload Icon and Local Artist Albums. The Phase 5
+implementation source of truth is `specs/013-native-reload-local-artists/plan.md`
+with requirements in `specs/013-native-reload-local-artists/spec.md`.
 
 Implement only the planned feature: show the existing reload action only on
 kiosk-sized displays and as an accessible icon, and make Local Library artist
