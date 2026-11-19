@@ -27,7 +27,7 @@ def test_spotify_artwork_path_accepts_only_approved_https_images() -> None:
     assert spotify_artwork_path("https://user@i.scdn.co/image/cover") is None
 
 
-def test_spotify_artwork_path_accepts_standard_collages_without_widening_policy() -> None:
+def test_spotify_artwork_path_accepts_collages_without_widening_policy() -> None:
     assert spotify_artwork_path(SPOTIFY_COLLAGE_URL) == (
         "/art/spotify?url="
         "https%3A%2F%2Fmosaic.scdn.co%2Fimage%2Fplaylist-collage"
