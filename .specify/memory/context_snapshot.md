@@ -1,10 +1,11 @@
 # Context Snapshot: Simplified Album/Playlist Cards and Playlist Art Fix
 
-**Status**: Phase 4 (Investigation) completed on 2026-11-19. The active feature
-directory is `specs/014-simplify-media-cards`; its complete specification is
-in `spec.md`, and `.specify/feature.json` points to it. The prior feature,
-`013-native-reload-local-artists`, remains only as a historical artifact and
-is not the active feature.
+**Status**: Phase 6 (Verification/Analyze) completed on 2026-11-19 with
+post-remediation confidence >=90% (see Phase 6 record below). The active
+feature directory is `specs/014-simplify-media-cards`; its complete
+specification, plan, and tasks are in `spec.md`, `plan.md`, and `tasks.md`.
+The prior feature, `013-native-reload-local-artists`, remains only as a
+historical artifact and is not the active feature.
 
 ## Source of truth for this snapshot
 
@@ -214,8 +215,72 @@ added to `spec.md` because no questions were asked or answered.
   or budget, and Principle III by retaining the existing detail/navigation
   paths.
 
+## Phase 5 planning record
+
+Phase 5 produced the complete design artifact set in
+`specs/014-simplify-media-cards/`: `plan.md`, `research.md`, `data-model.md`,
+`contracts/media-card-ui.md`, `quickstart.md`, and `tasks.md` (19 tasks across
+6 phases: Setup, Foundational, User Story 1 (album), User Story 2 (playlist),
+User Story 3 (preservation/regression), Polish/release gate). The Constitution
+Check gate passed both pre-design and post-design with no exceptions recorded.
+Plan-critical constraints above were carried through unchanged: reuse of
+`openDetail`, the existing per-host artwork allowlist, no new dependency/
+asset/route/cache/polling, and the established esbuild JS <=41,100 raw/
+<=14,100 gzip and CSS <=17,600 raw/<=4,500 gzip release budget.
+
+## Phase 6 verification record (speckit-analyze + remediation)
+
+Ran the repo-local `speckit-analyze` skill (strictly read-only) against
+`spec.md`/`plan.md`/`tasks.md`/constitution.md, then performed this phase's own
+remediation step (owned by spec-kit, not the sub-skill) by editing `plan.md`,
+`tasks.md`, and `contracts/media-card-ui.md` directly. Findings and applied
+fixes:
+
+- **F1 (HIGH — Constitution Principle I, test-first)**: T004 claimed to add a
+  *failing* unit test for `mosaic.scdn.co` playlist-image acceptance, but
+  `backend/app/artwork.py` already allow-lists `mosaic.scdn.co` and
+  `backend/tests/unit/test_browse.py` already contains and passes the
+  equivalent assertions (verified: `pytest tests/unit/test_browse.py
+  tests/unit/test_artwork.py` → 20 passed). **Fix applied**: reworded T004 to
+  verify/extend existing coverage instead of asserting a false "failing test"
+  premise, and to add any still-missing accepted/rejected case explicitly
+  rather than assume one is needed.
+- **F2 (MEDIUM — coverage gap)**: FR-012's "no new playlist lookups/polling/
+  cache growth" had no task-level assertion. **Fix applied**: T013 now
+  explicitly asserts no additional playlist-detail requests/polling at the
+  browser level; T014 now explicitly asserts unchanged cache bounds/entry
+  counts at the backend level; `plan.md`'s Performance Goals line now points
+  to T013/T014 as the verification mechanism instead of leaving it implicit.
+- **F3 (LOW — duplication/maintenance risk)**: Artwork-allowlist regression
+  was split across `test_browse.py` (T004) and `test_artwork.py` (T014) with
+  no stated ownership boundary. **Fix applied**: added a Dependencies-section
+  note in `tasks.md` stating `test_browse.py` owns the browse-normalization
+  view of the allowlist and `test_artwork.py` owns the lower-level
+  `spotify_artwork_path`/proxy/cache-bound view, so the two are not expected
+  to duplicate assertions.
+- **F4 (LOW — terminology drift)**: `contracts/media-card-ui.md`'s input model
+  omitted `kind: "artist"` while `data-model.md` includes it, with no
+  cross-reference. **Fix applied**: `contracts/media-card-ui.md` now states
+  explicitly that it covers only the shared-renderer (`album`/`playlist`/
+  `track`/`recent`) subset and cross-references `data-model.md` for the
+  Local Library `artist` kind.
+
+**Post-remediation assessment**:
+- CRITICAL: none (no constitution MUST was actually violated in the planned
+  behavior; F1 was a task-description defect, not a planned skip of tests).
+- ADVISORY: keep `test_browse.py`/`test_artwork.py` ownership boundary (F3) in
+  mind if either file is refactored later; the playlist-placeholder visual
+  design remains an intentionally deferred implementation choice (per Phase 3).
+- **GO/NO-GO: GO — confidence 93%** (all 15 functional/production requirements
+  map to >=1 task with no remaining coverage gap; the one test-first defect
+  found is corrected; remaining residual risk is normal implementation-time
+  risk, not a planning gap).
+
 ## Handoff
 
-Phase 4 is complete. In a new session, select **GPT-5.6 (Terra)** and confirm
-you want to proceed to Plan (`/speckit.plan`). Read this snapshot and
-`specs/014-simplify-media-cards/spec.md` before starting Phase 5.
+Phase 6 is complete with confidence 93% (>=90% threshold met). In a **new
+session**, select **GPT-5.6 (Sol)** and run `/speckit.implement`. Read this
+snapshot plus `specs/014-simplify-media-cards/plan.md` and `tasks.md` (as
+remediated) before starting Phase 7. Do not re-run Discovery, Specify, Clarify,
+or Plan — all prerequisite artifacts and the Phase 6 confidence score already
+exist on disk.
