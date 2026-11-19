@@ -4,6 +4,8 @@ import httpx
 import pytest
 
 from app.artwork import (
+    DEFAULT_MAX_CACHE_BYTES,
+    DEFAULT_MAX_CACHE_ENTRIES,
     ArtworkUnavailable,
     LocalArtworkProxy,
     SpotifyArtworkProxy,
@@ -11,6 +13,7 @@ from app.artwork import (
 )
 
 SPOTIFY_ART_URL = "https://i.scdn.co/image/album-cover"
+SPOTIFY_COLLAGE_URL = "https://mosaic.scdn.co/image/playlist-collage"
 
 
 def test_spotify_artwork_path_accepts_only_approved_https_images() -> None:
@@ -22,6 +25,21 @@ def test_spotify_artwork_path_accepts_only_approved_https_images() -> None:
     assert spotify_artwork_path("https://example.test/image/cover") is None
     assert spotify_artwork_path("https://i.scdn.co/not-image/cover") is None
     assert spotify_artwork_path("https://user@i.scdn.co/image/cover") is None
+
+
+def test_spotify_artwork_path_accepts_standard_collages_without_widening_policy() -> None:
+    assert spotify_artwork_path(SPOTIFY_COLLAGE_URL) == (
+        "/art/spotify?url="
+        "https%3A%2F%2Fmosaic.scdn.co%2Fimage%2Fplaylist-collage"
+    )
+    for unsafe_url in (
+        "http://mosaic.scdn.co/image/cover",
+        "https://example.test/image/cover",
+        "https://user@mosaic.scdn.co/image/cover",
+        "https://mosaic.scdn.co/image/cover#fragment",
+        "https://mosaic.scdn.co/not-image/cover",
+    ):
+        assert spotify_artwork_path(unsafe_url) is None
 
 
 @pytest.mark.asyncio
@@ -49,6 +67,32 @@ async def test_proxy_fetches_and_caches_bounded_spotify_artwork() -> None:
     assert first.media_type == "image/jpeg"
     assert second == first
     assert requests == 1
+
+
+@pytest.mark.asyncio
+async def test_collage_artwork_keeps_default_cache_bounds_and_entry_count() -> None:
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(str(request.url))
+        return httpx.Response(
+            200,
+            headers={"content-type": "image/jpeg"},
+            content=b"image-bytes",
+        )
+
+    proxy = SpotifyArtworkProxy(transport=httpx.MockTransport(handler))
+    try:
+        await proxy.fetch(SPOTIFY_ART_URL)
+        await proxy.fetch(SPOTIFY_COLLAGE_URL)
+        await proxy.fetch(SPOTIFY_COLLAGE_URL)
+    finally:
+        await proxy.close()
+
+    assert requested == [SPOTIFY_ART_URL, SPOTIFY_COLLAGE_URL]
+    assert len(proxy._cache) == 2
+    assert proxy._max_cache_entries == DEFAULT_MAX_CACHE_ENTRIES == 16
+    assert proxy._max_cache_bytes == DEFAULT_MAX_CACHE_BYTES == 8 * 1024 * 1024
 
 
 @pytest.mark.asyncio

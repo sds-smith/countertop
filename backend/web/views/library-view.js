@@ -1,32 +1,22 @@
 import { h } from "preact";
-import { collectionSection, pageHeader, statePanel } from "./shared.js";
+import { collectionCard, collectionSection, pageHeader, statePanel } from "./shared.js";
 
 function localCard(item, local) {
   const artist = item.kind === "artist";
+  if (!artist) return collectionCard(item, local.openDetail, item.id);
   return h(
-    artist ? "button" : "article",
+    "button",
     {
       class: "browse-card local-card",
       key: item.id,
-      type: artist ? "button" : undefined,
-      onClick: artist ? () => local.openDetail(item) : undefined,
+      type: "button",
+      onClick: () => local.openDetail(item),
     },
     item.image
       ? h("img", { src: item.image, alt: "", loading: "lazy" })
       : h("span", { class: "browse-art-placeholder" }, "No art"),
     h("strong", null, item.name),
     h("span", null, item.subtitle || item.kind),
-    ["album", "playlist"].includes(item.kind) &&
-      h(
-        "button",
-        {
-          class: "open-button",
-          type: "button",
-          "aria-label": `Open ${item.name}`,
-          onClick: () => local.openDetail(item),
-        },
-        "Open",
-      ),
   );
 }
 

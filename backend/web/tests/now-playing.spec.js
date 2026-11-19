@@ -463,12 +463,16 @@ test("browses and plays local music through same-origin contracts", async ({
 
   await page.getByRole("button", { name: "Local" }).click();
   await expect(page.getByRole("heading", { name: "Local Library" })).toBeVisible();
-  await expect(page.getByText("Blue")).toBeVisible();
-  await expect(page.locator('img[src="/art/local/cover-1"]')).toBeVisible();
+  await expect(page.getByText("Blue")).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("button", { name: "Open album Blue by Joni Mitchell" })
+      .locator("img.browse-art-placeholder"),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Search local" })).toHaveCount(0);
   await expect(page.getByRole("searchbox")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Open" }).click();
+  await page.getByRole("button", { name: "Open album Blue by Joni Mitchell" }).click();
   await expect(page.getByRole("heading", { name: "Blue" })).toBeVisible();
   await page.getByRole("button", { name: "Play All I Want" }).click();
   sendState(mocks.sockets[0], {
@@ -508,9 +512,9 @@ test("local artist pointer activation opens scoped albums and existing playback"
   await expect(
     page.getByRole("heading", { name: "Joni Mitchell albums" }),
   ).toBeVisible();
-  await expect(page.getByText("Blue")).toBeVisible();
+  await expect(page.getByText("Blue")).toHaveCount(0);
   await expect(page.getByText("Red")).toHaveCount(0);
-  await page.getByRole("button", { name: "Open Blue" }).click();
+  await page.getByRole("button", { name: "Open album Blue by Joni Mitchell" }).click();
   await expect(page.getByRole("heading", { name: "Blue" })).toBeVisible();
   await page.getByRole("button", { name: "Play All I Want" }).click();
   await expect
@@ -610,8 +614,12 @@ test("local outage retries without disabling existing navigation", async ({ page
   await expect(page.getByText("Local library is unavailable.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Now Playing" })).toBeEnabled();
   await page.getByRole("button", { name: "Retry local library" }).click();
-  await expect(page.getByText("Recovered Album")).toBeVisible();
-  await expect(page.getByText("No art")).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: "Open album Recovered Album by Unknown artist",
+    }),
+  ).toBeVisible();
+  await expect(page.getByText("No art")).toHaveCount(0);
 });
 
 test("local playlist context and Spotify browsing remain isolated", async ({
@@ -647,7 +655,7 @@ test("local playlist context and Spotify browsing remain isolated", async ({
 
   await page.getByRole("button", { name: "Local" }).click();
   await page.getByRole("tab", { name: "Playlists" }).click();
-  await page.getByRole("button", { name: "Open Local Kitchen" }).click();
+  await page.getByRole("button", { name: "Open playlist Local Kitchen" }).click();
   await page.getByRole("button", { name: "Play All I Want" }).click();
   await expect
     .poll(() => mocks.localRequests.at(-1))
@@ -663,7 +671,9 @@ test("local playlist context and Spotify browsing remain isolated", async ({
   await expect(page.getByText("Local library is unavailable")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Spotify" }).click();
-  await expect(page.getByRole("button", { name: /Play Kitchen Mix/ })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Open playlist Kitchen Mix" }),
+  ).toBeVisible();
   expect(
     mocks.localRequests.some((request) => JSON.stringify(request).includes("spotify:")),
   ).toBe(false);
@@ -1136,12 +1146,12 @@ test("premium theme keeps every view and recovery state readable", async ({ page
   await expectContrast(page.getByRole("heading", { name: "Library" }));
   await expectContrast(page.getByText("Playlists are unavailable."));
   await page.getByRole("button", { name: "Retry playlists" }).click();
-  await expectContrast(page.getByRole("button", { name: /Play Kitchen Mix/ }));
+  await expectContrast(page.getByRole("button", { name: "Open playlist Kitchen Mix" }));
   await page.getByRole("tab", { name: "Albums" }).click();
   await expectContrast(page.getByText("No albums found."));
 
   await page.getByRole("tab", { name: "Playlists" }).click();
-  await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
+  await page.getByRole("button", { name: "Open playlist Kitchen Mix" }).click();
   await expectContrast(page.getByText("Loading tracks..."));
   await expectContrast(page.getByText("This collection is unavailable."));
   await page.getByRole("button", { name: "Retry collection" }).click();
@@ -1184,7 +1194,7 @@ test("premium browse, detail, and idle controls expose clear interaction states"
   await expect(selectedTab).toHaveAttribute("aria-selected", "true");
   await expectTouchTarget(selectedTab);
 
-  await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
+  await page.getByRole("button", { name: "Open playlist Kitchen Mix" }).click();
   const disabledTrack = page.getByRole("button", { name: "Unavailable" });
   await expect(disabledTrack).toBeDisabled();
   await expectTouchTarget(disabledTrack);
@@ -1474,7 +1484,7 @@ test("Home retries recent failures and returns to live playback", async ({ page 
   await expect(page.getByRole("heading", { name: "Still Live" })).toBeVisible();
 });
 
-test("Spotify lazily loads tabs, retries only the selected collection, and plays cards", async ({
+test("Spotify lazily loads tabs and retries only the selected collection", async ({
   page,
 }) => {
   const mock = await openWithMocks(page, {
@@ -1484,6 +1494,18 @@ test("Spotify lazily loads tabs, retries only the selected collection, and plays
         { status: 503, body: { detail: "hidden" } },
         { body: [browseItems.album] },
       ],
+      "GET /api/spotify/collections/album/a": {
+        body: {
+          ...playlistPage,
+          collection: {
+            ...playlistPage.collection,
+            kind: "album",
+            uri: browseItems.album.uri,
+            name: browseItems.album.name,
+          },
+          next_offset: null,
+        },
+      },
     },
   });
 
@@ -1492,7 +1514,9 @@ test("Spotify lazily loads tabs, retries only the selected collection, and plays
     "aria-selected",
     "true",
   );
-  await expect(page.getByRole("button", { name: /Play Kitchen Mix/ })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Open playlist Kitchen Mix" }),
+  ).toBeVisible();
   expect(
     mock.spotifyRequests.filter((request) => request.key.endsWith("/albums")),
   ).toHaveLength(0);
@@ -1500,13 +1524,13 @@ test("Spotify lazily loads tabs, retries only the selected collection, and plays
   await page.getByRole("tab", { name: "Albums" }).click();
   await expect(page.getByText("Albums are unavailable.")).toBeVisible();
   await page.getByRole("button", { name: "Retry albums" }).click();
-  await expect(page.getByRole("button", { name: /Play Into the Wild/ })).toBeVisible();
-  await expect(page.getByTestId("browse-art-placeholder")).toBeVisible();
-  await page.getByRole("button", { name: /Play Into the Wild/ }).click();
-  expect(mock.spotifyRequests.at(-1)).toMatchObject({
-    key: "POST /api/spotify/play",
-    body: { uri: browseItems.album.uri },
+  const albumCard = page.getByRole("button", {
+    name: "Open album Into the Wild by Eddie Vedder",
   });
+  await expect(albumCard).toBeVisible();
+  await expect(albumCard.locator(".browse-art-placeholder")).toBeVisible();
+  await albumCard.click();
+  await expect(page.getByRole("heading", { name: "Into the Wild" })).toBeVisible();
 });
 
 test("Home failed replay stays usable without provider detail", async ({ page }) => {
@@ -1605,6 +1629,204 @@ test("browse images stay same-origin and primary navigation remains accessible",
   ).toBe(true);
 });
 
+test("album library cards are cover-only accessible detail actions", async ({
+  page,
+}) => {
+  test.slow();
+  const localAlbum = {
+    id: "album-1",
+    kind: "album",
+    name: "Blue",
+    subtitle: "Joni Mitchell",
+    image: "/test-art/light.svg",
+  };
+  const mock = await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/playlists": { body: [] },
+      "GET /api/spotify/albums": { body: [browseItems.album] },
+      "GET /api/spotify/collections/album/a": {
+        body: {
+          ...playlistPage,
+          collection: {
+            ...playlistPage.collection,
+            kind: "album",
+            uri: browseItems.album.uri,
+            name: browseItems.album.name,
+            image: null,
+          },
+          next_offset: null,
+        },
+      },
+    },
+    local: {
+      "GET /api/local/albums": { body: { items: [localAlbum] } },
+      "GET /api/local/collections/album/album-1": {
+        body: {
+          collection: localAlbum,
+          items: [localArtistSong],
+          next_offset: null,
+        },
+      },
+    },
+  });
+
+  await page.getByRole("button", { name: "Spotify" }).click();
+  await page.getByRole("tab", { name: "Albums" }).click();
+  const spotifyAlbum = page.getByRole("button", {
+    name: "Open album Into the Wild by Eddie Vedder",
+  });
+  await expect(spotifyAlbum).toBeVisible();
+  await expect(spotifyAlbum.getByText("Into the Wild")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Play Into the Wild/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Open Into the Wild$/ })).toHaveCount(
+    0,
+  );
+  await expect(spotifyAlbum.locator(".browse-art-placeholder")).toBeVisible();
+  expect(
+    mock.spotifyRequests.filter((request) =>
+      request.key.includes("/collections/album/"),
+    ),
+  ).toHaveLength(0);
+  const spotifyBrowseRequests = mock.spotifyRequests.length;
+  await page.waitForTimeout(100);
+  expect(mock.spotifyRequests).toHaveLength(spotifyBrowseRequests);
+  await spotifyAlbum.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  expect(
+    await spotifyAlbum.evaluate((element) => getComputedStyle(element).outlineStyle),
+  ).not.toBe("none");
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("heading", { name: "Into the Wild" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play Hard Sun" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to Library" }).click();
+  await spotifyAlbum.click();
+  await expect(page.getByRole("heading", { name: "Into the Wild" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to Library" }).click();
+
+  await page.getByRole("button", { name: "Local" }).click();
+  const localCard = page.getByRole("button", {
+    name: "Open album Blue by Joni Mitchell",
+  });
+  await expect(localCard).toBeVisible();
+  await expect(localCard.getByText("Blue")).toHaveCount(0);
+  const localBrowseRequests = mock.localRequests.length;
+  await page.waitForTimeout(100);
+  expect(mock.localRequests).toHaveLength(localBrowseRequests);
+  await localCard.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Blue" })).toBeVisible();
+  expect(
+    mock.localRequests.filter((request) => request.key.includes("/collections/album/")),
+  ).toHaveLength(1);
+});
+
+test("playlist library cards retain supplied artwork and use a distinct fallback", async ({
+  page,
+}) => {
+  test.slow();
+  const collage = {
+    ...browseItems.playlist,
+    image: "/art/spotify?url=https%3A%2F%2Fmosaic.scdn.co%2Fimage%2Fstandard-collage",
+  };
+  const noArt = {
+    kind: "playlist",
+    uri: "spotify:playlist:empty",
+    name: "Empty Mix",
+    subtitle: "Countertop",
+    image: null,
+  };
+  const localPlaylist = {
+    id: "playlist-1",
+    kind: "playlist",
+    name: "Local Kitchen",
+    image: "/test-art/light.svg",
+  };
+  await page.route("**/art/spotify**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "image/svg+xml",
+      body: artworkFixtures.dark,
+    }),
+  );
+  const mock = await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/playlists": { body: [collage, noArt] },
+      "GET /api/spotify/collections/playlist/p": { body: playlistPage },
+      "GET /api/spotify/collections/playlist/empty": {
+        body: {
+          collection: noArt,
+          items: [],
+          next_offset: null,
+        },
+      },
+    },
+    local: {
+      "GET /api/local/playlists": { body: { items: [localPlaylist] } },
+      "GET /api/local/collections/playlist/playlist-1": {
+        body: {
+          collection: localPlaylist,
+          items: [localArtistSong],
+          next_offset: null,
+        },
+      },
+    },
+  });
+
+  await page.getByRole("button", { name: "Spotify" }).click();
+  const collageCard = page.getByRole("button", {
+    name: "Open playlist Kitchen Mix",
+  });
+  await expect(collageCard.getByText("Kitchen Mix")).toBeVisible();
+  await expect(collageCard.locator('img[src*="mosaic.scdn.co"]')).toBeVisible();
+  await expect(page.getByRole("button", { name: /Play Kitchen Mix/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Open Kitchen Mix$/ })).toHaveCount(0);
+  const emptyCard = page.getByRole("button", {
+    name: "Open playlist Empty Mix",
+  });
+  await expect(emptyCard.getByText("Empty Mix")).toBeVisible();
+  await expect(emptyCard.locator(".playlist-art")).toBeVisible();
+  await expect(emptyCard.getByText("No art")).toHaveCount(0);
+  expect(
+    mock.spotifyRequests.filter((request) =>
+      request.key.includes("/collections/playlist/"),
+    ),
+  ).toHaveLength(0);
+  const spotifyBrowseRequests = mock.spotifyRequests.length;
+  await page.waitForTimeout(100);
+  expect(mock.spotifyRequests).toHaveLength(spotifyBrowseRequests);
+  await emptyCard.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  expect(
+    await emptyCard.evaluate((element) => getComputedStyle(element).outlineStyle),
+  ).not.toBe("none");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("This collection is empty.")).toBeVisible();
+  await page.getByRole("button", { name: "Back to Library" }).click();
+  await collageCard.click();
+  await expect(page.getByRole("heading", { name: "Kitchen Mix" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to Library" }).click();
+
+  await page.getByRole("button", { name: "Local" }).click();
+  await page.getByRole("tab", { name: "Playlists" }).click();
+  const localCard = page.getByRole("button", {
+    name: "Open playlist Local Kitchen",
+  });
+  await expect(localCard.getByText("Local Kitchen")).toBeVisible();
+  const localBrowseRequests = mock.localRequests.length;
+  await page.waitForTimeout(100);
+  expect(mock.localRequests).toHaveLength(localBrowseRequests);
+  await localCard.focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("heading", { name: "Local Kitchen" })).toBeVisible();
+  expect(
+    mock.localRequests.filter((request) =>
+      request.key.includes("/collections/playlist/"),
+    ),
+  ).toHaveLength(1);
+});
+
 test("opens collection cards from browse origins and starts contextual playback", async ({
   page,
 }) => {
@@ -1632,7 +1854,7 @@ test("opens collection cards from browse origins and starts contextual playback"
   await page.getByRole("button", { name: "Spotify" }).click();
   let collectionInteractions = 0;
   collectionInteractions += 1;
-  await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
+  await page.getByRole("button", { name: "Open playlist Kitchen Mix" }).click();
   await expect(page.getByRole("heading", { name: "Kitchen Mix" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Play Hard Sun" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Unavailable" })).toBeDisabled();
@@ -1651,15 +1873,15 @@ test("opens collection cards from browse origins and starts contextual playback"
   });
 
   await page.getByRole("button", { name: "Back to Library" }).click();
-  await page.getByRole("button", { name: "Play Kitchen Mix" }).click();
-  expect(mock.spotifyRequests.at(-1)).toMatchObject({
-    key: "POST /api/spotify/play",
-    body: { uri: "spotify:playlist:p" },
-  });
+  await expect(page.getByRole("button", { name: "Play Kitchen Mix" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Spotify" }).click();
   await page.getByRole("tab", { name: "Albums" }).click();
-  await page.getByRole("button", { name: "Open Into the Wild" }).click();
+  await page
+    .getByRole("button", {
+      name: "Open album Into the Wild by Eddie Vedder",
+    })
+    .click();
   await expect(page.getByRole("heading", { name: "Into the Wild" })).toBeVisible();
   await expect(page.getByTestId("detail-art-placeholder")).toBeVisible();
   await page.getByRole("button", { name: "Back to Library" }).click();
@@ -1667,7 +1889,11 @@ test("opens collection cards from browse origins and starts contextual playback"
     "aria-selected",
     "true",
   );
-  await expect(page.getByRole("button", { name: "Open Into the Wild" })).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: "Open album Into the Wild by Eddie Vedder",
+    }),
+  ).toBeVisible();
 });
 
 test("collection paging appends once and retries later-page failures", async ({
@@ -1697,7 +1923,7 @@ test("collection paging appends once and retries later-page failures", async ({
   });
 
   await page.getByRole("button", { name: "Spotify" }).click();
-  await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
+  await page.getByRole("button", { name: "Open playlist Kitchen Mix" }).click();
   await page.getByRole("button", { name: "Load more tracks" }).click();
   await expect(page.getByText("Could not load more tracks.")).toBeVisible();
   await expect(page.getByText("Hard Sun")).toBeVisible();
@@ -1740,17 +1966,21 @@ test("Back restores origin state and detail recovery states remain explicit", as
   await page.evaluate(() => {
     document.body.style.minHeight = "1600px";
   });
-  await page.getByRole("button", { name: "Open Kitchen Mix" }).evaluate((button) => {
-    window.scrollTo(0, 60);
-    button.click();
-  });
+  await page
+    .getByRole("button", { name: "Open playlist Kitchen Mix" })
+    .evaluate((button) => {
+      window.scrollTo(0, 60);
+      button.click();
+    });
   await expect(page.getByText("Loading tracks...")).toBeVisible();
   await expect(page.getByText("This collection is empty.")).toBeVisible();
   await page.getByRole("button", { name: "Back to Library" }).click();
-  await expect(page.getByRole("button", { name: "Open Kitchen Mix" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Open playlist Kitchen Mix" }),
+  ).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(60);
 
-  await page.getByRole("button", { name: "Open Kitchen Mix" }).click();
+  await page.getByRole("button", { name: "Open playlist Kitchen Mix" }).click();
   await expect(page.getByText("This collection is unavailable.")).toBeVisible();
   await expect(page.getByText("secret")).toHaveCount(0);
   await page.getByRole("button", { name: "Retry collection" }).click();

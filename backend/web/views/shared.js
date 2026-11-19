@@ -30,6 +30,73 @@ export function statePanel(message, actionLabel, action) {
   );
 }
 
+export function collectionCard(item, open, key = item.uri) {
+  const playlist = item.kind === "playlist";
+  return h(
+    "article",
+    { class: "browse-card", key },
+    h(
+      "button",
+      {
+        class: "card-play collection-action",
+        "aria-label": `Open ${item.kind} ${item.name}${
+          playlist ? "" : ` by ${item.subtitle || "Unknown artist"}`
+        }`,
+        onClick: () => open(item),
+      },
+      item.image
+        ? h("img", {
+            class: `browse-art-placeholder${playlist ? " playlist-art" : ""}`,
+            src: item.image,
+            alt: "",
+          })
+        : h("span", {
+            class: `browse-art-placeholder${playlist ? " playlist-art" : ""}`,
+          }),
+      playlist && h("strong", null, item.name),
+    ),
+  );
+}
+
+function recentCard(item, action) {
+  const readOnly = !item.replay;
+  const sourceLabel = SOURCE_LABELS[item.source];
+  return h(
+    "article",
+    { class: `browse-card${readOnly ? " read-only" : ""}`, key: item.uri },
+    h(
+      "button",
+      {
+        class: "card-play",
+        type: "button",
+        disabled: readOnly,
+        "aria-label": readOnly
+          ? `${item.name} from ${sourceLabel}, read only`
+          : `Play ${item.name}`,
+        onClick: readOnly ? undefined : () => action("play", item),
+      },
+      item.image
+        ? h("img", { src: item.image, alt: "", loading: "lazy" })
+        : h(
+            "span",
+            {
+              class: "browse-art-placeholder",
+              "data-testid": "browse-art-placeholder",
+              "aria-hidden": "true",
+            },
+            "No art",
+          ),
+      h(
+        "span",
+        { class: "card-copy" },
+        h("strong", null, item.name),
+        h("span", null, item.subtitle || item.kind),
+        sourceLabel && h("span", { class: "recent-source-badge" }, sourceLabel),
+      ),
+    ),
+  );
+}
+
 export function browseCard(item, action, queue = false, open = null) {
   const readOnly = item.kind === "recent" && !item.replay;
   const sourceLabel = SOURCE_LABELS[item.source];
@@ -104,7 +171,9 @@ export function collectionSection(title, collection, stateName, retry, action, o
     content = h(
       "div",
       { class: "card-grid" },
-      collection.items.map((item) => browseCard(item, action, false, open)),
+      collection.items.map((item) =>
+        open ? collectionCard(item, open) : recentCard(item, action),
+      ),
     );
   }
 

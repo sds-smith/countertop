@@ -109,3 +109,10 @@ card behavior, while Local artists must retain their dedicated behavior.
 ## Complexity Tracking
 
 No constitution violation or exception requires justification.
+
+## Implementation Status
+
+Phase 7 completed on 2026-11-19. The implementation follows the planned shared
+collection-card boundary, reuses the existing detail callbacks, and leaves the
+artwork allowlist and transport layers unchanged. Final validation and asset
+measurements are recorded in `quickstart.md`; all release gates pass.

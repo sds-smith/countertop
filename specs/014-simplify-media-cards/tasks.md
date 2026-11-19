@@ -15,8 +15,8 @@ independently testable.
 **Purpose**: Establish the required test and constrained production-asset
 baseline before behavior changes.
 
-- [ ] T001 Record the pre-change production JavaScript/CSS raw and deterministic gzip measurements and verify the existing release limits through `backend/web/scripts/verify-release.mjs`
-- [ ] T002 Run and record the focused backend and frontend checks documented in `specs/014-simplify-media-cards/quickstart.md`
+- [X] T001 Record the pre-change production JavaScript/CSS raw and deterministic gzip measurements and verify the existing release limits through `backend/web/scripts/verify-release.mjs`
+- [X] T002 Run and record the focused backend and frontend checks documented in `specs/014-simplify-media-cards/quickstart.md`
 
 ---
 
@@ -25,8 +25,8 @@ baseline before behavior changes.
 **Purpose**: Make the existing media-card behavior and artwork trust boundary
 explicit before changing either UI story.
 
-- [ ] T003 Document the collection-card, non-collection compatibility, and approved artwork-path contract in `specs/014-simplify-media-cards/contracts/media-card-ui.md`
-- [ ] T004 Verify existing `backend/tests/unit/test_browse.py` coverage already asserts accepted `i.scdn.co` and `mosaic.scdn.co` playlist images and rejected arbitrary/unsafe artwork locations (these assertions and the `mosaic.scdn.co` allowlist entry in `backend/app/artwork.py` already pass pre-change); if any accepted/rejected case is not yet asserted, add the missing failing assertion first, otherwise record the passing baseline as the regression contract and add no redundant test
+- [X] T003 Document the collection-card, non-collection compatibility, and approved artwork-path contract in `specs/014-simplify-media-cards/contracts/media-card-ui.md`
+- [X] T004 Verify existing `backend/tests/unit/test_browse.py` coverage already asserts accepted `i.scdn.co` and `mosaic.scdn.co` playlist images and rejected arbitrary/unsafe artwork locations (these assertions and the `mosaic.scdn.co` allowlist entry in `backend/app/artwork.py` already pass pre-change); if any accepted/rejected case is not yet asserted, add the missing failing assertion first, otherwise record the passing baseline as the regression contract and add no redundant test
 
 **Checkpoint**: The card contract and Spotify artwork boundary are protected;
 both P1 stories can be implemented test-first.
@@ -45,13 +45,13 @@ copy, play control, or separate Open control remains.
 
 ### Tests for User Story 1
 
-- [ ] T005 [US1] Add failing mocked browser coverage for Spotify and Local Library album cover-only rendering, accessible naming, pointer/Enter/Space detail activation, visible focus, unavailable-art operability, and unchanged existing album detail in `backend/web/tests/now-playing.spec.js`
+- [X] T005 [US1] Add failing mocked browser coverage for Spotify and Local Library album cover-only rendering, accessible naming, pointer/Enter/Space detail activation, visible focus, unavailable-art operability, and unchanged existing album detail in `backend/web/tests/now-playing.spec.js`
 
 ### Implementation for User Story 1
 
-- [ ] T006 [US1] Add a library-only album-card rendering variant that reuses `openDetail` through one native button while leaving search, track, and recent card semantics unchanged in `backend/web/views/shared.js`
-- [ ] T007 [US1] Make Local Library album cards use the same single card-wide existing detail action without changing Local artist handling in `backend/web/views/library-view.js`
-- [ ] T008 [US1] Add the cover-only album-card layout and visible keyboard focus treatment without new assets or budget-expanding decorative elements in `backend/web/app.css`
+- [X] T006 [US1] Add a library-only album-card rendering variant that reuses `openDetail` through one native button while leaving search, track, and recent card semantics unchanged in `backend/web/views/shared.js`
+- [X] T007 [US1] Make Local Library album cards use the same single card-wide existing detail action without changing Local artist handling in `backend/web/views/library-view.js`
+- [X] T008 [US1] Add the cover-only album-card layout and visible keyboard focus treatment without new assets or budget-expanding decorative elements in `backend/web/app.css`
 
 **Checkpoint**: Album browsing is a single accessible card action in both
 libraries, while all existing detail and playback flows remain intact.
@@ -72,13 +72,13 @@ controls.
 
 ### Tests for User Story 2
 
-- [ ] T009 [US2] Add failing mocked browser coverage for Spotify and Local playlist cover/name rendering, supplied collage artwork, distinct missing-art fallback without literal `No art`, accessible names, pointer/Enter/Space activation, focus visibility, and existing playlist detail in `backend/web/tests/now-playing.spec.js`
+- [X] T009 [US2] Add failing mocked browser coverage for Spotify and Local playlist cover/name rendering, supplied collage artwork, distinct missing-art fallback without literal `No art`, accessible names, pointer/Enter/Space activation, focus visibility, and existing playlist detail in `backend/web/tests/now-playing.spec.js`
 
 ### Implementation for User Story 2
 
-- [ ] T010 [US2] Add a library-only playlist-card variant that reuses the existing native detail action and retains only the visible playlist name, keeping search and non-collection cards unchanged in `backend/web/views/shared.js`
-- [ ] T011 [US2] Make Local Library playlist cards use the single existing open-detail action with visible name and no Local artist behavior change in `backend/web/views/library-view.js`
-- [ ] T012 [US2] Add a playlist-specific image fallback and cover/name layout without literal fallback text, new media files, or a new dependency in `backend/web/app.css`
+- [X] T010 [US2] Add a library-only playlist-card variant that reuses the existing native detail action and retains only the visible playlist name, keeping search and non-collection cards unchanged in `backend/web/views/shared.js`
+- [X] T011 [US2] Make Local Library playlist cards use the single existing open-detail action with visible name and no Local artist behavior change in `backend/web/views/library-view.js`
+- [X] T012 [US2] Add a playlist-specific image fallback and cover/name layout without literal fallback text, new media files, or a new dependency in `backend/web/app.css`
 
 **Checkpoint**: Playlist browsing retains supplied artwork or a recognizable
 fallback and opens the unchanged playlist detail through one card action.
@@ -96,12 +96,12 @@ semantics, controls, and actions; unapproved Spotify images remain unavailable.
 
 ### Tests for User Story 3
 
-- [ ] T013 [US3] Extend browser regression coverage for unchanged track/recent play and queue controls, Local artist activation/layout, search-result cards, source health, and album/playlist detail playback, plus an explicit assertion that the simplified album/playlist cards issue no additional Spotify/Local playlist detail requests and trigger no new polling beyond the existing browse collection fetch, in `backend/web/tests/now-playing.spec.js`
-- [ ] T014 [P] [US3] Extend artwork-path regression coverage to prove standard collage support does not permit unapproved host, credential, fragment, non-HTTPS, or non-image paths, and assert the browse/artwork TTL cache bounds and entry counts are unchanged by playlist-collage handling, in `backend/tests/unit/test_artwork.py`
+- [X] T013 [US3] Extend browser regression coverage for unchanged track/recent play and queue controls, Local artist activation/layout, search-result cards, source health, and album/playlist detail playback, plus an explicit assertion that the simplified album/playlist cards issue no additional Spotify/Local playlist detail requests and trigger no new polling beyond the existing browse collection fetch, in `backend/web/tests/now-playing.spec.js`
+- [X] T014 [P] [US3] Extend artwork-path regression coverage to prove standard collage support does not permit unapproved host, credential, fragment, non-HTTPS, or non-image paths, and assert the browse/artwork TTL cache bounds and entry counts are unchanged by playlist-collage handling, in `backend/tests/unit/test_artwork.py`
 
 ### Implementation for User Story 3
 
-- [ ] T015 [US3] Refine only the collection-card branching, CSS, or approved artwork normalization required by T013-T014 while preserving existing source identity, health, request counts, search, queue, and transport behavior in `backend/app/artwork.py`, `backend/app/browse.py`, `backend/web/views/shared.js`, `backend/web/views/library-view.js`, and `backend/web/app.css`
+- [X] T015 [US3] Refine only the collection-card branching, CSS, or approved artwork normalization required by T013-T014 while preserving existing source identity, health, request counts, search, queue, and transport behavior in `backend/app/artwork.py`, `backend/app/browse.py`, `backend/web/views/shared.js`, `backend/web/views/library-view.js`, and `backend/web/app.css`
 
 **Checkpoint**: The simplified cards coexist with unchanged browse, security,
 health, search, and playback behavior.
@@ -113,10 +113,10 @@ health, search, and playback behavior.
 **Purpose**: Verify the complete change against production-asset and appliance
 constraints.
 
-- [ ] T016 Run focused backend unit and contract checks for browse normalization, artwork approval, and unchanged Spotify payloads in `backend/tests/unit/test_browse.py`, `backend/tests/unit/test_artwork.py`, and `backend/tests/contract/test_spotify_api.py`
-- [ ] T017 Run frontend unit, development browser, lint, and formatting checks from `backend/web/package.json`
-- [ ] T018 Run generated-asset browser verification, source-map/output validation, deterministic-build validation, and raw/gzip limit checks through `backend/web/scripts/verify-release.mjs`
-- [ ] T019 Record final JavaScript/CSS raw and deterministic gzip measurements, negligible memory/CPU expectation, and completed accessibility/acceptance evidence in `specs/014-simplify-media-cards/quickstart.md`
+- [X] T016 Run focused backend unit and contract checks for browse normalization, artwork approval, and unchanged Spotify payloads in `backend/tests/unit/test_browse.py`, `backend/tests/unit/test_artwork.py`, and `backend/tests/contract/test_spotify_api.py`
+- [X] T017 Run frontend unit, development browser, lint, and formatting checks from `backend/web/package.json`
+- [X] T018 Run generated-asset browser verification, source-map/output validation, deterministic-build validation, and raw/gzip limit checks through `backend/web/scripts/verify-release.mjs`
+- [X] T019 Record final JavaScript/CSS raw and deterministic gzip measurements, negligible memory/CPU expectation, and completed accessibility/acceptance evidence in `specs/014-simplify-media-cards/quickstart.md`
 
 ---
 
