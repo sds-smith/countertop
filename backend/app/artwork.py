@@ -10,6 +10,7 @@ import httpx
 
 SPOTIFY_ARTWORK_HOSTS = frozenset({"i.scdn.co", "mosaic.scdn.co"})
 SPOTIFY_ARTWORK_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
+SPOTIFY_MOSAIC_PATH = re.compile(r"^/(?:60|300|640)/[0-9a-f]{64,512}$")
 LOCAL_ARTWORK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 DEFAULT_MAX_IMAGE_BYTES = 2 * 1024 * 1024
 DEFAULT_MAX_CACHE_BYTES = 8 * 1024 * 1024
@@ -33,13 +34,19 @@ def is_approved_spotify_artwork_url(url: str) -> bool:
         port = parsed.port
     except (TypeError, ValueError):
         return False
+    approved_path = (
+        parsed.hostname == "i.scdn.co" and parsed.path.startswith("/image/")
+    ) or (
+        parsed.hostname == "mosaic.scdn.co"
+        and SPOTIFY_MOSAIC_PATH.fullmatch(parsed.path) is not None
+    )
     return (
         parsed.scheme == "https"
         and parsed.hostname in SPOTIFY_ARTWORK_HOSTS
         and port in {None, 443}
         and parsed.username is None
         and parsed.password is None
-        and parsed.path.startswith("/image/")
+        and approved_path
         and not parsed.fragment
     )
 

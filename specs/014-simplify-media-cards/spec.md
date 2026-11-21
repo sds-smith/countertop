@@ -25,10 +25,13 @@ touch, pointer, and keyboard; each activation opens the existing track list.
 1. **Given** an album with cover artwork in either library, **When** a listener
    views the album grid, **Then** its cover fills the card and no title,
    subtitle, separate open control, or grid-level play control is visible.
-2. **Given** an album card, **When** a listener activates any part of the
+2. **Given** a Local Library album without cover artwork, **When** a listener
+   views the album grid, **Then** its cover-area fallback identifies the album
+   and artist without adding controls or a caption outside the cover.
+3. **Given** an album card, **When** a listener activates any part of the
    card by touch, pointer, Enter, or Space, **Then** the existing album track
    list opens.
-3. **Given** an album card, **When** a screen-reader user focuses it, **Then**
+4. **Given** an album card, **When** a screen-reader user focuses it, **Then**
    its accessible name identifies the album and its artist and communicates
    that activation opens the album.
 
@@ -106,8 +109,10 @@ controls.
 - **FR-001**: The system MUST present album cards in both the Spotify and
   Local Library browse views as cover-only, card-wide entry points to the
   existing album track list.
-- **FR-002**: Album cards MUST not visibly show a name, subtitle, separate
-  open action, or grid-level play action.
+- **FR-002**: Album cards MUST not visibly show a name or subtitle outside the
+  cover area, a separate open action, or a grid-level play action. A Local
+  Library album without artwork MUST identify its album and artist inside the
+  cover-area fallback.
 - **FR-003**: The full area of every album card MUST be operable by touch,
   pointer, and keyboard, with Enter and Space opening the existing album track
   list.
@@ -138,6 +143,9 @@ controls.
 - **FR-012**: The feature MUST not introduce a new runtime dependency, a new
   media asset, additional playlist lookups, client-composed playlist collages,
   background polling, or an expanded in-memory cache.
+- **FR-013**: Album and playlist collection cards MUST be approximately half
+  the previous width, with increased horizontal and vertical grid spacing,
+  without changing track, recent-history, search, or Local artist card sizing.
 
 ### Production Asset Requirements
 

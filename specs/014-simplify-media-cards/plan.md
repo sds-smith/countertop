@@ -6,8 +6,10 @@
 ## Summary
 
 Render album and playlist browse results as their existing detail-navigation
-actions rather than as playback cards: albums become cover-only buttons and
-playlists become cover-and-name buttons. Preserve the existing card renderer
+actions rather than as playback cards: albums become cover-only buttons (with
+album/artist text inside missing-art Local fallbacks) and playlists become
+cover-and-name buttons. Collection cards use a denser grid with wider gaps.
+Preserve the existing card renderer
 for tracks, recents, search results, and Local Library artists. Reuse the
 same-origin artwork path and approved Spotify image-host validation, explicitly
 covering Spotify's supplied `mosaic.scdn.co` playlist collages without
@@ -32,8 +34,10 @@ or transport change is needed.
 `index.html` and `manifest.json` are the only other served output. The checked
 in current baseline is JavaScript 40,109 raw / 14,099 deterministic gzip bytes
 and CSS 17,588 raw / 4,455 deterministic gzip bytes. The established release
-limits remain JavaScript <=41,100 raw / <=14,100 deterministic gzip bytes and
-CSS <=17,600 raw / <=4,500 deterministic gzip bytes. Tests run first, then
+limits are JavaScript <=41,100 raw / <=14,150 deterministic gzip bytes and CSS
+<=17,700 raw / <=4,500 deterministic gzip bytes. The small compressed-JavaScript
+and raw-CSS increases cover the missing-art label and compact collection grid
+without relaxing the raw JavaScript or compressed CSS limits. Tests run first, then
 `npm run verify:release` performs deterministic builds, production-asset
 browser verification, source-map/output checks, and budget enforcement.
 

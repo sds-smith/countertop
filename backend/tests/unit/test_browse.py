@@ -7,7 +7,8 @@ import pytest
 from app.browse import BoundedTTLCache, Browse
 
 APPROVED_IMAGE = "https://i.scdn.co/image/approved"
-APPROVED_MOSAIC = "https://mosaic.scdn.co/image/mosaic"
+APPROVED_MOSAIC_ID = "a" * 128
+APPROVED_MOSAIC = f"https://mosaic.scdn.co/640/{APPROVED_MOSAIC_ID}"
 UNAPPROVED_IMAGE = "https://example.test/image/rejected"
 
 
@@ -54,7 +55,7 @@ class SpotifyClient:
                 {
                     "uri": "spotify:playlist:p",
                     "name": "Mix",
-                    "images": [{"url": APPROVED_IMAGE}],
+                    "images": [{"url": APPROVED_MOSAIC}],
                     "owner": {"display_name": "Owner"},
                 },
                 {
@@ -81,7 +82,7 @@ class SpotifyClient:
                     "album": {
                         "uri": "spotify:album:a",
                         "name": "Record",
-                        "images": [{"url": APPROVED_MOSAIC}],
+                        "images": [{"url": APPROVED_IMAGE}],
                         "artists": [{"name": "Artist"}],
                     }
                 }
@@ -209,10 +210,13 @@ async def test_browse_normalizes_and_caches_collections() -> None:
         "uri": "spotify:playlist:p",
         "name": "Mix",
         "subtitle": "Owner",
-        "image": "/art/spotify?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Fapproved",
+        "image": (
+            "/art/spotify?url="
+            f"https%3A%2F%2Fmosaic.scdn.co%2F640%2F{APPROVED_MOSAIC_ID}"
+        ),
     }
     assert albums[0]["image"] == (
-        "/art/spotify?url=https%3A%2F%2Fmosaic.scdn.co%2Fimage%2Fmosaic"
+        "/art/spotify?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Fapproved"
     )
     assert recent[0]["image"] == (
         "/art/spotify?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Fapproved"
@@ -233,7 +237,7 @@ async def test_browse_rejects_unapproved_and_missing_artwork() -> None:
     playlists = await Browse(SpotifyClient()).playlists()
 
     assert [item["image"] for item in playlists] == [
-        "/art/spotify?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Fapproved",
+        (f"/art/spotify?url=https%3A%2F%2Fmosaic.scdn.co%2F640%2F{APPROVED_MOSAIC_ID}"),
         None,
         None,
     ]

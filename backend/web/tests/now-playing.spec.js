@@ -1612,7 +1612,7 @@ test("browse images stay same-origin and primary navigation remains accessible",
   const homeCard = page.getByRole("button", { name: /Play Hard Sun/ });
   await expect(homeCard).toBeVisible();
   await expectTouchTarget(homeCard);
-  await expect(page.getByTestId("browse-art-placeholder")).toBeVisible();
+  await expect(page.locator(".browse-art-placeholder")).toBeVisible();
   expect(externalRequests).toEqual([]);
 
   await page.getByRole("button", { name: "Spotify", exact: true }).click();
@@ -1638,7 +1638,7 @@ test("album library cards are cover-only accessible detail actions", async ({
     kind: "album",
     name: "Blue",
     subtitle: "Joni Mitchell",
-    image: "/test-art/light.svg",
+    image: null,
   };
   const mock = await openWithMocks(page, {
     spotify: {
@@ -1709,7 +1709,12 @@ test("album library cards are cover-only accessible detail actions", async ({
     name: "Open album Blue by Joni Mitchell",
   });
   await expect(localCard).toBeVisible();
-  await expect(localCard.getByText("Blue")).toHaveCount(0);
+  const localFallback = localCard.locator(".browse-art-placeholder");
+  await expect(localFallback.getByText("Blue")).toBeVisible();
+  await expect(localFallback.getByText("Joni Mitchell")).toBeVisible();
+  const localCardBox = await localCard.boundingBox();
+  expect(localCardBox.width).toBeLessThanOrEqual(110);
+  expect(localCardBox.height).toBeLessThanOrEqual(110);
   const localBrowseRequests = mock.localRequests.length;
   await page.waitForTimeout(100);
   expect(mock.localRequests).toHaveLength(localBrowseRequests);
@@ -1727,7 +1732,8 @@ test("playlist library cards retain supplied artwork and use a distinct fallback
   test.slow();
   const collage = {
     ...browseItems.playlist,
-    image: "/art/spotify?url=https%3A%2F%2Fmosaic.scdn.co%2Fimage%2Fstandard-collage",
+    image:
+      "/art/spotify?url=https%3A%2F%2Fmosaic.scdn.co%2F640%2Faaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   };
   const noArt = {
     kind: "playlist",
@@ -1787,6 +1793,18 @@ test("playlist library cards retain supplied artwork and use a distinct fallback
   await expect(emptyCard.getByText("Empty Mix")).toBeVisible();
   await expect(emptyCard.locator(".playlist-art")).toBeVisible();
   await expect(emptyCard.getByText("No art")).toHaveCount(0);
+  const playlistGrid = page.locator(".card-grid:has(.collection-action)");
+  const playlistCardBox = await collageCard.boundingBox();
+  expect(playlistCardBox.width).toBeLessThanOrEqual(110);
+  const gridGaps = await playlistGrid.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      column: Number.parseFloat(style.columnGap),
+      row: Number.parseFloat(style.rowGap),
+    };
+  });
+  expect(gridGaps.column).toBeGreaterThan(10);
+  expect(gridGaps.row).toBeGreaterThan(10);
   expect(
     mock.spotifyRequests.filter((request) =>
       request.key.includes("/collections/playlist/"),

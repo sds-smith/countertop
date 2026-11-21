@@ -28,7 +28,9 @@ behavior and are out of scope for this contract.
 - Its accessible name is `Open album {name} by {artist}` (using the normalized
   artist fallback when absent).
 - Only artwork or an artwork fallback is visibly rendered; no title, subtitle,
-  play, queue, or separate Open control is rendered.
+  play, queue, or separate Open control is rendered outside the cover area.
+- A Local Library album without artwork renders its album and artist inside
+  the cover-area fallback.
 
 ## Playlist Card Output
 

@@ -32,6 +32,8 @@ export function statePanel(message, actionLabel, action) {
 
 export function collectionCard(item, open, key = item.uri) {
   const playlist = item.kind === "playlist";
+  const artist = item.subtitle || "Unknown artist";
+  const missingAlbum = !item.image && !playlist && item.id;
   return h(
     "article",
     { class: "browse-card", key },
@@ -40,19 +42,19 @@ export function collectionCard(item, open, key = item.uri) {
       {
         class: "card-play collection-action",
         "aria-label": `Open ${item.kind} ${item.name}${
-          playlist ? "" : ` by ${item.subtitle || "Unknown artist"}`
+          playlist ? "" : ` by ${artist}`
         }`,
         onClick: () => open(item),
       },
-      item.image
-        ? h("img", {
-            class: `browse-art-placeholder${playlist ? " playlist-art" : ""}`,
-            src: item.image,
-            alt: "",
-          })
-        : h("span", {
-            class: `browse-art-placeholder${playlist ? " playlist-art" : ""}`,
-          }),
+      h(
+        item.image ? "img" : "span",
+        {
+          class: `browse-art-placeholder${playlist ? " playlist-art" : ""}`,
+          src: item.image,
+          alt: "",
+        },
+        missingAlbum && `${item.name}, ${artist}`,
+      ),
       playlist && h("strong", null, item.name),
     ),
   );
@@ -81,7 +83,6 @@ function recentCard(item, action) {
             "span",
             {
               class: "browse-art-placeholder",
-              "data-testid": "browse-art-placeholder",
               "aria-hidden": "true",
             },
             "No art",
@@ -120,7 +121,6 @@ export function browseCard(item, action, queue = false, open = null) {
             "span",
             {
               class: "browse-art-placeholder",
-              "data-testid": "browse-art-placeholder",
               "aria-hidden": "true",
             },
             "No art",

@@ -351,8 +351,12 @@ button:disabled {
   gap: 0.65rem;
 }
 
+.card-grid:has(.collection-action) {
+  grid-template-columns: repeat(auto-fill, 6rem);
+  gap: 1rem;
+}
+
 .browse-card {
-  position: relative;
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
