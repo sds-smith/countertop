@@ -18,6 +18,7 @@ class FakeWebSocket:
 
 def item() -> dict[str, object]:
     return {
+        "uri": "spotify:track:one",
         "decorations": {
             "identity": {"name": "Track"},
             "creators": [{"entity": {"decorations": {"identity": {"name": "Artist"}}}}],
@@ -31,7 +32,7 @@ def item() -> dict[str, object]:
                 ]
             },
             "playback": {"duration_ms": 180_000},
-        }
+        },
     }
 
 
@@ -46,6 +47,7 @@ async def test_events_normalize_state_and_ignore_unknown(monkeypatch) -> None:
     await source.handle_event(
         {
             "type": "playback_state",
+            "is_active": True,
             "status": "playing",
             "item": item(),
             "position": {"position_ms": 1200},
@@ -78,10 +80,100 @@ async def test_events_normalize_state_and_ignore_unknown(monkeypatch) -> None:
 
 
 @pytest.mark.asyncio
+async def test_identity_requires_explicit_active_and_survives_omissions() -> None:
+    emitted = []
+    source = SoloistSource("ws://localhost:9090")
+    source.publish = emitted.append
+
+    await source.handle_event(
+        {
+            "type": "playback_state",
+            "status": "playing",
+            "item": item(),
+        }
+    )
+    assert source.now_playing.state == "stopped"
+
+    await source.handle_event({"type": "device_changed", "is_active": True})
+    await source.handle_event({"type": "playback_changed", "status": "playing"})
+    assert source.now_playing.state == "playing"
+
+    await source.handle_event({"type": "volume_changed", "volume": 55})
+    assert source.now_playing.state == "playing"
+
+    await source.handle_event({"type": "device_changed", "is_active": False})
+    assert source.now_playing.state == "stopped"
+    assert emitted[-1].state == "stopped"
+
+    await source.handle_event({"type": "playback_changed", "status": "playing"})
+    assert source.now_playing.state == "stopped"
+
+
+@pytest.mark.asyncio
+async def test_playback_state_explicit_inactive_publishes_stopped_metadata() -> None:
+    emitted = []
+    source = SoloistSource("ws://localhost:9090")
+    source.publish = emitted.append
+
+    await source.handle_event(
+        {
+            "type": "playback_state",
+            "is_active": False,
+            "status": "playing",
+            "item": item(),
+        }
+    )
+
+    assert source.is_active is False
+    assert source.now_playing.title == "Track"
+    assert source.now_playing.state == "stopped"
+    assert emitted[-1].state == "stopped"
+
+
+@pytest.mark.asyncio
+async def test_revisions_change_only_for_authoritative_position_and_track_events() -> (
+    None
+):
+    source = SoloistSource("ws://localhost:9090")
+    source.publish = lambda _state: None
+
+    await source.handle_event(
+        {
+            "type": "playback_state",
+            "is_active": True,
+            "status": "playing",
+            "item": item(),
+            "position": {"position_ms": 1_000},
+        }
+    )
+    assert source.now_playing.track_id == "spotify:track:one"
+    assert source.now_playing.track_revision == 1
+    assert source.now_playing.position_revision == 1
+
+    await source.handle_event({"type": "volume_changed", "volume": 60})
+    assert source.now_playing.track_revision == 1
+    assert source.now_playing.position_revision == 1
+
+    await source.handle_event(
+        {"type": "position_sync", "position": {"position_ms": 250}}
+    )
+    assert source.now_playing.position_ms == 250
+    assert source.now_playing.position_revision == 2
+
+    changed = item()
+    changed["uri"] = "spotify:track:two"
+    await source.handle_event({"type": "track_changed", "item": changed})
+    assert source.now_playing.track_id == "spotify:track:two"
+    assert source.now_playing.track_revision == 2
+    assert source.now_playing.position_revision == 2
+
+
+@pytest.mark.asyncio
 async def test_granular_events_and_malformed_payloads_are_safe() -> None:
     source = SoloistSource("ws://localhost:9090")
     source.publish = lambda _state: None
 
+    await source.handle_event({"type": "device_changed", "is_active": True})
     await source.handle_event({"type": "playback_changed", "status": "paused"})
     await source.handle_event({"type": "position_sync", "position": {}})
     await source.handle_event({"type": "volume_changed", "volume": 80})
@@ -165,7 +257,13 @@ async def test_disconnect_retries_and_recovers(monkeypatch) -> None:
 
         def __aiter__(self):
             async def events():
-                yield json.dumps({"type": "playback_changed", "status": "playing"})
+                yield json.dumps(
+                    {
+                        "type": "playback_changed",
+                        "status": "playing",
+                        "is_active": True,
+                    }
+                )
 
             return events()
 

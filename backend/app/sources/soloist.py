@@ -63,6 +63,7 @@ def _item_fields(item: Any) -> dict[str, Any]:
     )
     playback = decorations.get("playback") or {}
     duration = playback.get("duration_ms") if isinstance(playback, dict) else None
+    uri = item.get("uri")
     return {
         "title": _name(item),
         "artist": artist,
@@ -71,6 +72,7 @@ def _item_fields(item: Any) -> dict[str, Any]:
         "duration_ms": (
             duration if isinstance(duration, int) and duration >= 0 else None
         ),
+        "track_id": uri.strip() if isinstance(uri, str) and uri.strip() else None,
     }
 
 
@@ -95,6 +97,8 @@ class SoloistSource(Source):
         self.websocket: Any = None
         self.connected = False
         self.logged_in = False
+        self.is_active: bool | None = None
+        self._provider_state = "stopped"
         self.position_anchor = time.monotonic()
 
     async def start(self, publish: Publisher) -> None:
@@ -123,13 +127,26 @@ class SoloistSource(Source):
         event_type = event["type"]
         changes: dict[str, Any] = {}
         should_publish = True
+        identity_changed = False
+
+        if "is_active" in event and isinstance(event["is_active"], bool):
+            self.is_active = event["is_active"]
+            identity_changed = True
 
         if event_type == "auth_state":
             self.logged_in = bool(event.get("logged_in"))
             return
         if event_type == "playback_state":
-            changes.update(self._status(event.get("status")))
-            changes.update(_item_fields(event.get("item")))
+            status = self._status(event.get("status"))
+            self._provider_state = status["state"]
+            changes.update(status)
+            item_changes = _item_fields(event.get("item"))
+            changes.update(item_changes)
+            if (
+                item_changes.get("track_id") is not None
+                and item_changes["track_id"] != self.now_playing.track_id
+            ):
+                changes["track_revision"] = self.now_playing.track_revision + 1
             changes.update(self._position(event.get("position")))
             volume = event.get("volume")
             has_volume = isinstance(volume, int) and 0 <= volume <= 100
@@ -152,8 +169,11 @@ class SoloistSource(Source):
             changes["can"] = can
         elif event_type == "track_changed":
             changes.update(_item_fields(event.get("item")))
+            changes["track_revision"] = self.now_playing.track_revision + 1
         elif event_type == "playback_changed":
-            changes.update(self._status(event.get("status")))
+            status = self._status(event.get("status"))
+            self._provider_state = status["state"]
+            changes.update(status)
         elif event_type == "position_sync":
             changes.update(self._position(event.get("position")))
         elif event_type == "volume_changed":
@@ -165,8 +185,15 @@ class SoloistSource(Source):
                 changes["can"] = can
             else:
                 should_publish = False
+        elif event_type == "device_changed":
+            should_publish = identity_changed
         else:
             return
+
+        if self.is_active is not True:
+            changes["state"] = "stopped"
+        elif identity_changed:
+            changes["state"] = self._provider_state
 
         if should_publish and changes:
             self.now_playing = replace(self.now_playing, **changes)
@@ -188,7 +215,10 @@ class SoloistSource(Source):
         if not isinstance(value, int) or value < 0:
             return {}
         self.position_anchor = time.monotonic()
-        return {"position_ms": value}
+        return {
+            "position_ms": value,
+            "position_revision": self.now_playing.position_revision + 1,
+        }
 
     async def _command(self, command: str, **fields: Any) -> None:
         if self.websocket is None:

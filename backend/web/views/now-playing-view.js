@@ -1,6 +1,10 @@
 import { h } from "preact";
 import { formatTime } from "../helpers/shared-helpers.js";
-import { maySend, SOURCE_LABELS } from "../helpers/playback-helpers.js";
+import {
+  maySend,
+  rangeFillPercent,
+  SOURCE_LABELS,
+} from "../helpers/playback-helpers.js";
 import { controlButton } from "./shared.js";
 
 const SCRUB_KEYS = ["ArrowLeft", "ArrowRight", "Home", "End"];
@@ -89,6 +93,13 @@ export function nowPlayingView({
           max: duration > 0 ? duration : 1,
           step: 1,
           value: duration > 0 ? position : 0,
+          style: {
+            "--range-fill": `${rangeFillPercent(
+              duration > 0 ? position : 0,
+              0,
+              duration > 0 ? duration : 1,
+            )}%`,
+          },
           disabled: !canSeek,
           "aria-label": "Seek",
           onInput: onSeekInput,
@@ -134,6 +145,9 @@ export function nowPlayingView({
             min: 0,
             max: 100,
             value: volume,
+            style: {
+              "--range-fill": `${rangeFillPercent(volume, 0, 100)}%`,
+            },
             disabled: !canVolume,
             "aria-label": "Volume",
             onInput: onVolumeInput,

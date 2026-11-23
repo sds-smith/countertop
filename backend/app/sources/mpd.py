@@ -37,6 +37,21 @@ def _volume(value: object) -> int | None:
     return parsed if 0 <= parsed <= 100 else None
 
 
+def _track_identity(song: dict[str, Any]) -> str | None:
+    song_id = song.get("id")
+    if song_id is not None and str(song_id).strip():
+        return f"mpd:id:{str(song_id).strip()}"
+    file_path = song.get("file")
+    if isinstance(file_path, str) and file_path.strip():
+        return f"mpd:file:{file_path.strip()}"
+    metadata = tuple(
+        str(song.get(field) or "").strip() for field in ("title", "artist", "album")
+    )
+    if any(metadata):
+        return "mpd:meta:" + "\x1f".join(metadata)
+    return None
+
+
 class MpdSource(Source):
     name = "mpd"
 
@@ -116,6 +131,10 @@ class MpdSource(Source):
         can = dict(self.capabilities)
         if _volume(status.get("volume")) is None:
             can["volume"] = False
+        track_id = _track_identity(song)
+        track_revision = self.now_playing.track_revision
+        if track_id != self.now_playing.track_id:
+            track_revision += 1
         self.now_playing = NowPlaying(
             source=self.name,
             state=state,
@@ -131,6 +150,9 @@ class MpdSource(Source):
             duration_ms=_optional_milliseconds(
                 status.get("duration") or song.get("duration")
             ),
+            position_revision=self.now_playing.position_revision + 1,
+            track_revision=track_revision,
+            track_id=track_id,
             volume=_volume(status.get("volume")),
             can=can,
         )

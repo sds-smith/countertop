@@ -789,6 +789,8 @@ button:disabled {
 }
 
 .range {
+  --range-fill: 0%;
+
   appearance: none;
   width: 100%;
   margin: 0;
@@ -802,9 +804,10 @@ button:disabled {
   border-radius: var(--radius-control);
   background: linear-gradient(
     90deg,
-    var(--accent),
-    var(--accent-bright) 42%,
-    #293546 43%
+    var(--accent) 0%,
+    var(--accent-bright) var(--range-fill),
+    #293546 var(--range-fill),
+    #293546 100%
   );
 }
 

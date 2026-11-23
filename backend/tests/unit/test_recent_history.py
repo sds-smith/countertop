@@ -107,3 +107,30 @@ def test_unsafe_artwork_is_removed_from_session_dto() -> None:
     history = RecentHistory(clock=Clock())
     history.observe(state(art_url="https://secret.invalid/art?token=credential"))
     assert history.events()[0]["image"] is None
+
+
+def test_spotify_history_requires_playing_state_and_valid_track_identity() -> None:
+    history = RecentHistory(clock=Clock())
+
+    history.observe(
+        state(
+            "spotify",
+            state="stopped",
+            title="Other device",
+            track_id="spotify:track:other",
+        )
+    )
+    history.observe(state("spotify", title="Missing identity"))
+    history.observe(
+        state(
+            "spotify",
+            title="Countertop track",
+            track_id="spotify:track:countertop",
+        )
+    )
+
+    assert [event["title"] for event in history.events()] == ["Countertop track"]
+    assert history.events()[0]["replay"] == {
+        "kind": "spotify",
+        "uri": "spotify:track:countertop",
+    }

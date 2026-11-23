@@ -64,6 +64,37 @@ async def test_selection_metadata_overrides_tags_for_current_queue_position() ->
 
 
 @pytest.mark.asyncio
+async def test_refresh_assigns_authoritative_position_and_track_revisions() -> None:
+    client = FakeMpdClient()
+    client.status_value = {
+        "state": "play",
+        "elapsed": "12.5",
+        "duration": "60",
+        "volume": "42",
+    }
+    client.song_value = {"id": "7", "file": "music/one.flac", "title": "One"}
+    source = MpdSource("127.0.0.1", 6600, client_factory=lambda: client)
+    source.publish = lambda _state: None
+
+    await source.refresh()
+    assert source.now_playing.track_id == "mpd:id:7"
+    assert source.now_playing.track_revision == 1
+    assert source.now_playing.position_revision == 1
+
+    client.status_value["elapsed"] = "13.5"
+    await source.refresh()
+    assert source.now_playing.track_revision == 1
+    assert source.now_playing.position_revision == 2
+
+    client.song_value = {"id": "8", "file": "music/two.flac", "title": "Two"}
+    client.status_value["elapsed"] = "0"
+    await source.refresh()
+    assert source.now_playing.track_id == "mpd:id:8"
+    assert source.now_playing.track_revision == 2
+    assert source.now_playing.position_revision == 3
+
+
+@pytest.mark.asyncio
 async def test_forwards_generic_commands_and_replaces_queue() -> None:
     client = FakeMpdClient()
     source = MpdSource("127.0.0.1", 6600, client_factory=lambda: client)

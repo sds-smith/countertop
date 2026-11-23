@@ -145,6 +145,24 @@ async def test_mpd_uses_same_arbitration_and_pauses_prior_source() -> None:
 
 
 @pytest.mark.asyncio
+async def test_inactive_spotify_cannot_displace_active_non_spotify_source() -> None:
+    spotify = FakeSource()
+    spotify.name = "spotify"
+    airplay = FakeSource()
+    airplay.name = "airplay"
+    hub = Hub([spotify, airplay])
+
+    await hub.update(playing("airplay", title="AirPlay track"))
+    await hub.update(
+        NowPlaying(source="spotify", state="stopped", title="Other-device track")
+    )
+
+    assert hub.active_source is airplay
+    assert hub.state.source == "airplay"
+    assert hub.state.title == "AirPlay track"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("loaded_release_id", "expects_refresh"),
     [

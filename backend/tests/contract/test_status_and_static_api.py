@@ -96,11 +96,12 @@ def test_artwork_absence_and_success(tmp_path: Path) -> None:
     with client:
         assert client.get("/art/airplay").status_code == 404
         artwork.write_bytes(b"image")
-        response = client.get("/art/airplay")
+        response = client.get("/art/airplay", params={"v": "a" * 64})
 
     assert response.status_code == 200
     assert response.content == b"image"
     assert response.headers["content-type"] == "application/octet-stream"
+    assert response.headers["cache-control"] == "private, max-age=86400"
 
 
 def test_spotify_artwork_is_proxied_cached_and_host_restricted(tmp_path: Path) -> None:

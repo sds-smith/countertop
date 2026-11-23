@@ -206,6 +206,7 @@ async function openWithMocks(page, options = {}) {
   const spotifyRequests = [];
   const localRequests = [];
   const homeRequests = [];
+  const artRequests = [];
   const apiCalls = new Map();
   const health = options.health ?? [
     {
@@ -327,6 +328,18 @@ async function openWithMocks(page, options = {}) {
       body: artworkFixtures[fixture.replace(".svg", "")] ?? artworkFixtures.dark,
     });
   });
+  await page.route("**/art/airplay?*", async (route) => {
+    const url = new URL(route.request().url());
+    artRequests.push(url.pathname + url.search);
+    await route.fulfill({
+      status: 200,
+      contentType: "image/svg+xml",
+      body:
+        url.searchParams.get("v") === "one"
+          ? artworkFixtures.light
+          : artworkFixtures.dark,
+    });
+  });
   await page.routeWebSocket("**/ws", (socket) => {
     sockets.push(socket);
     socket.onMessage((message) => {
@@ -355,6 +368,7 @@ async function openWithMocks(page, options = {}) {
     spotifyRequests,
     localRequests,
     homeRequests,
+    artRequests,
     get healthChecks() {
       return healthIndex;
     },
@@ -1219,6 +1233,7 @@ test("premium numeric metadata updates without shifting adjacent layout", async 
     ...playing,
     position_ms: 59_000,
     duration_ms: 1_200_000,
+    position_revision: 1,
   });
   await expect(page.locator(".time-current")).toContainText("0:59");
   const before = await page.locator(".controls").boundingBox();
@@ -1228,6 +1243,7 @@ test("premium numeric metadata updates without shifting adjacent layout", async 
     ...playing,
     position_ms: 610_000,
     duration_ms: 1_200_000,
+    position_revision: 2,
   });
   await expect(page.locator(".time-current")).toContainText("10:10");
   const after = await page.locator(".controls").boundingBox();
@@ -1328,6 +1344,131 @@ test("renders initial state, authoritative replacement, progress, and safe fallb
   expect(Date.now() - changedAt).toBeLessThan(1_000);
   await expect(page.getByText("Unknown artist")).toBeVisible();
   await expect(page.getByTestId("art-placeholder")).toBeVisible();
+});
+
+test("elapsed progress follows revisions across volume, correction, track, and pause", async ({
+  page,
+}) => {
+  const mock = await openWithMocks(page);
+  const initial = {
+    ...playing,
+    position_revision: 1,
+    track_revision: 1,
+    track_id: "spotify:track:one",
+  };
+  sendState(mock.sockets[0], initial);
+  await expect(page.getByRole("heading", { name: "Hard Sun" })).toBeVisible();
+  await page.waitForTimeout(300);
+  const beforeVolume = Number(await page.getByTestId("seek").inputValue());
+
+  sendState(mock.sockets[0], { ...initial, volume: 70 });
+  await page.waitForTimeout(250);
+  expect(Number(await page.getByTestId("seek").inputValue())).toBeGreaterThan(
+    beforeVolume,
+  );
+
+  sendState(mock.sockets[0], {
+    ...initial,
+    position_ms: 250,
+    position_revision: 2,
+  });
+  await expect
+    .poll(() => page.getByTestId("seek").inputValue().then(Number))
+    .toBeLessThan(1_000);
+
+  sendState(mock.sockets[0], {
+    ...initial,
+    title: "Next track",
+    position_ms: 9_000,
+    position_revision: 2,
+    track_revision: 2,
+    track_id: "spotify:track:two",
+  });
+  await expect
+    .poll(() => page.getByTestId("seek").inputValue().then(Number))
+    .toBeLessThan(500);
+
+  sendState(mock.sockets[0], {
+    ...initial,
+    state: "paused",
+    position_ms: 1_500,
+    position_revision: 3,
+  });
+  await expect(page.getByTestId("seek")).toHaveValue("1500");
+  await page.waitForTimeout(250);
+  await expect(page.getByTestId("seek")).toHaveValue("1500");
+});
+
+test("seek and volume fills align with native values at endpoints and midpoint", async ({
+  page,
+}) => {
+  const mock = await openWithMocks(page);
+  for (const percent of [0, 50, 100]) {
+    sendState(mock.sockets[0], {
+      ...playing,
+      state: "paused",
+      position_ms: percent * 100,
+      volume: percent,
+      position_revision: percent + 1,
+      track_revision: 1,
+      track_id: "spotify:track:range",
+    });
+    for (const testId of ["seek", "volume"]) {
+      const range = page.getByTestId(testId);
+      await expect(range).toHaveCSS("--range-fill", `${percent}%`);
+      const alignment = await range.evaluate((input) => {
+        const valuePercent =
+          ((Number(input.value) - Number(input.min)) /
+            (Number(input.max) - Number(input.min))) *
+          100;
+        const fillPercent = Number.parseFloat(
+          getComputedStyle(input).getPropertyValue("--range-fill"),
+        );
+        return Math.abs(valuePercent - fillPercent) * (input.clientWidth / 100);
+      });
+      expect(alignment).toBeLessThanOrEqual(2);
+    }
+  }
+});
+
+test("AirPlay track changes show fallback before requesting versioned replacement art", async ({
+  page,
+}) => {
+  const mock = await openWithMocks(page);
+  sendState(mock.sockets[0], {
+    ...playing,
+    source: "airplay",
+    title: "First AirPlay track",
+    art_url: "/art/airplay?v=one",
+    track_revision: 1,
+  });
+  await expect(page.locator(".art-panel img")).toHaveAttribute(
+    "src",
+    "/art/airplay?v=one",
+  );
+  await expect.poll(() => mock.artRequests).toContain("/art/airplay?v=one");
+
+  sendState(mock.sockets[0], {
+    ...playing,
+    source: "airplay",
+    title: "Second AirPlay track",
+    art_url: null,
+    track_revision: 2,
+  });
+  await expect(page.getByTestId("art-placeholder")).toBeVisible();
+
+  sendState(mock.sockets[0], {
+    ...playing,
+    source: "airplay",
+    title: "Second AirPlay track",
+    art_url: "/art/airplay?v=two",
+    track_revision: 2,
+  });
+  await expect(page.locator(".art-panel img")).toHaveAttribute(
+    "src",
+    "/art/airplay?v=two",
+  );
+  await expect.poll(() => mock.artRequests).toContain("/art/airplay?v=two");
 });
 
 test("capability-gated controls send contract URLs and ignore rejected requests", async ({

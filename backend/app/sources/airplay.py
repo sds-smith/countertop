@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import logging
 import re
 import threading
@@ -43,6 +44,7 @@ class AirPlaySource(Source):
         self.publish: Publisher | None = None
         self.loop: asyncio.AbstractEventLoop | None = None
         self.stopped = False
+        self._artwork_digest: str | None = None
 
     async def start(self, publish: Publisher) -> None:
         self.publish = publish
@@ -106,13 +108,22 @@ class AirPlaySource(Source):
             field = {"minm": "title", "asar": "artist", "asal": "album"}.get(code)
             if field is None:
                 return
-            changes[field] = data.decode("utf-8", "ignore")
+            value = data.decode("utf-8", "ignore")
+            prior = getattr(self.now_playing, field)
+            if prior and value != prior:
+                changes["art_url"] = None
+            if field == "title" and prior and value != prior:
+                changes["track_revision"] = self.now_playing.track_revision + 1
+            changes[field] = value
         elif item_type == "ssnc":
             if code == "PICT" and data:
-                temporary = self.artwork_path.with_suffix(".tmp")
-                temporary.write_bytes(data)
-                temporary.replace(self.artwork_path)
-                changes["art_url"] = "/art/airplay"
+                digest = hashlib.sha256(data).hexdigest()
+                if digest != self._artwork_digest or not self.artwork_path.is_file():
+                    temporary = self.artwork_path.with_suffix(".tmp")
+                    temporary.write_bytes(data)
+                    temporary.replace(self.artwork_path)
+                    self._artwork_digest = digest
+                changes["art_url"] = f"/art/airplay?v={digest}"
             elif code in {"pbeg", "prsm"}:
                 changes["state"] = "playing"
             elif code in {"pend", "pfls"}:

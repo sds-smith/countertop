@@ -60,14 +60,14 @@ def app_client(browse=None) -> TestClient:
     return TestClient(app)
 
 
-def test_home_recent_merges_sorts_limits_and_returns_only_safe_fields() -> None:
+def test_home_recent_returns_only_local_countertop_history_safe_fields() -> None:
     client = app_client()
     with client:
         response = client.get("/api/home/recent")
 
     assert response.status_code == 200
     body = response.json()
-    assert [item["source"] for item in body] == ["airplay", "spotify"]
+    assert [item["source"] for item in body] == ["airplay"]
     assert set(body[0]) == {
         "event_id",
         "source",
@@ -83,7 +83,7 @@ def test_home_recent_merges_sorts_limits_and_returns_only_safe_fields() -> None:
     assert "secret" not in response.text
 
 
-def test_home_recent_provider_failure_uses_sanitized_503() -> None:
+def test_home_recent_ignores_provider_failure() -> None:
     class BrokenBrowse:
         async def recent(self):
             raise RuntimeError("credential=provider-secret")
@@ -92,12 +92,12 @@ def test_home_recent_provider_failure_uses_sanitized_503() -> None:
     with client:
         response = client.get("/api/home/recent")
 
-    assert response.status_code == 503
-    assert response.json() == {"detail": "Spotify browse unavailable"}
+    assert response.status_code == 200
+    assert [event["source"] for event in response.json()] == ["airplay"]
     assert "provider-secret" not in response.text
 
 
-def test_home_recent_returns_only_newest_thirty_provider_events() -> None:
+def test_home_recent_does_not_request_provider_events() -> None:
     class ManyBrowse:
         async def recent(self):
             start = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
@@ -124,5 +124,4 @@ def test_home_recent_returns_only_newest_thirty_provider_events() -> None:
     with client:
         body = client.get("/api/home/recent").json()
 
-    assert len(body) == 30
-    assert [event["title"] for event in body[:2]] == ["Track 0", "Track 1"]
+    assert [event["source"] for event in body] == ["airplay"]

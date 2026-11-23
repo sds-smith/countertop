@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import {
   EMPTY_PLAYBACK,
   HEALTH_INTERVAL_MS,
+  nextPlaybackUpdate,
   normalizePlayback,
   reconnectDelay,
 } from "../helpers/playback-helpers.js";
@@ -14,6 +15,10 @@ function websocketUrl() {
   return `${protocol}//${location.host}/ws`;
 }
 
+export function playbackMessageUpdate(previous, receivedAt, data, now) {
+  return nextPlaybackUpdate(previous, receivedAt, normalizePlayback(data), now);
+}
+
 export function usePlaybackConnection() {
   const [playback, setPlayback] = useState(EMPTY_PLAYBACK);
   const [receivedAt, setReceivedAt] = useState(null);
@@ -21,6 +26,7 @@ export function usePlaybackConnection() {
   const [spotifyAvailable, setSpotifyAvailable] = useState(null);
   const [localAvailability, setLocalAvailability] = useState(null);
   const playbackRef = useRef(playback);
+  const receivedAtRef = useRef(receivedAt);
   const connectedRef = useRef(false);
 
   useEffect(() => {
@@ -55,11 +61,18 @@ export function usePlaybackConnection() {
             return;
           }
           if (message?.type !== "state" || typeof message.data !== "object") return;
-          const state = normalizePlayback(message.data);
+          const update = playbackMessageUpdate(
+            playbackRef.current,
+            receivedAtRef.current,
+            message.data,
+            performance.now(),
+          );
+          const state = update.state;
           playbackRef.current = state;
+          receivedAtRef.current = update.receivedAt;
           connectedRef.current = true;
           setPlayback(state);
-          setReceivedAt(performance.now());
+          setReceivedAt(update.receivedAt);
           setConnection("connected");
           attempt = 0;
         } catch {}

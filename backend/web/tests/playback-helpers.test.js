@@ -6,8 +6,10 @@ import {
   currentProgress,
   deriveHomeSources,
   maySend,
+  nextPlaybackUpdate,
   normalizeCapabilities,
   normalizePlayback,
+  rangeFillPercent,
   reconnectDelay,
   releaseSeek,
   updateVolumeThrottle,
@@ -65,11 +67,93 @@ test("playing progress advances while connected and freezes while disconnected",
   );
 });
 
+test("playback updates retain, replace, and reset elapsed anchors by revision", () => {
+  const current = normalizePlayback({
+    state: "playing",
+    position_ms: 1_000,
+    duration_ms: 10_000,
+    position_revision: 1,
+    track_revision: 1,
+    track_id: "track:one",
+  });
+
+  const volume = nextPlaybackUpdate(
+    current,
+    10_000,
+    normalizePlayback({ ...current, volume: 60 }),
+    12_000,
+  );
+  assert.equal(volume.receivedAt, 10_000);
+  assert.equal(currentProgress(volume.state, volume.receivedAt, 12_000, true), 3_000);
+
+  const correction = nextPlaybackUpdate(
+    volume.state,
+    volume.receivedAt,
+    normalizePlayback({
+      ...volume.state,
+      position_ms: 500,
+      position_revision: 2,
+    }),
+    12_500,
+  );
+  assert.equal(correction.receivedAt, 12_500);
+  assert.equal(correction.state.position_ms, 500);
+
+  const trackChange = nextPlaybackUpdate(
+    correction.state,
+    correction.receivedAt,
+    normalizePlayback({
+      ...correction.state,
+      track_id: "track:two",
+      track_revision: 2,
+    }),
+    13_000,
+  );
+  assert.equal(trackChange.receivedAt, 13_000);
+  assert.equal(trackChange.state.position_ms, 0);
+});
+
+test("pause and resume preserve the displayed basis within duration bounds", () => {
+  const playing = normalizePlayback({
+    state: "playing",
+    position_ms: 4_500,
+    duration_ms: 5_000,
+    position_revision: 1,
+    track_revision: 1,
+  });
+  const paused = nextPlaybackUpdate(
+    playing,
+    1_000,
+    normalizePlayback({ ...playing, state: "paused" }),
+    2_000,
+  );
+  assert.equal(paused.state.position_ms, 5_000);
+  assert.equal(currentProgress(paused.state, paused.receivedAt, 5_000, true), 5_000);
+
+  const resumed = nextPlaybackUpdate(
+    paused.state,
+    paused.receivedAt,
+    normalizePlayback({ ...paused.state, state: "playing" }),
+    6_000,
+  );
+  assert.equal(resumed.receivedAt, 6_000);
+  assert.equal(currentProgress(resumed.state, resumed.receivedAt, 7_000, true), 5_000);
+});
+
 test("unknown and zero duration never produce an invalid progress value", () => {
   assert.equal(clampProgress(300, null), 300);
   assert.equal(clampProgress(300, 0), 0);
   assert.equal(releaseSeek(300, null), null);
   assert.equal(releaseSeek(300, 0), null);
+});
+
+test("range fill percentage handles endpoints and invalid values", () => {
+  assert.equal(rangeFillPercent(0, 0, 100), 0);
+  assert.equal(rangeFillPercent(50, 0, 100), 50);
+  assert.equal(rangeFillPercent(100, 0, 100), 100);
+  assert.equal(rangeFillPercent(150, 0, 100), 100);
+  assert.equal(rangeFillPercent("bad", 0, 100), 0);
+  assert.equal(rangeFillPercent(50, 10, 10), 0);
 });
 
 test("reconnect retries immediately and exponentially backs off to five seconds", () => {

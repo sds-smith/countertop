@@ -54,10 +54,34 @@ export function clampProgress(position, duration) {
   return Math.min(safePosition, safeDuration);
 }
 
+export function rangeFillPercent(value, minimum, maximum) {
+  const numericValue = Number(value);
+  const numericMinimum = Number(minimum);
+  const numericMaximum = Number(maximum);
+  if (
+    !Number.isFinite(numericValue) ||
+    !Number.isFinite(numericMinimum) ||
+    !Number.isFinite(numericMaximum) ||
+    numericMaximum <= numericMinimum
+  ) {
+    return 0;
+  }
+  return (
+    ((clamp(numericValue, numericMinimum, numericMaximum) - numericMinimum) /
+      (numericMaximum - numericMinimum)) *
+    100
+  );
+}
+
 function normalizeArtUrl(value) {
   if (typeof value !== "string") return null;
   const path = value.trim();
   return path.startsWith("/") && !path.startsWith("//") ? path : null;
+}
+
+function normalizeRevision(value) {
+  const revision = Number(value);
+  return Number.isSafeInteger(revision) && revision >= 0 ? revision : 0;
 }
 
 export function normalizePlayback(value = {}) {
@@ -82,6 +106,12 @@ export function normalizePlayback(value = {}) {
     art_url: normalizeArtUrl(value.art_url),
     position_ms: Math.round(clampProgress(value.position_ms, duration)),
     duration_ms: duration,
+    position_revision: normalizeRevision(value.position_revision),
+    track_revision: normalizeRevision(value.track_revision),
+    track_id:
+      typeof value.track_id === "string" && value.track_id.trim()
+        ? value.track_id.trim()
+        : null,
     volume,
     can: normalizeCapabilities(value.can),
   };
@@ -93,6 +123,38 @@ export function currentProgress(state, receivedAt, now, connected) {
       ? Math.max(0, now - receivedAt)
       : 0;
   return clampProgress(state.position_ms + elapsed, state.duration_ms);
+}
+
+export function nextPlaybackUpdate(previous, receivedAt, incoming, now) {
+  if (previous === null || receivedAt === null) {
+    return { state: incoming, receivedAt: now };
+  }
+
+  if (incoming.position_revision > previous.position_revision) {
+    return { state: incoming, receivedAt: now };
+  }
+
+  if (incoming.track_revision !== previous.track_revision) {
+    return {
+      state: { ...incoming, position_ms: 0 },
+      receivedAt: now,
+    };
+  }
+
+  if (incoming.state !== previous.state) {
+    return {
+      state: {
+        ...incoming,
+        position_ms: Math.round(currentProgress(previous, receivedAt, now, true)),
+      },
+      receivedAt: now,
+    };
+  }
+
+  return {
+    state: { ...incoming, position_ms: previous.position_ms },
+    receivedAt,
+  };
 }
 
 export function reconnectDelay(attempt) {

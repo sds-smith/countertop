@@ -35,6 +35,9 @@ def test_websocket_receives_initial_state_after_invalid_handshake() -> None:
 
     assert message["type"] == "state"
     assert message["data"]["source"] == "none"
+    assert message["data"]["position_revision"] == 0
+    assert message["data"]["track_revision"] == 0
+    assert message["data"]["track_id"] is None
 
 
 @pytest.mark.parametrize(
@@ -106,8 +109,19 @@ async def test_subsequent_state_and_timeout_are_client_isolated() -> None:
     stalled = ClientProbe(stall=True)
     hub.clients.update({healthy, stalled})
 
-    await hub.update(NowPlaying(source="fake", state="playing"))
+    await hub.update(
+        NowPlaying(
+            source="fake",
+            state="playing",
+            position_revision=4,
+            track_revision=2,
+            track_id="fake:track:one",
+        )
+    )
 
     assert healthy.messages[-1]["data"]["source"] == "fake"
+    assert healthy.messages[-1]["data"]["position_revision"] == 4
+    assert healthy.messages[-1]["data"]["track_revision"] == 2
+    assert healthy.messages[-1]["data"]["track_id"] == "fake:track:one"
     assert stalled not in hub.clients
     assert stalled.closed is True

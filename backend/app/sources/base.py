@@ -54,6 +54,9 @@ class NowPlaying:
     art_url: str | None = None
     position_ms: int = 0
     duration_ms: int | None = None
+    position_revision: int = 0
+    track_revision: int = 0
+    track_id: str | None = None
     volume: int | None = None
     can: dict[str, bool] = field(default_factory=empty_capabilities)
 
@@ -62,6 +65,12 @@ class NowPlaying:
             raise ValueError("position_ms cannot be negative")
         if self.duration_ms is not None and self.duration_ms < 0:
             raise ValueError("duration_ms cannot be negative")
+        for field_name in ("position_revision", "track_revision"):
+            value = getattr(self, field_name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"{field_name} must be a non-negative integer")
+        if self.track_id is not None and not isinstance(self.track_id, str):
+            raise ValueError("track_id must be a string or None")
         if self.volume is not None and not 0 <= self.volume <= 100:
             raise ValueError("volume must be between 0 and 100")
         normalized = empty_capabilities()

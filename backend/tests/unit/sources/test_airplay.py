@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import io
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -45,7 +46,33 @@ async def test_artwork_is_persisted_and_published(tmp_path: Path) -> None:
     await asyncio.sleep(0)
 
     assert art.read_bytes() == b"image"
-    assert source.now_playing.art_url == "/art/airplay"
+    assert source.now_playing.art_url == (
+        f"/art/airplay?v={hashlib.sha256(b'image').hexdigest()}"
+    )
+
+
+@pytest.mark.asyncio
+async def test_track_change_clears_art_and_content_hash_versions_new_bytes(
+    tmp_path: Path,
+) -> None:
+    source = AirPlaySource(tmp_path / "metadata", tmp_path / "art")
+    source.publish = lambda _state: None
+    source.loop = asyncio.get_running_loop()
+
+    source.handle("core", "minm", b"First")
+    source.handle("ssnc", "PICT", b"first-image")
+    first_url = source.now_playing.art_url
+    source.handle("ssnc", "PICT", b"first-image")
+    assert source.now_playing.art_url == first_url
+
+    source.handle("core", "minm", b"Second")
+    assert source.now_playing.art_url is None
+
+    source.handle("ssnc", "PICT", b"second-image")
+    assert source.now_playing.art_url != first_url
+    assert source.now_playing.art_url == (
+        f"/art/airplay?v={hashlib.sha256(b'second-image').hexdigest()}"
+    )
 
 
 def test_parser_handles_complete_items(tmp_path: Path) -> None:

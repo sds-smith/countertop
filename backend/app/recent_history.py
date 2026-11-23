@@ -184,7 +184,11 @@ class RecentHistory:
         ):
             return
         self._last_observed[state.source] = fingerprint
-        replay = None
+        replay = (
+            {"kind": "spotify", "uri": state.track_id}
+            if state.source == "spotify" and state.track_id is not None
+            else None
+        )
         self._append(
             source=state.source,
             title=state.title,

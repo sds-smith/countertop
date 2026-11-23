@@ -25,7 +25,7 @@ from app.browse import Browse
 from app.config import Settings
 from app.hub import Hub
 from app.local_browse import InvalidSelection, LocalBrowse
-from app.recent_history import RecentHistory, recent_sort_key, safe_recent_event
+from app.recent_history import RecentHistory
 from app.sources.base import Source
 from app.subsonic import SubsonicClient
 
@@ -360,18 +360,8 @@ def create_app(
 
     @app.get("/api/home/recent")
     async def home_recent(request: Request):
-        provider_events = await browse_response(request, "recent")
-        safe_provider = [
-            event
-            for value in provider_events
-            if (event := safe_recent_event(value)) is not None
-        ]
         history: RecentHistory = request.app.state.recent_history
-        return sorted(
-            [*safe_provider, *history.events()],
-            key=recent_sort_key,
-            reverse=True,
-        )[:30]
+        return history.events()[:30]
 
     @app.get("/api/spotify/search")
     async def spotify_search(request: Request, q: str):
@@ -547,7 +537,11 @@ def create_app(
         artwork = request.app.state.settings.airplay_artwork_path
         if not artwork.is_file():
             raise HTTPException(status_code=404, detail="Artwork unavailable")
-        return FileResponse(artwork, media_type="application/octet-stream")
+        return FileResponse(
+            artwork,
+            media_type="application/octet-stream",
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
 
     @app.get("/art/spotify")
     async def spotify_artwork(
