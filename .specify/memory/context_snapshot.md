@@ -1,9 +1,10 @@
 # Context Snapshot: Align AirPlay and Local Library (MPD) Volume to Spotify
 
-**Status**: Phase 4 clarification completed on 2026-11-23 at
-`specs/015-align-source-volume/spec.md` with five decisions integrated. The
-active feature remains `specs/015-align-source-volume` in
-`.specify/feature.json` and `.specify/memory/spec.md`.
+**Status**: Phase 5 planning completed on 2026-11-23. The implementation
+manifest is `specs/015-align-source-volume/plan.md`; its actionable roadmap is
+`specs/015-align-source-volume/tasks.md`. The active feature remains
+`specs/015-align-source-volume` in `.specify/feature.json` and
+`.specify/memory/spec.md`.
 
 ## Source of truth for this snapshot
 
@@ -145,9 +146,33 @@ required headroom. If neither source can meet parity without clipping,
 dropouts, instability, or shared-gain changes, the documented result is
 rejection and rollback rather than an unsafe workaround.
 
-## Phase 4 Handoff
+## Phase 5 Planning Record
 
-Phase 4 is complete. The next phase must re-read this snapshot,
-`.specify/memory/spec.md`, and `specs/015-align-source-volume/spec.md`; it must
-preserve the system-audio configuration scope and not add application-level
-volume behavior.
+Phase 5 generated the following artifacts:
+
+- `plan.md`: documentation-only implementation boundary, constitution gates,
+  and the no-application-code/no-shared-gain decision.
+- `research.md`: the key technical constraint that Shairport Sync
+  `volume_max_db` can only remove a negative source-local ceiling up to 0.0 dB,
+  while MPD software volume at 100 cannot create additional headroom.
+- `data-model.md` and `contracts/calibration-procedure.md`: operator-recorded
+  measurement/acceptance/rollback contract, not an application data model/API.
+- `quickstart.md`: existing mocked regression gates plus mandatory
+  target-Pi/manual acoustic validation.
+- `tasks.md`: user-story-ordered guide-edit, AirPlay, MPD, and safety/rollback
+  work. It deliberately plans no source, hub, API, UI, PipeWire, DAC, or
+  Spotify code/config changes.
+
+The planned guide must never promise a gain boost that the source-local
+software path cannot safely deliver. Absence of a safe source-local candidate
+is an expected, valid **rejected and rolled-back** outcome, not a reason to
+alter Spotify or shared PipeWire/DAC gain.
+
+## Phase 5 Handoff
+
+Phase 5 is complete. The next phase must re-read this snapshot,
+`specs/015-align-source-volume/spec.md`,
+`specs/015-align-source-volume/plan.md`, and
+`specs/015-align-source-volume/tasks.md`; it must perform a cold-eyes
+cross-artifact review before any implementation work. Preserve the
+documentation-only, source-local calibration scope.
