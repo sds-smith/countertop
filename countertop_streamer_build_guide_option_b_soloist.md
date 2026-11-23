@@ -1,24 +1,19 @@
-# Countertop Streamer Build Guide (Option B: Soloist)
+# Countertop Streamer Build Guide
 
-**Countertop Streamer**  
-_Option B: Spotify Soloist edition_  
+**Countertop Streamer**<br>
+_Spotify Soloist edition_<br>
 _Step-by-step build guide, Phases 0 to 4_
 
-Raspberry Pi 3B+ with InnoMaker PCM5122 DAC HAT and OSOYOO 7-inch DSI touchscreen. Spotify plays through the official Spotify Soloist client and is controlled over its local WebSocket API. The Spotify Web API is used only for browsing and search. Pandora arrives over AirPlay, and a Chromium kiosk provides the touch UI. NAS support is deferred but designed in.
+The primary appliance is a Raspberry Pi 3B+ with an InnoMaker PCM5122 DAC HAT
+and OSOYOO 7-inch DSI touchscreen. Spotify plays through the official Spotify
+Soloist client and is controlled over its local WebSocket API. The Spotify Web
+API is used only for browsing and search. Pandora arrives over AirPlay, and a
+Chromium kiosk provides the touch UI. The Local library is supplied by the
+configured Subsonic-compatible network media server and played through MPD.
 
----
-
-## How Option B Differs from Option A
-
-| Area                           | Option A (Raspotify)                                | Option B (this guide)                                                    |
-| :----------------------------- | :-------------------------------------------------- | :----------------------------------------------------------------------- |
-| **Spotify player**             | Raspotify/librespot (community, reverse-engineered) | Spotify Soloist (official Spotify client for Linux)                      |
-| **Playback state and control** | Spotify Web API polling over the internet           | Soloist local WebSocket on `127.0.0.1` (instant events)                  |
-| **Web API developer app**      | Playback control and browsing                       | Browsing and search only (smaller quota use)                             |
-| **Audio stack**                | ALSA with a dmix software mixer                     | PipeWire (Soloist requires PipeWire or PulseAudio)                       |
-| **Service model**              | System services                                     | User services with linger (PipeWire is per-user)                         |
-| **Maintenance**                | Occasional `apt` updates                            | Soloist builds expire after 90 days, so an auto-update timer is required |
-| **Biggest risk**               | Unofficial player; API polling and quota            | Build expiry; PipeWire and Chromium sharing 1 GB RAM                     |
+Appendix C documents an optional Raspberry Pi Zero 2 W headless deployment. It
+omits Chromium and Cage and serves the same web UI to browsers on the trusted
+LAN.
 
 ---
 
@@ -29,9 +24,10 @@ Raspberry Pi 3B+ with InnoMaker PCM5122 DAC HAT and OSOYOO 7-inch DSI touchscree
 | **Computer**      | Raspberry Pi 3B+ (1 GB RAM, 2.4/5 GHz Wi-Fi, Ethernet over USB 2)                                                  |
 | **DAC**           | InnoMaker HiFi DAC HAT, PCM5122, uses the `allo-boss-dac-pcm512x-audio` overlay                                    |
 | **Display**       | OSOYOO 7-inch DSI capacitive touchscreen, 800x480                                                                  |
-| **Storage**       | New microSD card, 16 GB or larger, A1/A2 rated (keep the moode card as your rollback)                              |
+| **Storage**       | New microSD card, 16 GB or larger, A1/A2 rated                                                                    |
 | **Power**         | Quality 5V/3A supply (Pi + DAC + display)                                                                          |
 | **Accounts**      | Spotify Premium (required for both the Soloist key and the Web API app owner); free Pandora account on your iPhone |
+| **Local library** | Reachable Subsonic-compatible network media server and its dedicated read/playback account                         |
 | **Your computer** | Raspberry Pi Imager, an SSH client, and a text editor                                                              |
 
 ---
@@ -42,7 +38,7 @@ Raspberry Pi 3B+ with InnoMaker PCM5122 DAC HAT and OSOYOO 7-inch DSI touchscree
 | :----------------------- | :-------------------------------------------------------------------- | :------------------------------------------------------------ |
 | **Spotify**              | Soloist as a Spotify Connect device, audio through PipeWire           | Soloist WebSocket for playback; Web API for browse and search |
 | **Pandora**              | iPhone casts over AirPlay to `shairport-sync`, audio through PipeWire | Pandora app on the phone; track info on the touchscreen       |
-| **NAS/local (deferred)** | MPD over SMB/NFS                                                      | Same source interface, added later                            |
+| **Local library**        | Network media server stream URLs queued in MPD over PipeWire              | Countertop Local library view and MPD transport                |
 
 ---
 
@@ -77,7 +73,7 @@ Raspberry Pi 3B+ with InnoMaker PCM5122 DAC HAT and OSOYOO 7-inch DSI touchscree
 5. **Phase 4:** Polish and reliability
 6. **Appendix A:** Troubleshooting
 7. **Appendix B:** Future work
-8. **Appendix C:** Reverting to Option A
+8. **Appendix C:** Pi Zero 2 W headless variant
 9. **Appendix D:** Backend and touch-UI updates
 10. **Appendix E:** Basic operations and diagnostics
 
@@ -89,55 +85,12 @@ Raspberry Pi 3B+ with InnoMaker PCM5122 DAC HAT and OSOYOO 7-inch DSI touchscree
 > Keep this section as the hardware and credential record. Re-run it only when
 > rebuilding the appliance, replacing hardware, or rotating Spotify credentials.
 
-Your rig currently runs moode, so the hardware is already proven. Before replacing the OS, capture everything that works today. This also gives you the exact display and DAC overlay lines, which I could not confirm for the OSOYOO panel.
-
-### 0.1 Capture the working configuration from moode
-
-1. SSH into the moode system.
-2. Find the boot config (newer images use `/boot/firmware/config.txt`, older use `/boot/config.txt`) and save diagnostics:
-   ```bash
-   mkdir -p ~/moode-backup && cd ~/moode-backup
-   ls /boot/firmware/config.txt /boot/config.txt 2>/dev/null
-   cat /boot/firmware/config.txt > config.txt 2>/dev/null || cat /boot/config.txt > config.txt
-   cat /etc/os-release > os-release.txt
-   aplay -l > aplay-l.txt
-   aplay -L > aplay-L.txt
-   amixer -c BossDAC scontrols > mixer-controls.txt 2>&1
-   dmesg | grep -iE 'dsi panel|touch|goodix|ft5|edt' > dmesg-display.txt
-   libinput list-devices > touch-devices.txt 2>&1
-   ip -br addr > network.txt
-   uname -m > arch.txt
-   ```
-3. Copy the folder to your computer, then keep it somewhere safe:
-   ```bash
-   scp -r <user>@moode.local:~/moode-backup .
-   ```
-4. Open `config.txt` and highlight the lines that mention the DAC (`allo-boss...`), the display/DSI panel, touch, rotation, and `vc4-kms-v3d`. You will paste these into the new install in Phase 1.
-
-> **NOTE:** If `amixer -c BossDAC` fails, run `aplay -l` and use the card name it shows. The vendor-documented card name is `BossDAC`, but confirm it on your unit.
-
-### 0.2 Preserve a rollback
-
-The simplest rollback is to leave the moode card untouched and flash Raspberry Pi OS onto a new card. If you must reuse one card, image it first:
-
-```bash
-# Linux host (replace sdX; double-check the device first with lsblk)
-sudo dd if=/dev/sdX of=moode-backup.img bs=4M status=progress conv=fsync
-
-# macOS:
-# sudo dd if=/dev/rdiskN of=moode-backup.img bs=4m
-
-# Windows: use Win32 Disk Imager to read the card to an img file
-```
-
-> **CAUTION:** Triple-check the device name before running `dd`. Reading from the wrong device is harmless; writing to it destroys data.
-
-### 0.3 Record network details
+### 0.1 Record network details
 
 - Wired Ethernet is more reliable than Wi-Fi for streaming. If you can run a cable to the Pi, do. AirPlay and Spotify Connect both rely on local-network discovery (mDNS/Bonjour). Both fail on guest networks or isolated VLANs. Soloist documentation also requires the Spotify app and the Pi to be on the same local network.
 - Optional: reserve a fixed IP for the Pi in your router so the touchscreen and phone remote always find it.
 
-### 0.4 Create the two Spotify credentials
+### 0.2 Create the two Spotify credentials
 
 This build uses two separate credentials from the same Spotify for Developers dashboard. Both require the account owner to have Premium.
 
@@ -156,15 +109,13 @@ This build uses two separate credentials from the same Spotify for Developers da
 
 > **NOTE:** Development-mode apps allow up to 5 allowlisted users, and requests count against a quota shared by all your development-mode apps. Exceeding it returns a 429 with reason `QUOTA_EXCEEDED`. Extended quota is limited to organizations, so plan to stay in development mode and cache browse results (Phase 2).
 
-### 0.5 Check your architecture and gather materials
+### 0.3 Check your architecture and gather materials
 
 - After flashing in Phase 1, `uname -m` returns `aarch64` (64-bit OS, uses the arm64 Soloist build) or `armv7l` (32-bit OS, uses the arm32 build). Both are supported.
 - New microSD card, 5 V/3 A power supply, optional Ethernet cable.
 
 ### Exit criteria
 
-- [ ] `moode` config, audio listings, and display diagnostics saved off the Pi.
-- [ ] A rollback card or image exists.
 - [ ] Soloist API key stored in a password manager.
 - [ ] Web API app created with Client ID noted and your account on the allowlist.
 
@@ -206,19 +157,19 @@ sudo nano /boot/firmware/config.txt
 - Find `dtparam=audio=on` and change it to `dtparam=audio=off` (disables the 3.5 mm jack and onboard audio).
 - Add the DAC overlay below.
 - If `dtoverlay=vc4-kms-v3d` is present, add `,noaudio` so HDMI audio does not appear as a second output.
-- Add the display and touch lines you copied from moode in Phase 0.
+- Add the display and touch overlay lines confirmed for the OSOYOO panel.
 
 ```ini
 dtparam=audio=off
 dtoverlay=allo-boss-dac-pcm512x-audio
 dtoverlay=vc4-kms-v3d,noaudio
-# Display / touch: paste the working lines from your moode config.txt here.
-# For similar 800x480 DSI panels these are usually of the form below (unconfirmed for OSOYOO):
+# Display / touch: confirm these against the OSOYOO documentation before use.
+# Similar 800x480 DSI panels commonly use lines of the form below:
 # dtoverlay=vc4-kms-dsi-7inch
 # Flip the picture/touch if upside down: dtoverlay=vc4-kms-dsi-7inch,invx,invy
 ```
 
-> **VERIFY:** The vendor manual specifies the Allo Boss overlay for this DAC because the board acts as its own $\text{I}^2\text{S}$ clock master. Do not substitute a HiFiBerry or IQaudIO overlay. For the display, treat moode as the source of truth.
+> **VERIFY:** The vendor manual specifies the Allo Boss overlay for this DAC because the board acts as its own $\text{I}^2\text{S}$ clock master. Do not substitute a HiFiBerry or IQaudIO overlay. Confirm the display overlay and rotation settings against the OSOYOO documentation.
 
 ```bash
 sudo reboot
@@ -666,7 +617,7 @@ described in the feature quickstart.
 PipeWire mixes the Soloist, `shairport-sync`, and MPD streams, so none blocks
 another with a "device busy" error. That also means sources could play at once,
 so the Phase 2 backend decides which source is active and pauses the other.
-See Appendix B for the deferred NAS and exclusive-DAC tradeoff.
+See Appendix B for the optional exclusive-DAC tradeoff.
 
 ### 1.11 Confirm metadata from AirPlay
 
@@ -697,7 +648,7 @@ vcgencmd get_throttled  # expect 0x0
 pw-top                 # xruns should stay near zero
 ```
 
-> **CAUTION:** This is the go/no-go point for Option B. If audio crackles constantly, or free memory is already very low before the Chromium UI is added, stop and consider Option A (Appendix C). A 1 GB Pi must also fit Chromium in Phase 3.
+> **CAUTION:** This is the go/no-go point for the touchscreen appliance. If audio crackles constantly, or free memory is already low before the Chromium UI is added, investigate the audio stack and memory pressure before continuing. The Pi 3B+ must retain comfortable headroom with Chromium in Phase 3.
 
 ### Exit criteria
 
@@ -719,7 +670,7 @@ pw-top                 # xruns should stay near zero
 > in this guide: deploy and verify the versioned implementation instead.
 
 **Goal:** Run the existing FastAPI backend as a user service. It normalizes
-Soloist, AirPlay, and the unavailable MPD placeholder behind one source contract;
+Soloist, AirPlay, and MPD-backed Local playback behind one source contract;
 arbitrates the shared output; and exposes a trusted-LAN HTTP/WebSocket API for
 the later kiosk and phone UI.
 
@@ -735,13 +686,13 @@ the later kiosk and phone UI.
                      Hub: state + source arbitration
                        /             |              \
               SoloistSource      AirPlaySource     MpdSource
-              loopback WS        metadata pipe     unavailable stub
+              loopback WS        metadata pipe     loopback MPD
                     |                  |                |
                     +------------------+----------------+
                                       |
                               PipeWire -> DAC
 
-                  Browse: Spotify Web API + 256-entry TTL/LRU cache
+             Browse: Spotify Web API + Local network media server
 ```
 
 The implementation lives in `backend/app/`:
@@ -752,9 +703,11 @@ The implementation lives in `backend/app/`:
 | `sources/base.py`    | Immutable normalized `NowPlaying` state and common source contract            |
 | `sources/soloist.py` | Loopback WebSocket monitoring, reconnect, playback, and queue commands        |
 | `sources/airplay.py` | Resilient metadata-pipe reader and atomic artwork persistence                 |
-| `sources/mpd.py`     | Registered placeholder that explicitly rejects unavailable playback           |
+| `sources/mpd.py`     | Loopback MPD monitoring, transport, queue replacement, and metadata           |
 | `hub.py`             | Last-started-source arbitration and independent two-second WebSocket delivery |
 | `browse.py`          | Spotify browse/search normalization and bounded TTL/LRU cache                 |
+| `local_browse.py`    | Network media server browse, validation, stream queueing, and local history   |
+| `subsonic.py`        | Bounded Subsonic-compatible media-server client and stream URL construction   |
 | `artwork.py`         | Host-restricted, size-limited Spotify artwork proxy and bounded cache         |
 | `main.py`            | FastAPI lifespan, API validation, health, artwork, and static UI routes       |
 
@@ -835,10 +788,11 @@ For application updates after initial deployment, see
 
 ### 2.3 Configure secrets and paths
 
-The backend needs only `SPOTIFY_CLIENT_ID` at startup. Put it in a private
-runtime file outside the repository; do not create or commit a project `.env`
-file. `SPOTIFY_REDIRECT_URI` defaults to the loopback callback from Phase 0 and
-`SOLOIST_WS` defaults to `ws://127.0.0.1:9090`.
+The backend needs `SPOTIFY_CLIENT_ID` and the configured Subsonic-compatible
+network media server URL, username, and password at startup. Put them in a
+private runtime file outside the repository; do not create or commit a project
+`.env` file. `SPOTIFY_REDIRECT_URI` defaults to the loopback callback from
+Phase 0 and `SOLOIST_WS` defaults to `ws://127.0.0.1:9090`.
 
 ```bash
 install -m 600 /dev/null "$HOME/.config/countertop.env"
@@ -849,6 +803,9 @@ Add the client ID, and add optional overrides only when needed:
 
 ```env
 SPOTIFY_CLIENT_ID=your_web_api_client_id
+SUBSONIC_URL=https://media-server.example.internal
+SUBSONIC_USERNAME=countertop
+SUBSONIC_PASSWORD=store_this_secret_here
 # SPOTIFY_REDIRECT_URI=http://127.0.0.1:8888/callback
 # SOLOIST_WS=ws://127.0.0.1:9090
 SPOTIFY_CACHE_PATH=/home/<user>/.config/countertop/spotify-cache
@@ -858,8 +815,8 @@ SPOTIFY_CACHE_PATH=/home/<user>/.config/countertop/spotify-cache
 
 Keep the Soloist API key exclusively in the Phase 1 Soloist environment file;
 the backend never reads it. The settings validator rejects a `SOLOIST_WS` host
-that is not loopback, and neither settings nor credentials are returned by the
-API or logged by application code.
+that is not loopback and rejects an unsafe network-media-server URL. Neither
+settings nor credentials are returned by the API or logged by application code.
 
 #### Authorise Spotify browsing once
 
@@ -940,8 +897,9 @@ when updating `backend/`.
 - Spotify browse results are limited to 50 playlists, 50 saved albums, 30
   recent tracks, and 10 items in each search category. A 256-entry TTL/LRU cache
   uses 300-second playlist/album, 120-second recent, and 600-second search TTLs.
-- MPD/NAS is visible only as a registered unavailable placeholder. It has no
-  playback implementation in this phase.
+- The Local library reads artists, albums, playlists, collections, and search
+  results from the configured network media server. A selected track replaces
+  the MPD queue with validated stream URLs and starts Local playback.
 
 ### 2.5 HTTP and WebSocket interface
 
@@ -954,6 +912,9 @@ when updating `backend/`.
 | `GET /api/spotify/search?q=...`                             | Returns categorized `tracks`, `albums`, and `playlists` results                                            |
 | `POST /api/spotify/play`                                    | Accepts a validated Spotify track, album, or playlist URI                                                  |
 | `POST /api/spotify/queue`                                   | Accepts a validated Spotify track URI only                                                                 |
+| `GET /api/local/artists`, `/albums`, `/playlists`, `/search` | Returns normalized Local library browse and search results from the network media server                  |
+| `GET /api/local/collections/{kind}/{id}`                    | Returns a bounded Local album or playlist track page                                                       |
+| `POST /api/local/play`                                      | Queues a validated Local track or collection context in MPD and starts playback                            |
 | `GET /art/airplay`                                          | Returns the latest artwork or `404` if none has arrived                                                    |
 | `GET /`                                                     | Returns the implemented `backend/web/index.html` Now Playing UI                                            |
 | `GET /assets/{path}`                                        | Serves the locally vendored static UI assets                                                               |
@@ -1261,20 +1222,20 @@ deployment gate, not a substitute for the mocked automated suite.
 - [ ] `countertop` starts at boot as a user service and keeps Soloist loopback-only.
 - [ ] Spotify state, supported controls, browse/search, play, and queue work on the target.
 - [ ] AirPlay metadata/artwork and both source-switch directions work on the target.
-- [ ] Soloist and AirPlay recovery, `free -m`, and `pw-top` observations are recorded.
+- [ ] Local library browsing, stream queueing, playback, and MPD recovery work on the target.
+- [ ] Soloist, AirPlay, and MPD recovery, `free -m`, and `pw-top` observations are recorded.
 
 ---
 
 ## Phase 3: Chromium kiosk touch UI
 
-> **IMPLEMENTATION STATUS:** Phase 3A and the Phase 3B browse slice are
-> implemented under `backend/web/` and served by FastAPI. Phase 3B includes
-> Home, Library, Search, playlist/album track-list drill-down, bounded browse
-> requests, direct and contextual play, track queueing, same-origin artwork
-> normalization, and physical-keyboard search entry. The custom kiosk keyboard
-> and other deferred work are listed in Appendix B. Do not recreate the
-> illustrative top-level `~/countertop/web/` scaffold from older revisions of
-> this guide.
+> **IMPLEMENTATION STATUS:** The web UI is implemented under `backend/web/` and
+> served by FastAPI. It includes Home, Spotify and Local library views, Search,
+> playlist/album track-list drill-down, bounded browse requests, direct and
+> contextual play, track queueing, same-origin artwork normalization, and
+> physical-keyboard search entry. The custom kiosk keyboard and other deferred
+> work are listed in Appendix B. Do not recreate the illustrative top-level
+> `~/countertop/web/` scaffold from older revisions of this guide.
 
 ### Phase 3A: Now Playing touchscreen and phone remote (implemented)
 
@@ -1290,7 +1251,7 @@ sudo libinput list-devices
 ```
 
 The console should already show on the panel. If the picture or touch is
-flipped, adjust the overlay parameters using the values that worked on moode.
+flipped, adjust the overlay parameters using the OSOYOO panel documentation.
 Tap the screen while running `sudo evtest` on the touch device to confirm that
 events arrive.
 
@@ -1736,14 +1697,54 @@ performed on the target appliance.
 
 ---
 
+### Phase 3C: Local library browse and playback (implemented)
+
+**Goal:** A listener can browse and search the configured Subsonic-compatible
+network media server, open Local artist/album/playlist collections, and start
+the selected track or collection position through the existing loopback MPD
+service.
+
+The Local UI uses the same-origin `/api/local/*` endpoints. It must not expose
+the media-server URL, credentials, or raw stream URLs to the browser. The
+backend validates opaque catalog identities, retrieves stream URLs itself, and
+replaces the MPD queue only after a valid selection.
+
+Validate by touch:
+
+- Open **Local** and confirm artists, newest albums, and playlists load.
+- Open one artist, then an album; open one playlist; and use Local search.
+- Start a track directly and start a track from an album or playlist. Confirm
+  the selected position plays, Now Playing identifies the Local source, and
+  the artwork fallback works when cover art is unavailable.
+- Stop MPD and confirm Local actions present a safe unavailable state. Restart
+  it with `systemctl --user restart mpd`, wait for `/api/health` to report MPD
+  available, and repeat playback without reloading the page.
+- Confirm Spotify and AirPlay source switching still leaves only the newly
+  active source playing.
+
+#### Phase 3C exit criteria
+
+- [ ] Local artists, albums, playlists, collections, and search are usable.
+- [ ] Direct and contextual Local playback queue only validated media-server
+      streams in MPD and update Now Playing.
+- [ ] Local library failure and MPD recovery are non-fatal to the rest of the
+      UI and do not expose media-server credentials or stream URLs.
+- [ ] Local playback passes the same memory, source-arbitration, and audio-xrun
+      checks as Spotify and AirPlay.
+
+---
+
 ## Phase 4: Polish and reliability
 
 **Goal:** A device you can plug in and forget. It restarts services on failure, protects the SD card, stays secure on your LAN, and passes a written acceptance test.
 
 ### 4.1 Service resilience
 
-- Every service has `Restart=always`. Soloist, `shairport-sync`, and the backend are user services from Phases 1 and 2; confirm with `systemctl --user cat <service>`.
-- Test failure handling: `systemctl --user kill -s KILL countertop`, then confirm it restarts. Repeat for `soloist` and `shairport-sync`.
+- Every service has `Restart=always`. Soloist, `shairport-sync`, MPD, and the
+  backend are user services from Phases 1 and 2; confirm with
+  `systemctl --user cat <service>`.
+- Test failure handling: `systemctl --user kill -s KILL countertop`, then
+  confirm it restarts. Repeat for `soloist`, `shairport-sync`, and `mpd`.
 - Confirm user services start at boot with nobody logged in: `loginctl show-user $USER | grep Linger` should say `yes`.
 - Confirm the kiosk recovers if Chromium exits (the `exec cage` approach ends the session; add a simple loop or switch to a systemd unit if you see this).
 
@@ -1806,8 +1807,14 @@ Reboot. If the system hangs, the watchdog restarts it automatically.
 ### 4.6 Security on your LAN
 
 - **SSH:** Keys only. Set `PasswordAuthentication no` in `/etc/ssh/sshd_config` once your key works.
-- The backend listens on all interfaces so phones can use it. Add a simple shared PIN or token for control endpoints if others share your network, or bind it to localhost and use a reverse proxy.
-- **File permissions:** `~/countertop/.env`, `.spotify-cache`, and `~/.config/soloist/env` must be mode 600. Never commit them or paste the Soloist key into screenshots or shared logs.
+- The backend listens on all interfaces so phones can use it. It has no
+  application authentication: restrict port 8000 to the trusted LAN subnet and
+  do not port-forward it. If HTTPS or authentication is required, terminate it
+  on another managed host rather than adding a reverse proxy to this appliance.
+- **File permissions:** `~/.config/countertop.env`, the Spotify cache, and
+  `~/.config/soloist/env` must be mode 600. Never commit them or paste the
+  Soloist key or network-media-server credentials into screenshots or shared
+  logs.
 - Confirm the Soloist WebSocket is local only: `ss -ltnp | grep 9090` must show `127.0.0.1`, never `0.0.0.0` or a LAN address.
 - Remember the Soloist key appears on the process command line; this is acceptable on a single-user appliance but do not run `ps` output into public posts.
 - Keep the Pi off guest networks (AirPlay and Spotify Connect need normal LAN discovery anyway).
@@ -1817,29 +1824,30 @@ Reboot. If the system hangs, the watchdog restarts it automatically.
 
 - Commit your code and config files (PipeWire conf, `/etc/shairport-sync.conf`, the systemd user units) to a private git repo, excluding the key and token files.
 - Soloist updates come from the weekly timer, not `apt`. Update `shairport-sync` and PipeWire deliberately, and re-run the Phase 1 exit checks afterwards.
-- When everything works, image the SD card (as in section 0.2) and label it with the date.
+- When everything works, create and retain a dated image of the SD card.
 
 ### 4.8 Final acceptance test
 
-|   #    | Test                              | Pass condition                                                                                    |
-| :----: | :-------------------------------- | :------------------------------------------------------------------------------------------------ | ------------------------------- |
-| **1**  | Cold boot with no keyboard        | UI appears within about 60 to 90 seconds                                                          |
-| **2**  | Spotify Connect from phone        | Countertop (Soloist) is listed, audio plays, art and title appear on screen within about a second |
-| **3**  | Browse and play Spotify on-screen | Playlist, album, and search playback work by touch                                                |
-| **4**  | Pandora over AirPlay from iPhone  | Audio plays; title, artist, and art appear on screen                                              |
-| **5**  | Source switching                  | Starting Spotify during AirPlay (and the reverse) leaves one source playing                       |
-| **6**  | Volume                            | Phone and on-screen volume both change DAC output                                                 |
-| **7**  | Power cycle during playback       | Device recovers without manual steps                                                              |
-| **8**  | Network drop and return           | Services reconnect within about a minute                                                          |
-| **9**  | Kill each service                 | Each restarts automatically                                                                       |
-| **10** | Four-hour soak test               | No stutter, no memory growth, no xruns in `pw-top`, temperature stable                            |
-| **11** | Soloist stopped                   | UI shows "Spotify unavailable", then recovers when Soloist returns                                |
-| **12** | Soloist update run                | The updater runs cleanly and `soloist --version` shows a recent build                             |
-| **13** | Local-only WebSocket              | `ss -ltnp                                                                                         | grep 9090`shows only`127.0.0.1` |
+| # | Test | Pass condition |
+| :---: | :--- | :--- |
+| **1** | Cold boot with no keyboard | UI appears within about 60 to 90 seconds |
+| **2** | Spotify Connect from phone | Countertop (Soloist) is listed; audio, art, and title appear on screen within about a second |
+| **3** | Browse and play Spotify on-screen | Playlist, album, and search playback work by touch |
+| **4** | Browse and play Local library | Artists, albums, playlists, and search load; selected Local tracks play through MPD |
+| **5** | Pandora over AirPlay from iPhone | Audio plays; title, artist, and art appear on screen |
+| **6** | Source switching | Starting any source while another plays leaves one source playing |
+| **7** | Volume | Phone and on-screen volume both change DAC output |
+| **8** | Power cycle during playback | Device recovers without manual steps |
+| **9** | Network drop and return | Services reconnect within about a minute |
+| **10** | Kill each service | Each restarts automatically |
+| **11** | Four-hour soak test | No stutter, no memory growth, no xruns in `pw-top`, temperature stable |
+| **12** | Soloist stopped | UI shows "Spotify unavailable", then recovers when Soloist returns |
+| **13** | Soloist update run | The updater runs cleanly and `soloist --version` shows a recent build |
+| **14** | Local-only services | `ss -ltnp` shows Soloist on `127.0.0.1:9090` and MPD on `127.0.0.1:6600` |
 
 ### Exit criteria
 
-- [ ] All thirteen acceptance tests pass.
+- [ ] All fourteen acceptance tests pass.
 - [ ] Configuration is in git and the SD card is imaged.
 - [ ] You have a short note of the Web API Client ID, device name, file locations, and the date of your last Soloist update.
 
@@ -1860,7 +1868,8 @@ Reboot. If the system hangs, the watchdog restarts it automatically.
 | **Crackles or dropouts**                         | Under-voltage (`vcgencmd get_throttled`), Wi-Fi power save, weak Wi-Fi; raise PipeWire quantum values (section 1.5); watch xruns in `pw-top`.                                         |
 | **Wrong sample rate or audio pitch**             | Check the PipeWire clock rate settings (`pw-metadata -n settings`) and that only the DAC is the default sink.                                                                         |
 | **Spotify volume does nothing audible**          | Check how Soloist volume maps to the sink (`wpctl get-volume`) and the DAC mixer (`alsamixer -c BossDAC`); keep one of Digital/Analogue at max.                                       |
-| **Touch offset or inverted**                     | Overlay rotation parameters; compare with moode `config.txt`.                                                                                                                         |
+| **Local library unavailable**                    | Check `systemctl --user status mpd countertop`, then `/api/health`; confirm the media-server URL is reachable from the Pi and its account can browse and stream.                       |
+| **Touch offset or inverted**                     | Verify the display overlay and rotation parameters against the OSOYOO panel documentation.                                                                                           |
 | **Chromium blank or crashing**                   | Try `--disable-gpu`; check `free -m`; read `journalctl -b`; confirm the backend answers on port 8000.                                                                                 |
 | **Browse calls return 401**                      | Re-run `auth_once.py` on your laptop and re-copy the cache file; confirm the redirect URI matches exactly.                                                                            |
 | **Browse calls return 403**                      | Your account is not on the development-mode allowlist, or the endpoint is restricted. Check User Management in the dashboard.                                                         |
@@ -1884,20 +1893,14 @@ free -m; df -h
 
 ## Appendix B: Future work
 
-### B.1 Deferred NAS and exclusive-ALSA options
+### B.1 Local library audio refinements
 
-The local MPD daemon and existing Local application behavior are provisioned
-in section 1.9. A NAS mount is not required for the external-catalog
-stream-queue flow documented there.
+The Local library is a supported capability: section 1.9 provisions MPD and
+the configured Subsonic-compatible network media server supplies catalog data,
+artwork, and stream URLs. A direct NAS mount is neither required nor used by
+this deployment.
 
-NAS-backed files remain deferred. If added later, mount the share read-only
-with systemd automount so boot never hangs if the NAS sleeps; suitable
-`/etc/fstab` options include
-`x-systemd.automount,x-systemd.idle-timeout=60,_netdev,ro`. Then point the
-existing user MPD service's `music_directory` at that mount and re-run the
-section 1.9 checks.
-
-> **CAUTION:** PipeWire tradeoff for hi-res: with PipeWire in the path, MPD playing through it is resampled to the graph clock and mixed, which is fine for CD-quality files but not bit-perfect. For true bit-perfect or higher-than-48 kHz playback, MPD needs exclusive ALSA access to the DAC, which means PipeWire must release it first (it suspends idle sinks after a short time). Plan for the backend to pause Spotify and AirPlay, wait for the sink to idle, then let MPD open the hardware device directly. This is one place Option A (ALSA/dmix) is simpler.
+> **CAUTION:** PipeWire tradeoff for hi-res: with PipeWire in the path, MPD playing through it is resampled to the graph clock and mixed, which is fine for CD-quality files but not bit-perfect. For true bit-perfect or higher-than-48 kHz playback, MPD needs exclusive ALSA access to the DAC, which means PipeWire must release it first (it suspends idle sinks after a short time). Plan for the backend to pause Spotify and AirPlay, wait for the sink to idle, then let MPD open the hardware device directly. This is a trade-off to evaluate before requiring bit-perfect or higher-than-48 kHz playback.
 
 ### B.2 Pandora beyond AirPlay
 
@@ -1920,10 +1923,11 @@ acceptance failure.
 
 ### B.5 Additional source-specific browse behavior
 
-Phase 3 does not add NAS/MPD library behavior, Pandora station controls, or
-other music-source browsing. Playback transport remains capability-gated and
-source-agnostic. NAS/MPD work is described in B.1; richer Pandora control
-remains optional because it would rely on fragile or unofficial integrations.
+Phase 3 includes the Local library's artists, albums, playlists, search,
+collection detail, contextual playback, and history alongside Spotify browse.
+Playback transport remains capability-gated and source-agnostic. Richer
+Pandora control remains optional because it would rely on fragile or
+unofficial integrations.
 
 ### B.6 Routing and expanded contract shapes
 
@@ -1934,17 +1938,92 @@ feature requires durable URLs, deep links, or cross-source browsing.
 
 ---
 
-## Appendix C: Reverting to Option A
+## Appendix C: Pi Zero 2 W headless variant
 
-If the Phase 1 go/no-go check fails (memory, crackle, or the update chore is not acceptable), you can fall back to the Raspotify edition of the guide with little rework, because only the Spotify source and the audio routing differ.
+This optional variant runs the same audio and backend services on a Raspberry Pi
+Zero 2 W (512 MB RAM), but serves the web UI only to phones, tablets, and
+computers on the trusted LAN. It does not run a display, Chromium, Cage, a
+desktop environment, or any other local graphical stack.
 
-| Part                 | What to change                                                                                                                     |
-| :------------------- | :--------------------------------------------------------------------------------------------------------------------------------- |
-| **Spotify player**   | Stop and disable the Soloist service and timer; install Raspotify as in the Option A guide.                                        |
-| **Audio routing**    | Disable PipeWire user services and use the ALSA dmix configuration from Option A (or leave PipeWire installed but unused).         |
-| **`shairport-sync`** | Re-enable the system service and point it at the dmix device.                                                                      |
-| **Backend**          | Replace SoloistSource with the Web API polling source from Option A and add the playback scopes back to the Web API authorisation. |
-| **Maintenance**      | The 90-day Soloist renewal chore goes away.                                                                                        |
+### C.1 When to use this variant
+
+Use this profile when the appliance is a network speaker with a remote web UI,
+not a local touchscreen. It shifts rendering, JavaScript execution, image
+decoding, and search keyboard handling to the remote browser. It does not
+change Soloist, AirPlay, MPD, the backend API, or the UI itself.
+
+Choose Raspberry Pi OS Lite. The Zero 2 W can run either a 64-bit image with
+Soloist's ARM64 build or a 32-bit image with its ARM32 build. Start with the
+image best supported by the current operating-system release; choose 32-bit
+Lite only if measurements show that its smaller footprint is necessary.
+
+### C.2 Provisioning differences
+
+Follow Phases 0 through 2, with these substitutions:
+
+- Select Raspberry Pi Zero 2 W and Raspberry Pi OS Lite in Raspberry Pi Imager.
+  Enable SSH and configure Wi-Fi, locale, and a strong account password.
+- Configure the DAC or USB audio device as appropriate. Do not add the DSI
+  display or touchscreen overlay lines unless that hardware is independently
+  required for another purpose.
+- Do not install `cage`, `chromium`, `chromium-browser`, `x11-apps`, display
+  fonts, touchscreen diagnostics, or the tty1 autologin and `.bash_profile`
+  kiosk block from Phase 3A.
+- Build and verify `backend/web/dist/` on a development machine or CI runner.
+  Deploy only the generated production assets to the Pi; do not install Node.js,
+  Playwright, `node_modules`, or frontend source tooling there.
+- Set `COUNTERTOP_PRODUCTION_ASSETS=true` in the protected runtime environment
+  file. The existing `countertop` user service already listens on port 8000 for
+  the trusted LAN.
+
+### C.3 Remote web UI
+
+From a browser on the same trusted LAN, open:
+
+```text
+http://countertop.local:8000/
+http://<Pi-IP-address>:8000/
+```
+
+The UI uses same-origin API requests and derives its WebSocket address from the
+page host, so no CORS configuration or separate frontend server is needed.
+Verify that port 8000 is listening on `0.0.0.0` and that the remote device is
+not on a guest network, isolated VLAN, or VPN that blocks local clients:
+
+```bash
+hostname -I
+ss -ltnp | grep ':8000'
+PI_IP="$(hostname -I | awk '{print $1}')"
+curl -fsS -o /dev/null -w 'LAN address: %{http_code}\n' \
+  "http://$PI_IP:8000/"
+```
+
+The application has no user authentication. Restrict port 8000 to the trusted
+LAN subnet, do not port-forward it, and keep Soloist on `127.0.0.1:9090`. If
+HTTPS, authentication, or remote access outside the LAN is needed, provide it
+from another managed host rather than adding a reverse proxy to this 512 MB
+audio appliance.
+
+### C.4 Resource gate
+
+Remote browsers do not use Pi memory for UI rendering, but the Zero 2 W must
+still sustain Soloist, PipeWire, `shairport-sync`, the Python backend, and
+optional MPD. During Spotify playback, AirPlay playback, source changes,
+artwork changes, and remote browse/search, run:
+
+```bash
+free -m
+zramctl || true
+vcgencmd measure_temp
+vcgencmd get_throttled
+top -o %CPU
+pw-top
+```
+
+Accept the variant only with no OOM kills, no sustained swap activity,
+`get_throttled=0x0`, and no PipeWire xruns. Optional zram may absorb a brief
+allocation spike, but disk-backed swap is not a normal operating mode for an
+audio appliance. Keep logs volatile or rate-limited and use a quality SD card.
 
 ---
 
@@ -2014,16 +2093,10 @@ This development-machine block deliberately uses conditional execution instead
 of `set -e`. A failed check stops the remaining gates but does not close the
 interactive terminal.
 
-The release gate must report output no larger than these approved production
-limits:
-
-| Asset     |    Raw limit |   Gzip limit |
-| :-------- | -----------: | -----------: |
-| `app.js`  | 33,659 bytes | 12,365 bytes |
-| `app.css` | 11,512 bytes |  3,271 bytes |
-
-An increase requires an explicit reviewed source change; do not automatically
-refresh a limit. The generated directory must contain exactly `index.html`,
+The release gate reports the current checked-in approved production limits.
+They are release policy and may change only through an explicit reviewed source
+change; use the values reported by `npm run verify:release` rather than copying
+them into this guide. The generated directory must contain exactly `index.html`,
 `app.js`, `app.css`, and `manifest.json`, with no source maps.
 
 Because `backend/web/dist/` is generated and Git-ignored, stage it separately
@@ -2033,14 +2106,14 @@ machine, replacing the SSH account if needed:
 ```bash
 set -e
 release_revision=$(git rev-parse HEAD)
-ssh shawn-smith@countertop.local \
+ssh <user>@countertop.local \
   'test ! -e "$HOME/countertop-web-dist.next" &&
    test ! -e "$HOME/countertop-web-dist.next.revision" &&
    mkdir "$HOME/countertop-web-dist.next"'
 rsync -a --delete backend/web/dist/ \
-  shawn-smith@countertop.local:countertop-web-dist.next/
+  <user>@countertop.local:countertop-web-dist.next/
 printf '%s\n' "$release_revision" |
-  ssh shawn-smith@countertop.local \
+  ssh <user>@countertop.local \
     'cat > "$HOME/countertop-web-dist.next.revision"'
 ```
 
@@ -2139,7 +2212,7 @@ in D.1; manual Preact vendor files no longer exist. Run the source transfer
 from the repository root on the development machine:
 
 ```bash
-ssh shawn-smith@countertop.local 'test ! -e ~/countertop/backend.next && mkdir -p ~/countertop/backend.next'
+ssh <user>@countertop.local 'test ! -e ~/countertop/backend.next && mkdir -p ~/countertop/backend.next'
 rsync -a \
   --exclude '.venv/' \
   --exclude 'dist/' \
@@ -2148,7 +2221,7 @@ rsync -a \
   --exclude '.env' \
   --exclude '.env.*' \
   --exclude '.spotify-cache' \
-  backend/ shawn-smith@countertop.local:~/countertop/backend.next/
+  backend/ <user>@countertop.local:~/countertop/backend.next/
 ```
 
 Then run the following on the Pi. The temporary verification environment is
