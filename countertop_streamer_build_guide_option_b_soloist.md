@@ -24,7 +24,7 @@ LAN.
 | **Computer**      | Raspberry Pi 3B+ (1 GB RAM, 2.4/5 GHz Wi-Fi, Ethernet over USB 2)                                                  |
 | **DAC**           | InnoMaker HiFi DAC HAT, PCM5122, uses the `allo-boss-dac-pcm512x-audio` overlay                                    |
 | **Display**       | OSOYOO 7-inch DSI capacitive touchscreen, 800x480                                                                  |
-| **Storage**       | New microSD card, 16 GB or larger, A1/A2 rated                                                                    |
+| **Storage**       | New microSD card, 16 GB or larger, A1/A2 rated                                                                     |
 | **Power**         | Quality 5V/3A supply (Pi + DAC + display)                                                                          |
 | **Accounts**      | Spotify Premium (required for both the Soloist key and the Web API app owner); free Pandora account on your iPhone |
 | **Local library** | Reachable Subsonic-compatible network media server and its dedicated read/playback account                         |
@@ -34,11 +34,11 @@ LAN.
 
 ## The Build at a Glance
 
-| Source                   | How it plays                                                          | How it is controlled                                          |
-| :----------------------- | :-------------------------------------------------------------------- | :------------------------------------------------------------ |
-| **Spotify**              | Soloist as a Spotify Connect device, audio through PipeWire           | Soloist WebSocket for playback; Web API for browse and search |
-| **Pandora**              | iPhone casts over AirPlay to `shairport-sync`, audio through PipeWire | Pandora app on the phone; track info on the touchscreen       |
-| **Local library**        | Network media server stream URLs queued in MPD over PipeWire              | Countertop Local library view and MPD transport                |
+| Source            | How it plays                                                          | How it is controlled                                          |
+| :---------------- | :-------------------------------------------------------------------- | :------------------------------------------------------------ |
+| **Spotify**       | Soloist as a Spotify Connect device, audio through PipeWire           | Soloist WebSocket for playback; Web API for browse and search |
+| **Pandora**       | iPhone casts over AirPlay to `shairport-sync`, audio through PipeWire | Pandora app on the phone; track info on the touchscreen       |
+| **Local library** | Network media server stream URLs queued in MPD over PipeWire          | Countertop Local library view and MPD transport               |
 
 ---
 
@@ -952,11 +952,11 @@ session. Do not include credentials, tokens, or unrelated logs.
 
 ## Measurements
 
-| Source | Required maximum | 30-second LAeq dBA | Absolute difference from Spotify | Clipping/dropouts/xruns/service faults | Parity |
-| --- | --- | ---: | ---: | --- | --- |
-| Spotify reference | Maximum source volume | | 0.0 dB | | REFERENCE / INVALID |
-| AirPlay | Active sender maximum | | | | PASS / FAIL / DEFERRED |
-| Local Library (MPD) | Volume 100 | | | | PASS / FAIL / DEFERRED |
+| Source              | Required maximum      | 30-second LAeq dBA | Absolute difference from Spotify | Clipping/dropouts/xruns/service faults | Parity                 |
+| ------------------- | --------------------- | -----------------: | -------------------------------: | -------------------------------------- | ---------------------- |
+| Spotify reference   | Maximum source volume |                    |                           0.0 dB |                                        | REFERENCE / INVALID    |
+| AirPlay             | Active sender maximum |                    |                                  |                                        | PASS / FAIL / DEFERRED |
+| Local Library (MPD) | Volume 100            |                    |                                  |                                        | PASS / FAIL / DEFERRED |
 
 ## AirPlay
 
@@ -1294,22 +1294,22 @@ when updating `backend/`.
 
 ### 2.5 HTTP and WebSocket interface
 
-| Interface                                                   | Behavior                                                                                                   |
-| :---------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------- |
-| `GET /ws`                                                   | Immediately sends `{"type":"state","data":...}` and subsequent active-state updates                        |
-| `POST /api/control/{play\|pause\|next\|prev\|seek\|volume}` | Routes a supported action to the active source; `seek` and `volume` use an integer `value` query parameter |
-| `GET /api/health`                                           | Returns Soloist connection/sign-in booleans and the active source name                                     |
-| `GET /api/spotify/playlists`, `/albums`, `/recent`          | Returns the bounded cached Spotify collections                                                             |
-| `GET /api/spotify/search?q=...`                             | Returns categorized `tracks`, `albums`, and `playlists` results                                            |
-| `POST /api/spotify/play`                                    | Accepts a validated Spotify track, album, or playlist URI                                                  |
-| `POST /api/spotify/queue`                                   | Accepts a validated Spotify track URI only                                                                 |
-| `GET /api/local/artists`, `/albums`, `/playlists`, `/search` | Returns normalized Local library browse and search results from the network media server                  |
-| `GET /api/local/collections/{kind}/{id}`                    | Returns a bounded Local album or playlist track page                                                       |
-| `POST /api/local/play`                                      | Queues a validated Local track or collection context in MPD and starts playback                            |
-| `GET /art/airplay`                                          | Returns the latest artwork or `404` if none has arrived                                                    |
-| `GET /`                                                     | Returns the implemented `backend/web/index.html` Now Playing UI                                            |
-| `GET /assets/{path}`                                        | Serves the locally vendored static UI assets                                                               |
-| `GET /art/spotify?url=...`                                  | Proxies approved Spotify artwork through a bounded same-origin cache                                       |
+| Interface                                                    | Behavior                                                                                                   |
+| :----------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------- |
+| `GET /ws`                                                    | Immediately sends `{"type":"state","data":...}` and subsequent active-state updates                        |
+| `POST /api/control/{play\|pause\|next\|prev\|seek\|volume}`  | Routes a supported action to the active source; `seek` and `volume` use an integer `value` query parameter |
+| `GET /api/health`                                            | Returns Soloist connection/sign-in booleans and the active source name                                     |
+| `GET /api/spotify/playlists`, `/albums`, `/recent`           | Returns the bounded cached Spotify collections                                                             |
+| `GET /api/spotify/search?q=...`                              | Returns categorized `tracks`, `albums`, and `playlists` results                                            |
+| `POST /api/spotify/play`                                     | Accepts a validated Spotify track, album, or playlist URI                                                  |
+| `POST /api/spotify/queue`                                    | Accepts a validated Spotify track URI only                                                                 |
+| `GET /api/local/artists`, `/albums`, `/playlists`, `/search` | Returns normalized Local library browse and search results from the network media server                   |
+| `GET /api/local/collections/{kind}/{id}`                     | Returns a bounded Local album or playlist track page                                                       |
+| `POST /api/local/play`                                       | Queues a validated Local track or collection context in MPD and starts playback                            |
+| `GET /art/airplay`                                           | Returns the latest artwork or `404` if none has arrived                                                    |
+| `GET /`                                                      | Returns the implemented `backend/web/index.html` Now Playing UI                                            |
+| `GET /assets/{path}`                                         | Serves the locally vendored static UI assets                                                               |
+| `GET /art/spotify?url=...`                                   | Proxies approved Spotify artwork through a bounded same-origin cache                                       |
 
 Unknown controls return `404`; an absent active source returns `409`; unsupported
 controls or invalid seek/volume values return `422`. Spotify browse and command
@@ -2219,22 +2219,22 @@ Reboot. If the system hangs, the watchdog restarts it automatically.
 
 ### 4.8 Final acceptance test
 
-| # | Test | Pass condition |
-| :---: | :--- | :--- |
-| **1** | Cold boot with no keyboard | UI appears within about 60 to 90 seconds |
-| **2** | Spotify Connect from phone | Countertop (Soloist) is listed; audio, art, and title appear on screen within about a second |
-| **3** | Browse and play Spotify on-screen | Playlist, album, and search playback work by touch |
-| **4** | Browse and play Local library | Artists, albums, playlists, and search load; selected Local tracks play through MPD |
-| **5** | Pandora over AirPlay from iPhone | Audio plays; title, artist, and art appear on screen |
-| **6** | Source switching | Starting any source while another plays leaves one source playing |
-| **7** | Volume | Phone and on-screen volume both change DAC output |
-| **8** | Power cycle during playback | Device recovers without manual steps |
-| **9** | Network drop and return | Services reconnect within about a minute |
-| **10** | Kill each service | Each restarts automatically |
-| **11** | Four-hour soak test | No stutter, no memory growth, no xruns in `pw-top`, temperature stable |
-| **12** | Soloist stopped | UI shows "Spotify unavailable", then recovers when Soloist returns |
-| **13** | Soloist update run | The updater runs cleanly and `soloist --version` shows a recent build |
-| **14** | Local-only services | `ss -ltnp` shows Soloist on `127.0.0.1:9090` and MPD on `127.0.0.1:6600` |
+|   #    | Test                              | Pass condition                                                                               |
+| :----: | :-------------------------------- | :------------------------------------------------------------------------------------------- |
+| **1**  | Cold boot with no keyboard        | UI appears within about 60 to 90 seconds                                                     |
+| **2**  | Spotify Connect from phone        | Countertop (Soloist) is listed; audio, art, and title appear on screen within about a second |
+| **3**  | Browse and play Spotify on-screen | Playlist, album, and search playback work by touch                                           |
+| **4**  | Browse and play Local library     | Artists, albums, playlists, and search load; selected Local tracks play through MPD          |
+| **5**  | Pandora over AirPlay from iPhone  | Audio plays; title, artist, and art appear on screen                                         |
+| **6**  | Source switching                  | Starting any source while another plays leaves one source playing                            |
+| **7**  | Volume                            | Phone and on-screen volume both change DAC output                                            |
+| **8**  | Power cycle during playback       | Device recovers without manual steps                                                         |
+| **9**  | Network drop and return           | Services reconnect within about a minute                                                     |
+| **10** | Kill each service                 | Each restarts automatically                                                                  |
+| **11** | Four-hour soak test               | No stutter, no memory growth, no xruns in `pw-top`, temperature stable                       |
+| **12** | Soloist stopped                   | UI shows "Spotify unavailable", then recovers when Soloist returns                           |
+| **13** | Soloist update run                | The updater runs cleanly and `soloist --version` shows a recent build                        |
+| **14** | Local-only services               | `ss -ltnp` shows Soloist on `127.0.0.1:9090` and MPD on `127.0.0.1:6600`                     |
 
 ### Exit criteria
 
@@ -2259,8 +2259,8 @@ Reboot. If the system hangs, the watchdog restarts it automatically.
 | **Crackles or dropouts**                         | Under-voltage (`vcgencmd get_throttled`), Wi-Fi power save, weak Wi-Fi; raise PipeWire quantum values (section 1.5); watch xruns in `pw-top`.                                         |
 | **Wrong sample rate or audio pitch**             | Check the PipeWire clock rate settings (`pw-metadata -n settings`) and that only the DAC is the default sink.                                                                         |
 | **Spotify volume does nothing audible**          | Check how Soloist volume maps to the sink (`wpctl get-volume`) and the DAC mixer (`alsamixer -c BossDAC`); keep one of Digital/Analogue at max.                                       |
-| **Local library unavailable**                    | Check `systemctl --user status mpd countertop`, then `/api/health`; confirm the media-server URL is reachable from the Pi and its account can browse and stream.                       |
-| **Touch offset or inverted**                     | Verify the display overlay and rotation parameters against the OSOYOO panel documentation.                                                                                           |
+| **Local library unavailable**                    | Check `systemctl --user status mpd countertop`, then `/api/health`; confirm the media-server URL is reachable from the Pi and its account can browse and stream.                      |
+| **Touch offset or inverted**                     | Verify the display overlay and rotation parameters against the OSOYOO panel documentation.                                                                                            |
 | **Chromium blank or crashing**                   | Try `--disable-gpu`; check `free -m`; read `journalctl -b`; confirm the backend answers on port 8000.                                                                                 |
 | **Browse calls return 401**                      | Re-run `auth_once.py` on your laptop and re-copy the cache file; confirm the redirect URI matches exactly.                                                                            |
 | **Browse calls return 403**                      | Your account is not on the development-mode allowlist, or the endpoint is restricted. Check User Management in the dashboard.                                                         |
@@ -2497,14 +2497,14 @@ machine, replacing the SSH account if needed:
 ```bash
 set -e
 release_revision=$(git rev-parse HEAD)
-ssh <user>@countertop.local \
+ssh shawn-smith@countertop.local \
   'test ! -e "$HOME/countertop-web-dist.next" &&
    test ! -e "$HOME/countertop-web-dist.next.revision" &&
    mkdir "$HOME/countertop-web-dist.next"'
 rsync -a --delete backend/web/dist/ \
-  <user>@countertop.local:countertop-web-dist.next/
+  shawn-smith@countertop.local:countertop-web-dist.next/
 printf '%s\n' "$release_revision" |
-  ssh <user>@countertop.local \
+  ssh shawn-smith@countertop.local \
     'cat > "$HOME/countertop-web-dist.next.revision"'
 ```
 
@@ -2603,7 +2603,7 @@ in D.1; manual Preact vendor files no longer exist. Run the source transfer
 from the repository root on the development machine:
 
 ```bash
-ssh <user>@countertop.local 'test ! -e ~/countertop/backend.next && mkdir -p ~/countertop/backend.next'
+ssh shawn-smith@countertop.local 'test ! -e ~/countertop/backend.next && mkdir -p ~/countertop/backend.next'
 rsync -a \
   --exclude '.venv/' \
   --exclude 'dist/' \
@@ -2612,7 +2612,7 @@ rsync -a \
   --exclude '.env' \
   --exclude '.env.*' \
   --exclude '.spotify-cache' \
-  backend/ <user>@countertop.local:~/countertop/backend.next/
+  backend/ shawn-smith@countertop.local:~/countertop/backend.next/
 ```
 
 Then run the following on the Pi. The temporary verification environment is
