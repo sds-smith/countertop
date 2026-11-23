@@ -50,9 +50,9 @@ display and the Countertop playback history.
 
 ### User Story 2 - See Accurate Playback Position (Priority: P1)
 
-As a listener, I see elapsed time and progress advance smoothly during playback
-and remain accurate when I change volume or receive another non-position
-update.
+As a listener, I see elapsed time and progress advance continuously, without
+resets or backward jumps, during playback, and remain accurate when I change
+volume or receive another non-position update.
 
 **Why this priority**: A jumping or reset elapsed time makes it difficult to
 understand where playback is and undermines seeking.

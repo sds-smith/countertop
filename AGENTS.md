@@ -1,12 +1,12 @@
 <!-- SPECKIT START -->
-The completed `015-align-source-volume` feature is no longer active. The new
-bug-fix feature is being established through the Spec-Kit Discovery phase.
-Its reported symptoms are:
+Active feature: `016-fix-playback-accuracy`.
 
-- Spotify Now Playing and Recently Played include tracks played on other
-  devices instead of only tracks played through Countertop.
-- The volume pointer and slider fill disagree.
-- Elapsed time resets to zero after volume changes and is otherwise
-  inaccurate.
-- AirPlay artwork does not refresh when the song changes.
+- Feature specification: `specs/016-fix-playback-accuracy/spec.md`
+- Implementation plan: `specs/016-fix-playback-accuracy/plan.md`
+- Planning context and decisions: `specs/016-fix-playback-accuracy/research.md`
+- Interface contract: `specs/016-fix-playback-accuracy/contracts/playback-state.md`
+
+Preserve source-adapter -> hub -> API -> frontend layering. Spotify device
+identity stays in `SoloistSource`; use state revisions for client elapsed-time
+anchoring; retain built-asset and target-hardware verification requirements.
 <!-- SPECKIT END -->

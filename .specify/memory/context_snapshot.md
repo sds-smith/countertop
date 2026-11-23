@@ -1,10 +1,9 @@
 # Context Snapshot: Fix Playback UI/Metadata Accuracy Bugs
 
-**Status**: Phase 4 Clarification completed on 2026-11-23 with greater than 90%
-confidence. The current clarified specification is
-`.specify/memory/spec.md`, synchronized with the active feature copy at
-`specs/016-fix-playback-accuracy/spec.md`. The next lifecycle phase is Phase 5
-Planning (`/speckit.plan`) in a new GPT-5.6 (Terra) session.
+**Status**: Phase 5 planning and task generation completed on 2026-11-23. The
+current clarified specification is `.specify/memory/spec.md`, synchronized
+with the active feature copy at `specs/016-fix-playback-accuracy/spec.md`.
+The Phase 6 validation handoff is now required before implementation.
 
 ## Source of truth for this snapshot
 
@@ -262,3 +261,63 @@ their resolutions as recorded above ("Yes, lock it in").
 - Planning still owns implementation choices: authoritative-position
   freshness signaling, track-change identity extraction per source, AirPlay
   artwork version-token format, and investigation of the MPD hardware symptom.
+
+## Phase 5 planning decisions
+
+- `plan.md`, `research.md`, `data-model.md`, `contracts/playback-state.md`, and
+  `quickstart.md` now define the implementation manifest.
+- Add source-neutral `position_revision`, `track_revision`, and optional
+  `track_id` state metadata so the Preact client replaces its elapsed anchor
+  only for an authoritative position or a confirmed new track. A lower
+  position is accepted when its revision is newer.
+- Keep Soloist `is_active` interpretation inside `SoloistSource`; do not make
+  the hub source-aware. Explicit inactive Spotify state is stopped, omitted
+  identity preserves its last explicit value, and provider-sourced Spotify
+  recent entries are removed from the home merged history.
+- Use a SHA-256 content digest as the AirPlay artwork query version and clear
+  `art_url` on a confirmed AirPlay track change until replacement artwork
+  arrives.
+- Drive both range fills from the same input-derived CSS custom property.
+- No MPD adapter or mixer change is planned without the required target-Pi
+  evidence. Phase 6 must audit the generated tasks against these decisions and
+  the constitution before implementation.
+- `tasks.md` contains 37 sequential, file-scoped, test-first tasks organized
+  across shared state, the four user stories, and production/hardware
+  verification. It validates structurally with no unresolved placeholders.
+
+## Phase 6 verification decisions
+
+- Invoked the repo-local `speckit-analyze` sub-skill (read-only) against
+  `spec.md`/`plan.md`/`tasks.md`/`data-model.md`/`research.md`/
+  `contracts/playback-state.md` and `.specify/memory/constitution.md`
+  (v1.1.0). Result: 0 CRITICAL, 0 HIGH, 2 MEDIUM, 1 LOW coverage gap, 1 LOW
+  ambiguity (non-actionable narrative wording). No constitution violations;
+  100% functional/production/success-criteria coverage (FR-011's negative
+  scope constraint was only indirectly covered).
+- Phase 6 remediation applied directly to the artifacts (this phase owns
+  remediation even though the sub-skill is read-only):
+  1. `tasks.md` Phase Dependencies: removed the spurious "Foundational
+     (Phase 2) depends on T001" link — T001 only measures frontend bundle
+     size and has no code relationship to the backend `NowPlaying`
+     revision/track-id fields added in Phase 2. Phase 1 and Phase 2 are now
+     stated as independent.
+  2. `tasks.md` T017: retargeted from the shared
+     `backend/web/tests/playback-helpers.test.js` (also used by T016) to a
+     new dedicated `backend/web/tests/use-playback-connection.test.js`, so
+     the two tasks marked `[P]` no longer write to the same file. Confirmed
+     no prior feature ever placed hook-specific tests in
+     `playback-helpers.test.js`, so this does not conflict with existing
+     convention.
+  3. `tasks.md` T033: extended its regression-run description to explicitly
+     confirm FR-011 (no change to source-selection, transport, queueing,
+     Spotify volume calibration, AirPlay volume behavior, MPD's
+     listener-facing volume range, PipeWire sink, or DAC mixer behavior).
+  4. `spec.md` User Story 2 narrative: reworded "advance smoothly" to
+     "advance continuously, without resets or backward jumps" to remove the
+     vague adjective; no semantic/requirement change, already backed by
+     SC-002/FR-006/FR-007.
+- Post-remediation GO/NO-GO: **GO at 96% confidence.** No open CRITICAL or
+  HIGH items remain; the two MEDIUM dependency/parallelism inconsistencies
+  and the LOW coverage/ambiguity items are resolved directly in `tasks.md`
+  and `spec.md`. Phase 7 may proceed under `/speckit.implement` using
+  `plan.md` as the strict file-scope manifest.
