@@ -23,9 +23,12 @@ DAC mixer, or Spotify configuration change.
    `countertop_streamer_build_guide_option_b_soloist.md`.
 2. Back up `/etc/shairport-sync.conf` and `~/.config/mpd/mpd.conf`, lower the
    amplifier, and save a dated copy of the record template.
-3. Measure Spotify at maximum source volume first.
+3. Fix one phone running one A-weighted LAeq app at the normal listening
+   position, then measure Spotify at maximum source volume first. Use a
+   separate AirPlay sender if that phone cannot measure while sending.
 4. Apply and measure one source-local candidate at a time, at maximum source
-   volume, with the same recording/version and exact 30-second segment.
+   volume, with the same recording/version, exact 30-second segment, phone,
+   app, app settings, placement, and orientation.
 5. Accept only results within 3 dB LAeq with no persistent clipping, dropouts,
    or instability; otherwise restore that source's backup and record rejection.
 6. Complete Spotify/AirPlay/Local source switching, metadata, browsing,

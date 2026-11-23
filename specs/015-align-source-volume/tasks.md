@@ -18,9 +18,9 @@ remains independently verifiable.
 **Purpose**: Establish the unchanged application/audio baseline and safe
 operator inputs before altering the build-guide procedure.
 
-- [ ] T001 Add a "Scope and Constraints" preamble section to `countertop_streamer_build_guide_option_b_soloist.md` recording the unchanged application scope and source-local-only constraints from `specs/015-align-source-volume/plan.md`, to be verified by T006 and T017
+- [X] T001 Add a "Scope and Constraints" preamble section to `countertop_streamer_build_guide_option_b_soloist.md` recording the unchanged application scope and source-local-only constraints from `specs/015-align-source-volume/plan.md`, to be verified by T006 and T017
 - [ ] T002 [P] Capture dated backups and service/status baselines for `/etc/shairport-sync.conf`, `~/.config/mpd/mpd.conf`, `wpctl`, and `systemctl --user`
-- [ ] T003 [P] Run the existing mocked regression gates in `backend/Makefile` and `backend/web/package.json` before target-Pi calibration
+- [X] T003 [P] Run the existing mocked regression gates in `backend/Makefile` and `backend/web/package.json` before target-Pi calibration
 
 ---
 
@@ -31,9 +31,9 @@ recording boundaries explicit before either source is calibrated.
 
 **CRITICAL**: Do not accept either source until this phase is complete.
 
-- [ ] T004 Add the shared Spotify-reference, same-recording/segment, 30-second LAeq, <=3 dB, rejection, and rollback procedure to `countertop_streamer_build_guide_option_b_soloist.md`
-- [ ] T005 Add the reusable dated calibration-record template and required source-switch/service observations to `countertop_streamer_build_guide_option_b_soloist.md`
-- [ ] T006 Review the Phase 1-2 scope preamble, shared reference/comparison procedure, and record template drafted so far against `specs/015-align-source-volume/contracts/calibration-procedure.md` and reject any step that changes Spotify, the shared PipeWire sink, or the DAC mixer; this is an early-stage check on foundational content only — the full-document compliance review happens at T017 once the AirPlay and MPD sections exist
+- [X] T004 Add the shared Spotify-reference, same-recording/segment, 30-second LAeq, <=3 dB, rejection, and rollback procedure to `countertop_streamer_build_guide_option_b_soloist.md`
+- [X] T005 Add the reusable dated calibration-record template and required source-switch/service observations to `countertop_streamer_build_guide_option_b_soloist.md`
+- [X] T006 Review the Phase 1-2 scope preamble, shared reference/comparison procedure, and record template drafted so far against `specs/015-align-source-volume/contracts/calibration-procedure.md` and reject any step that changes Spotify, the shared PipeWire sink, or the DAC mixer; this is an early-stage check on foundational content only — the full-document compliance review happens at T017 once the AirPlay and MPD sections exist
 
 **Checkpoint**: The reference, record, acceptance, and rollback contract is
 ready; source-specific work can proceed without redefining shared behavior.
@@ -50,8 +50,8 @@ segment, measure AirPlay at sender maximum and Spotify at maximum; accept only
 when the absolute LAeq difference is <=3 dB and the sender remains the sole
 listener-facing AirPlay volume control.
 
-- [ ] T007 [US1] Add AirPlay-specific inspection, source-local ceiling candidate, restart, measurement, rejection, and restore steps to `countertop_streamer_build_guide_option_b_soloist.md`
-- [ ] T008 [US1] Verify the AirPlay procedure preserves sender-driven volume, metadata-pipe ownership, and current `shairport-sync` service behavior in `countertop_streamer_build_guide_option_b_soloist.md`
+- [X] T007 [US1] Add AirPlay-specific inspection, source-local ceiling candidate, restart, measurement, rejection, and restore steps to `countertop_streamer_build_guide_option_b_soloist.md`
+- [X] T008 [US1] Verify the AirPlay procedure preserves sender-driven volume, metadata-pipe ownership, and current `shairport-sync` service behavior in `countertop_streamer_build_guide_option_b_soloist.md`
 - [ ] T009 [US1] Execute and record the AirPlay calibration or documented rejection using the template in `countertop_streamer_build_guide_option_b_soloist.md`
 
 **Checkpoint**: AirPlay is accepted only with measured parity and stable
@@ -69,8 +69,8 @@ the existing listener-facing 0--100 MPD control remains intact.
 segment, measure MPD at volume 100 and Spotify at maximum; accept only when
 the absolute LAeq difference is <=3 dB and the existing MPD range still works.
 
-- [ ] T010 [US2] Add MPD output/ReplayGain inspection, source-local candidate, restart, measurement, rejection, and restore steps to `countertop_streamer_build_guide_option_b_soloist.md`
-- [ ] T011 [US2] Verify the MPD procedure preserves `mixer_type "software"`, MPD loopback binding, and the existing 0--100 listener-facing range in `countertop_streamer_build_guide_option_b_soloist.md`
+- [X] T010 [US2] Add MPD output/ReplayGain inspection, source-local candidate, restart, measurement, rejection, and restore steps to `countertop_streamer_build_guide_option_b_soloist.md`
+- [X] T011 [US2] Verify the MPD procedure preserves `mixer_type "software"`, MPD loopback binding, and the existing 0--100 listener-facing range in `countertop_streamer_build_guide_option_b_soloist.md`
 - [ ] T012 [US2] Execute and record the Local Library calibration or documented rejection using the template in `countertop_streamer_build_guide_option_b_soloist.md`
 
 **Checkpoint**: Local Library is accepted only with measured parity and stable
@@ -87,7 +87,7 @@ application behavior or relying on guessed loudness.
 **Independent Test**: Follow the guide from backup through measurement,
 source-switch checks, dated record, and rollback drill on the target Pi.
 
-- [ ] T013 [US3] Add clipping, dropout, service-instability, missing-reference-material (including restarting all three source measurements, Spotify included, when the recording or segment is substituted), no-active-or-max-volume AirPlay sender (defer the parity decision rather than infer it from idle telemetry), and baseline-mismatch rejection paths to `countertop_streamer_build_guide_option_b_soloist.md`
+- [X] T013 [US3] Add clipping, dropout, service-instability, missing-reference-material (including restarting all three source measurements, Spotify included, when the recording or segment is substituted), no-active-or-max-volume AirPlay sender (defer the parity decision rather than infer it from idle telemetry), and baseline-mismatch rejection paths to `countertop_streamer_build_guide_option_b_soloist.md`
 - [ ] T014 [US3] Perform the documented Spotify/AirPlay/Local source-switch, playback, metadata, browsing, queueing, and transport regression checks from `countertop_streamer_build_guide_option_b_soloist.md`
 - [ ] T015 [US3] Perform and record a source-configuration rollback drill without changing Spotify, PipeWire sink, or DAC mixer settings in `countertop_streamer_build_guide_option_b_soloist.md`
 
@@ -101,9 +101,9 @@ rejected or unsafe candidate has a verified source-local rollback.
 **Purpose**: Verify the guide and unchanged codebase before declaring the
 documentation procedure ready for physical deployment.
 
-- [ ] T016 [P] Re-run the existing mocked regression gates in `backend/Makefile` and `backend/web/package.json` after the build-guide edit
-- [ ] T017 Review the final diff against `specs/015-align-source-volume/plan.md` and confirm only `countertop_streamer_build_guide_option_b_soloist.md` changes at implementation time
-- [ ] T018 Validate all Quickstart steps and retained constraints in `specs/015-align-source-volume/quickstart.md`
+- [X] T016 [P] Re-run the existing mocked regression gates in `backend/Makefile` and `backend/web/package.json` after the build-guide edit
+- [X] T017 Review the final diff against `specs/015-align-source-volume/plan.md` and confirm only `countertop_streamer_build_guide_option_b_soloist.md` changes at implementation time
+- [X] T018 Validate all Quickstart steps and retained constraints in `specs/015-align-source-volume/quickstart.md`
 
 ---
 
@@ -161,4 +161,5 @@ Task: "Run existing mocked regression gates in backend/Makefile and backend/web/
 
 One author can draft the AirPlay and MPD guide subsections in parallel. A
 single operator must perform acoustic measurements serially on the same
-appliance and use the same reference material and meter position.
+appliance and use the same reference material, phone, LAeq app, app settings,
+placement, and orientation.

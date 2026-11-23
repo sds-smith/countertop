@@ -14,6 +14,8 @@
 - Q: May calibration change shared output gain or compensate Spotify? → A: No; use source-specific gain only.
 - Q: What reference material must be used across sources? → A: The same recording and exact 30-second segment.
 - Q: How must each calibration session be recorded? → A: Save a dated copy of the build guide's calibration-record template.
+- Q: What measurement tool is available without a dedicated sound meter? → A: Use one phone and one A-weighted LAeq app for every relative measurement in the session.
+- Q: How should source-local volume changes be applied? → A: The guide must show the exact configuration editor, setting, restart, and verification commands for AirPlay and MPD.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -104,6 +106,9 @@ follow the documented rollback steps.
 - AirPlay has no active sender or cannot reach maximum sender volume during a
   calibration session; the procedure must defer the parity decision rather
   than infer it from idle telemetry.
+- The phone running the LAeq app cannot measure while also acting as the
+  AirPlay sender; use a separate AirPlay sender or defer the AirPlay
+  measurement.
 - Local Library playback cannot produce the selected reference recording; the
   procedure must select a different recording available through all three
   sources and restart all measurements with the same 30-second segment.
@@ -136,7 +141,10 @@ follow the documented rollback steps.
 - **FR-005**: The absolute difference between each calibrated source at maximum
   volume and Spotify at its reference level MUST be no more than 3 dB in
   30-second A-weighted equivalent sound level (LAeq) at the normal listening
-  position, using the same 30-second reference-material segment.
+  position, using the same phone, LAeq app, app settings, placement,
+  orientation, and 30-second reference-material segment. Absolute meter
+  calibration is not required because acceptance uses only the within-session
+  relative difference.
 - **FR-006**: The calibration MUST not lower or otherwise change Spotify's
   reference volume behavior.
 - **FR-007**: The calibration MUST preserve existing source selection,
@@ -153,6 +161,9 @@ follow the documented rollback steps.
 - **FR-011**: The build guide MUST provide a reusable calibration-record
   template, and the procedure MUST require the operator to save a dated copy
   for every calibration session.
+- **FR-012**: The deployment documentation MUST provide copyable commands and
+  exact configuration snippets for inspecting, editing, restarting, and
+  verifying each permitted AirPlay and MPD source-local volume adjustment.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -178,8 +189,8 @@ follow the documented rollback steps.
   without a source failure after calibration.
 - **SC-004**: The calibration record contains the reference measurement,
   AirPlay measurement, Local Library measurement, recording and version,
-  30-second segment timestamps, parity decision, and rollback result for each
-  calibration session.
+  30-second segment timestamps, phone/app measurement setup, parity decision,
+  and rollback result for each calibration session.
 - **SC-005**: No accepted calibration session records persistent clipping,
   dropouts, or source-service instability during the documented comparison
   procedure.
@@ -194,5 +205,8 @@ follow the documented rollback steps.
   volume, and the appliance does not expose a separate AirPlay volume control.
 - The target device has a safe way to play the same recording and segment
   through all three sources and record the selected output measurement.
+- The operator has a phone that can run an A-weighted LAeq app. The phone
+  measurement is used only for relative comparison within one unchanged
+  session, not as a calibrated absolute sound-pressure-level claim.
 - The 3 dB A-weighted tolerance is a practical default for a hardware
   calibration where a more exact target was not supplied during Discovery.

@@ -11,8 +11,10 @@ Document a safe, repeatable target-Pi calibration that treats maximum-volume
 Spotify as the unchanged acoustic reference. Update the existing build guide
 with source-local AirPlay and MPD inspection/candidate/rollback steps, a
 30-second A-weighted LAeq comparison within 3 dB, source-switch verification,
-and a reusable dated record. The change deliberately does not add or modify
-Countertop application code, the API/UI, source capabilities, shared
+copyable edit/restart/verification commands, and a reusable dated record. The
+relative LAeq comparison uses one unchanged phone/app setup and does not
+require a dedicated calibrated meter. The change deliberately does not add or
+modify Countertop application code, the API/UI, source capabilities, shared
 PipeWire/DAC gain, or Spotify configuration. If a source cannot meet parity
 without one of those prohibited changes or exhibits a persistent fault, the
 procedure rejects it and restores its backup.
@@ -28,7 +30,7 @@ configuration backups on the target Pi; no repository schema or application
 persistence change
 **Testing**: Existing `backend` pytest/ruff and `backend/web` Node/Playwright/
 eslint/Prettier gates; manual target-Pi acoustic acceptance with an A-weighted
-LAeq meter
+LAeq phone app used consistently for relative, within-session measurements
 **Target Platform**: Raspberry Pi 3B+ Linux appliance, PipeWire, DAC,
 `shairport-sync`, MPD, and Spotify Soloist
 **Project Type**: Documentation-only appliance provisioning/calibration change
@@ -38,7 +40,8 @@ stable during verification
 **Constraints**: Spotify is never adjusted; AirPlay remains sender-driven;
 MPD retains its existing 0--100 control; only source-local configuration may
 change; shared PipeWire sink and DAC mixer must remain untouched; accept only
-when absolute LAeq difference is <=3 dB with no persistent faults
+when absolute LAeq difference is <=3 dB with no persistent faults; use the
+same phone, app, app settings, placement, and orientation for all measurements
 **Scale/Scope**: One tracked build guide and target-Pi procedure for Spotify,
 AirPlay, and Local Library (MPD); no source, API, UI, or route edits
 

@@ -612,14 +612,405 @@ Repeat the reboot, single-daemon, loopback-listener, Local playback, and
 source-switching checks three times and record the non-secret evidence as
 described in the feature quickstart.
 
-### 1.10 All sources share the DAC through PipeWire
+### 1.10 Calibrate AirPlay and Local Library peak volume
+
+Run this procedure on the target Pi only after Spotify, AirPlay, Local Library,
+PipeWire, and the DAC pass their existing checks. This is a source-local
+calibration, not an application feature.
+
+#### Scope and constraints
+
+- Spotify at maximum source volume is the unchanged acoustic reference. Do not
+  change Soloist, Spotify normalization, or Spotify gain to make another source
+  pass.
+- AirPlay remains controlled only by its sender. Do not add a Countertop
+  AirPlay volume control, disable sender volume, or change metadata-pipe
+  ownership.
+- Local Library retains `mixer_type "software"`, its loopback-only MPD
+  listener, and the existing listener-facing 0--100 volume range.
+- Do not change the shared PipeWire sink volume, DAC mixer, source selection,
+  playback, metadata, browsing, queueing, transport, API, or UI. `wpctl` and
+  `amixer` readings below are diagnostics, not evidence of acoustic parity.
+- A safe rejection is a valid result. If source-local attenuation cannot be
+  removed safely, or a candidate needs a prohibited shared-path change, restore
+  the source backup and record rejection.
+
+> **CAUTION:** Maximum-source measurements can be loud. Lower the physical
+> amplifier before starting, then establish one safe fixed amplifier setting
+> and do not move it, the speakers, furnishings, or phone during the session.
+> Never use `wpctl`, `alsamixer`, or the DAC mixer to compensate for a source.
+
+#### Capture the baseline and create a dated record
+
+Use a new UTC session identifier for every attempt. Preserve file metadata in
+the backups, record the current service state, and stop if the live
+configuration differs from sections 1.8 or 1.9 in a way you do not understand.
+
+```bash
+SESSION="$(date -u +%Y%m%dT%H%M%SZ)"
+CAL_DIR="$HOME/countertop-calibration/$SESSION"
+mkdir -p "$CAL_DIR"
+
+sudo cp --preserve=all /etc/shairport-sync.conf \
+  "$CAL_DIR/shairport-sync.conf.before"
+cp --preserve=all "$HOME/.config/mpd/mpd.conf" \
+  "$CAL_DIR/mpd.conf.before"
+
+systemctl --user status soloist shairport-sync mpd countertop \
+  pipewire pipewire-pulse wireplumber --no-pager \
+  > "$CAL_DIR/services.before.txt"
+wpctl status > "$CAL_DIR/wpctl.before.txt"
+wpctl get-volume @DEFAULT_AUDIO_SINK@ \
+  > "$CAL_DIR/sink-volume.before.txt"
+amixer -c BossDAC > "$CAL_DIR/dac-mixer.before.txt"
+
+RECORD="$CAL_DIR/calibration-record.md"
+nano "$RECORD"  # paste and complete the template at the end of this section
+```
+
+Confirm that the two backups are non-empty and that the expected services are
+healthy before continuing:
+
+```bash
+test -s "$CAL_DIR/shairport-sync.conf.before"
+test -s "$CAL_DIR/mpd.conf.before"
+systemctl --user is-active soloist shairport-sync mpd countertop \
+  pipewire pipewire-pulse wireplumber
+```
+
+If a service or baseline check fails, write `DEFERRED - baseline mismatch` in
+the record and reconcile the appliance with the earlier guide sections. Do not
+calibrate around an unexplained fault.
+
+#### Establish the shared Spotify reference
+
+1. Choose one recording and recording version available through Spotify,
+   AirPlay, and Local Library. Record its identifying details and an exact
+   30-second interval, for example `01:15.000` through `01:45.000`.
+2. On one phone, open an app that reports A-weighted LAeq over a timed
+   interval. Place the phone at the normal listening position and record the
+   phone model, app/version, app settings, orientation, and placement. Keep
+   that exact setup fixed for all three measurements. A dedicated calibrated
+   sound meter is not required: this procedure compares relative readings from
+   the same phone within one session and does not claim an accurate absolute
+   sound-pressure level. If this phone cannot keep measuring while it sends
+   AirPlay, use a separate phone, tablet, or computer as the AirPlay sender;
+   otherwise defer the AirPlay measurement.
+3. Stop other audio and noise sources. Set Spotify/Soloist to maximum source
+   volume without changing the fixed physical amplifier, PipeWire sink, or DAC
+   mixer.
+4. Play the selected interval from its exact start and record the 30-second
+   A-weighted equivalent level as `Spotify LAeq`. Also note clipping, dropouts,
+   `pw-top` xruns, and service instability.
+5. Do not proceed if Spotify is unhealthy or the reference measurement is
+   interrupted. If any source cannot play the same recording/version and
+   interval, select material available to all three and restart all
+   measurements, including Spotify. Never combine measurements from different
+   material or sessions.
+
+For each candidate below calculate:
+
+```text
+absolute difference = abs(candidate LAeq - Spotify LAeq)
+```
+
+Accept a source only when the absolute difference is no more than 3 dB, there
+is no persistent clipping, dropout, xrun growth, or service instability, the
+source-specific checks pass, and the full source-switch regression passes.
+Otherwise reject it, restore its backup, restart only that source service, and
+record the restored result.
+
+#### Calibrate AirPlay at sender maximum
+
+First inspect the effective source-local volume controls. Do not edit
+`volume_range_db`: it changes the sender-control range, not peak headroom.
+`volume_max_db` must contain a decimal point and the software mixer's maximum
+is `0.0` dB. AirPlay's everyday volume is changed with the sender's volume
+slider or buttons; there is intentionally no Countertop or Pi shell command
+for that listener-facing control. The Pi command below changes only
+Shairport Sync's maximum-output ceiling.
+
+```bash
+sudo grep -nE \
+  'volume_(max|range)_db|ignore_volume_control|metadata|pipe_name|output_device' \
+  /etc/shairport-sync.conf
+shairport-sync -V
+```
+
+If the inspection shows an explicit negative `volume_max_db`, open the file:
+
+```bash
+sudo nano /etc/shairport-sync.conf
+```
+
+Inside the existing `general = { ... };` block, replace only the negative
+ceiling with `0.0`. For example:
+
+```conf
+general = {
+    name = "Countertop";
+    volume_max_db = 0.0;
+};
+```
+
+Save in `nano` with `Ctrl+O`, press `Enter`, then exit with `Ctrl+X`. Do not
+duplicate the `general` block. If `volume_max_db` is absent, its default is
+already the software mixer's maximum; adding the line explicitly is optional
+and does not increase volume.
+
+- Keep `ignore_volume_control` absent or set to `"no"` so the sender remains
+  the only listener-facing AirPlay volume control.
+- Preserve `output_device = "default"`, metadata enablement, cover art, and
+  `pipe_name = "/tmp/shairport-sync-metadata"`.
+- If an explicit negative `volume_max_db` limits output, make one candidate
+  change toward `0.0`, never above `0.0`. For example, change
+  `volume_max_db = -6.0;` to `volume_max_db = 0.0;` in the existing `general`
+  block. Record the actual before/after value.
+- If `volume_max_db` is absent or already `0.0`, the software mixer is already
+  using its maximum. Do not invent boost, change `volume_range_db`, set
+  `ignore_volume_control = "yes"`, or raise shared gain. Measure the unchanged
+  baseline and reject it if it remains outside tolerance.
+
+After a candidate edit, validate and restart only AirPlay:
+
+```bash
+systemctl --user restart shairport-sync
+systemctl --user is-active shairport-sync
+journalctl --user -u shairport-sync -n 50 --no-pager
+ls -l /tmp/shairport-sync-metadata
+```
+
+Treat any configuration parse error, startup warning, or restart loop as a
+rejection. Start an active AirPlay session, set the sender to maximum, play
+the exact reference interval, and record its 30-second LAeq and observations.
+If there is no active sender, or the sender cannot be set to maximum, defer
+the decision; idle service or PipeWire telemetry is not an AirPlay
+measurement. Confirm lower sender settings still reduce volume and that
+title, artist, album, and artwork continue through the existing metadata pipe.
+
+On any failed AirPlay acceptance condition, restore and verify:
+
+```bash
+sudo cp --preserve=all "$CAL_DIR/shairport-sync.conf.before" \
+  /etc/shairport-sync.conf
+systemctl --user restart shairport-sync
+systemctl --user is-active shairport-sync
+journalctl --user -u shairport-sync -n 50 --no-pager
+```
+
+#### Calibrate Local Library at volume 100
+
+Inspect the MPD output and all ReplayGain directives before editing:
+
+```bash
+grep -nE \
+  'bind_to_address|audio_output|type|mixer_type|replaygain|replay_gain' \
+  "$HOME/.config/mpd/mpd.conf"
+ss -ltnp | grep ':6600'
+```
+
+Local Library's everyday volume is the existing Countertop 0--100 slider. Set
+that slider to 100 for the peak measurement. The only persistent source-local
+configuration change available here is removal of ReplayGain attenuation.
+Open MPD's configuration with:
+
+```bash
+nano "$HOME/.config/mpd/mpd.conf"
+```
+
+If a top-level `replaygain` directive is `album`, `track`, or `auto`, replace
+it with the following line outside every `audio_output { ... }` block:
+
+```conf
+replaygain "off"
+```
+
+Save in `nano` with `Ctrl+O`, press `Enter`, then exit with `Ctrl+X`. If no
+`replaygain` directive exists, MPD already defaults to `off`; adding the line
+explicitly is optional and does not raise output above volume 100. Do not
+change `mixer_type "software"`.
+
+The candidate may remove only MPD-local attenuation:
+
+- Preserve `bind_to_address "127.0.0.1"`, the Pulse output, and
+  `mixer_type "software"`. Never select a hardware/shared mixer or
+  `mixer_type "none"`; either change would break the established topology or
+  MPD's listener-facing 0--100 control.
+- If global `replaygain` is `album`, `track`, or `auto`, and it attenuates the
+  reference recording, the candidate may set `replaygain "off"`. Record the
+  previous mode and any `replaygain_preamp`, `replaygain_missing_preamp`,
+  `replaygain_limit`, or per-output `replay_gain_handler` directives.
+- Do not add positive preamp gain or claim that MPD's software volume can boost
+  above unity. If volume 100 with ReplayGain off is still too quiet, no safe
+  MPD-local headroom remains; measure, reject, and restore.
+
+Restart only MPD after a candidate, then confirm one daemon, its loopback
+listener, and the full software range:
+
+```bash
+systemctl --user restart mpd
+systemctl --user is-active mpd
+journalctl --user -u mpd -n 50 --no-pager
+test "$(pgrep -cx mpd)" -eq 1
+ss -ltnp | grep '127.0.0.1:6600'
+```
+
+From Countertop's Local screen, verify several settings between 0 and 100
+still change volume, then set Local Library to exactly 100. Play the exact
+reference interval and record its 30-second LAeq, clipping/dropout/xrun
+observations, and service state.
+
+On any failed Local Library acceptance condition, restore and verify:
+
+```bash
+cp --preserve=all "$CAL_DIR/mpd.conf.before" \
+  "$HOME/.config/mpd/mpd.conf"
+systemctl --user restart mpd
+systemctl --user is-active mpd
+test "$(pgrep -cx mpd)" -eq 1
+ss -ltnp | grep '127.0.0.1:6600'
+```
+
+#### Verify source switching, services, and rollback
+
+After the source measurements, exercise the existing behavior rather than
+adding source-specific exceptions:
+
+1. Switch Spotify -> AirPlay -> Local Library -> Spotify, then repeat in the
+   reverse order. Confirm each selected source starts playback and relinquishes
+   playback as it did before calibration.
+2. Confirm Spotify metadata, artwork, supported transport controls, browse,
+   search, direct play, and queue still work.
+3. Confirm AirPlay title/artist/album/artwork still update, the sender remains
+   responsible for volume and transport, and unsupported Countertop AirPlay
+   controls remain disabled.
+4. Confirm Local Library browse, stream queueing, metadata, play/pause, seek,
+   previous/next where available, and the complete 0--100 volume range still
+   work.
+5. Confirm `soloist`, `shairport-sync`, `mpd`, `countertop`, PipeWire, and
+   WirePlumber remain active. Observe `pw-top` during playback and record any
+   xruns, dropouts, restart loops, or device-busy errors.
+6. Perform a rollback drill for each changed source: restore its backup,
+   restart only that source, verify its service and playback, then reapply an
+   accepted source-local candidate and repeat its service check. If rollback
+   or reapplication is not clean, reject the candidate and leave the backup
+   restored.
+
+```bash
+systemctl --user is-active soloist shairport-sync mpd countertop \
+  pipewire pipewire-pulse wireplumber
+wpctl get-volume @DEFAULT_AUDIO_SINK@
+amixer -c BossDAC
+pw-top
+```
+
+Compare the final `wpctl` and `amixer` readings with the baseline record. Any
+unexplained shared sink or DAC mixer difference invalidates the session:
+restore both source backups, restart the two source services, and record
+rejection. Do not "restore" shared gain by guessing; reconcile it with the
+known baseline.
+
+Run a final manual Spotify/AirPlay/Local listening A/B at safe volume. This
+supports the measured decision but never replaces the 30-second LAeq results.
+Save the completed dated record. An accepted source must have every relevant
+check marked pass; rejected, deferred, and unchanged/no-headroom outcomes must
+say why and record the verified final configuration.
+
+#### Calibration record template
+
+Paste this template into the `$RECORD` created above and complete it during the
+session. Do not include credentials, tokens, or unrelated logs.
+
+```markdown
+# Countertop source-volume calibration record
+
+- Session UTC/date:
+- Operator:
+- Appliance/hostname:
+- Build-guide revision:
+- Record path:
+
+## Fixed setup
+
+- Recording, artist, and exact version/master:
+- Recording identifiers for Spotify, AirPlay, and Local:
+- Exact segment start/end (30 seconds):
+- Phone model and identifier:
+- LAeq app name/version and settings:
+- Phone position/orientation:
+- Physical amplifier setting (fixed for all measurements):
+- Room/noise observations:
+- Shairport Sync version:
+- MPD version:
+- Backup paths:
+  - AirPlay:
+  - MPD:
+- Baseline service status: PASS / FAIL (details):
+- Baseline PipeWire sink reading (diagnostic only):
+- Baseline DAC mixer reading (diagnostic only):
+- Baseline differences reconciled: YES / NO / N/A (details):
+
+## Measurements
+
+| Source | Required maximum | 30-second LAeq dBA | Absolute difference from Spotify | Clipping/dropouts/xruns/service faults | Parity |
+| --- | --- | ---: | ---: | --- | --- |
+| Spotify reference | Maximum source volume | | 0.0 dB | | REFERENCE / INVALID |
+| AirPlay | Active sender maximum | | | | PASS / FAIL / DEFERRED |
+| Local Library (MPD) | Volume 100 | | | | PASS / FAIL / DEFERRED |
+
+## AirPlay
+
+- Original `volume_max_db` or default:
+- Candidate `volume_max_db` (never above 0.0 dB):
+- `volume_range_db` unchanged: YES / NO
+- `ignore_volume_control` absent or `"no"`: YES / NO
+- Output device and metadata-pipe settings unchanged: YES / NO
+- Sender lower-volume control still works: PASS / FAIL / NOT TESTED
+- Metadata/artwork after restart: PASS / FAIL / NOT TESTED
+- Service/journal observation:
+- Decision: ACCEPTED / REJECTED / DEFERRED / UNCHANGED
+- Decision reason:
+- Rollback performed and verified: YES / NO / N/A (details):
+
+## Local Library (MPD)
+
+- Original ReplayGain mode/directives:
+- Candidate ReplayGain mode/directives:
+- `mixer_type "software"` retained: YES / NO
+- Loopback-only `127.0.0.1:6600` retained: YES / NO
+- Listener-facing 0--100 range verified: PASS / FAIL / NOT TESTED
+- Local browse/queue/playback/metadata/transport: PASS / FAIL / NOT TESTED
+- Service/journal observation:
+- Decision: ACCEPTED / REJECTED / DEFERRED / UNCHANGED
+- Decision reason:
+- Rollback performed and verified: YES / NO / N/A (details):
+
+## Cross-source and final checks
+
+- Spotify -> AirPlay -> Local -> Spotify: PASS / FAIL
+- Reverse-order source switching: PASS / FAIL
+- Spotify playback/metadata/browse/search/queue/transport: PASS / FAIL
+- AirPlay playback/metadata/sender ownership: PASS / FAIL
+- Local playback/metadata/browse/queue/transport/volume: PASS / FAIL
+- All user services stable: PASS / FAIL
+- Final PipeWire sink equals baseline: YES / NO
+- Final DAC mixer equals baseline: YES / NO
+- Persistent clipping, dropouts, xruns, or instability: YES / NO (details):
+- Rollback drill: PASS / FAIL / NOT APPLICABLE (details):
+- Final manual A/B: PASS / FAIL / NOT PERFORMED (details):
+- Final accepted configuration or restored backup identity:
+- Overall session result: ACCEPTED / REJECTED / DEFERRED
+- Operator sign-off/date:
+```
+
+### 1.11 All sources share the DAC through PipeWire
 
 PipeWire mixes the Soloist, `shairport-sync`, and MPD streams, so none blocks
 another with a "device busy" error. That also means sources could play at once,
 so the Phase 2 backend decides which source is active and pauses the other.
 See Appendix B for the optional exclusive-DAC tradeoff.
 
-### 1.11 Confirm metadata from AirPlay
+### 1.12 Confirm metadata from AirPlay
 
 ```bash
 timeout 10 cat /tmp/shairport-sync-metadata | head -c 1500
@@ -629,7 +1020,7 @@ ls -l /tmp/shairport-sync-metadata
 - While Pandora plays over AirPlay you should see XML-like `<item>...</item>` entries with hex type and code fields and base64 data (title, artist, album, cover art).
 - The pipe should be owned by your user, which lets the backend read it with no extra permissions.
 
-### 1.12 Reboot and go/no-go check
+### 1.13 Reboot and go/no-go check
 
 ```bash
 sudo reboot

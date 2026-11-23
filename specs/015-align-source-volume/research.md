@@ -66,18 +66,23 @@
   - Use MPD's Pulse/PipeWire hardware mixer: rejected because it would alter
     the shared sink rather than only MPD.
 
-## Decision 5: Use a conservative measurement, acceptance, and rollback gate
+## Decision 5: Use a repeatable relative measurement and rollback gate
 
-- **Decision**: Require a calibrated sound-level meter or equivalent
-  A-weighted LAeq measurement at the normal listening position; accept each
-  non-reference source only when its 30-second result differs from Spotify by
-  at most 3 dB and no persistent clipping, dropouts, or instability occur.
-  Save a dated calibration record and restore the pre-change source
-  configuration for every rejected attempt.
+- **Decision**: Use one phone running one A-weighted LAeq app for every
+  measurement in a session. Keep the phone, app, app settings, placement, and
+  orientation unchanged. Absolute calibration is not required because the
+  decision uses only the relative difference from Spotify measured by the
+  same device. Accept each non-reference source only when its 30-second result
+  differs from Spotify by at most 3 dB and no persistent clipping, dropouts,
+  or instability occur. Save a dated calibration record and restore the
+  pre-change source configuration for every rejected attempt.
 - **Rationale**: This directly implements FR-004, FR-005, FR-008, FR-010,
-  and FR-011 while retaining the project's existing manual hardware
+  FR-011, and FR-012 while retaining the project's existing manual hardware
   acceptance requirement.
 - **Alternatives considered**:
   - Tune by ear: rejected as non-repeatable.
+  - Require a dedicated calibrated sound meter: rejected because the operator
+    does not have one and absolute sound-pressure accuracy is not needed for a
+    same-device relative comparison.
   - Accept a configuration before a full source-switch check: rejected because
     a source-local change can still destabilize service behavior.

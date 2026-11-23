@@ -11,7 +11,7 @@ operator-recorded entities define the calibration contract.
 | recording and version | Identical for all three sources |
 | segment start/end | Exact 30-second interval |
 | LAeq | A-weighted equivalent sound level at the normal listening position |
-| date and meter | Recorded with the measurement setup |
+| date and measurement device | Same phone, LAeq app, app settings, placement, and orientation for all session measurements |
 
 The reference measurement is created before either calibrated source is
 changed. It is never adjusted to make another source appear compliant.
@@ -23,7 +23,7 @@ changed. It is never adjusted to make another source appear compliant.
 | source | `AirPlay` or `Local Library (MPD)` |
 | source-volume setting | Sender maximum for AirPlay; MPD volume 100 for Local Library |
 | source-local change | Only a documented `shairport-sync` or MPD configuration change |
-| measured LAeq | Same recording/version, segment, position, and meter as reference |
+| measured LAeq | Same recording/version, segment, phone/app/settings, position, and orientation as reference |
 | difference | Absolute difference from reference LAeq, no more than 3 dB |
 | observations | Clipping, dropouts, service status, and source switching |
 | decision | Accepted only when all acceptance rules pass; otherwise rejected |

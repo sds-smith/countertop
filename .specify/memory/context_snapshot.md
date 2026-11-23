@@ -102,6 +102,10 @@ Traced how volume is applied per source:
      not establish loudness parity.
    - All measurements use the same recording, recording version, and exact
      30-second segment across Spotify, AirPlay, and MPD.
+   - The operator has no dedicated sound meter. Use one phone running one
+     A-weighted LAeq app for every measurement in a session, with unchanged
+     app settings, placement, and orientation. This is a relative comparison;
+     it does not claim calibrated absolute sound-pressure accuracy.
    - A final manual listening A/B pass remains required as the human
      acceptance step — this does not replace the constitution's existing
      requirement for manual hardware acceptance testing before a
@@ -168,11 +172,55 @@ software path cannot safely deliver. Absence of a safe source-local candidate
 is an expected, valid **rejected and rolled-back** outcome, not a reason to
 alter Spotify or shared PipeWire/DAC gain.
 
-## Phase 5 Handoff
+## Phase 6 Verification Record
 
-Phase 5 is complete. The next phase must re-read this snapshot,
-`specs/015-align-source-volume/spec.md`,
-`specs/015-align-source-volume/plan.md`, and
-`specs/015-align-source-volume/tasks.md`; it must perform a cold-eyes
-cross-artifact review before any implementation work. Preserve the
-documentation-only, source-local calibration scope.
+**Result: GO — 96% confidence.**
+
+The cold-eyes review checked `spec.md`, `plan.md`, `tasks.md`, the calibration
+contract, and the constitution after task generation. It found no critical,
+high, or unremediated medium-severity inconsistency:
+
+- FR-001 through FR-012 and SC-001 through SC-005 are covered by the common
+  measurement/record work (T004-T006), the independent AirPlay and MPD
+  calibration paths (T007-T012), and the safety, regression, and final
+  validation tasks (T013-T018).
+- The tasks preserve the plan's documentation-only scope: no task changes an
+  application adapter, API, UI, source capability, shared PipeWire sink, DAC
+  mixer, or Spotify path.
+- The user-story ordering is valid: the shared acceptance/rollback procedure
+  precedes the independently testable AirPlay and MPD steps; target-Pi
+  acoustic measurements remain serial to preserve their common reference.
+- The task list explicitly treats an inability to reach parity through a safe
+  source-local change as a rejected-and-rolled-back result, rather than
+  silently broadening scope.
+- The user refinements to T001, T006, and T013 close the scope-preamble,
+  staged-review, substituted-reference-material, and inactive-AirPlay-sender
+  details. No further remediation is required.
+
+**Residual risk**: Acoustic parity and source-service stability can only be
+accepted on the target Pi with the specified phone/app setup, reference
+material, and dated calibration record. The existing mocked application gates
+remain regression checks only; they cannot prove LAeq.
+
+## Phase 7 Entry Gate
+
+- New session: satisfied by the invoking session.
+- `/speckit.implement` on GPT-5.6 Sol: satisfied by the invoking session.
+- Phase 6 confidence: **satisfied** — this record persists a 96% GO result,
+  exceeding the required 90% threshold.
+- Implementation boundary: edit only
+  `countertop_streamer_build_guide_option_b_soloist.md` while executing
+  `specs/015-align-source-volume/tasks.md`; do not broaden into application
+  code or shared audio gain changes.
+
+## Phase 7 User Revision
+
+The operator has no dedicated sound meter. The accepted procedure now uses one
+phone and one A-weighted LAeq app for relative within-session comparison, with
+unchanged app settings, placement, and orientation. A separate AirPlay sender
+is required when the measurement phone cannot measure while sending. The
+build guide also provides the exact editor commands, configuration snippets,
+service restart commands, and verification commands for the only permitted
+source-local changes: AirPlay `volume_max_db` up to `0.0` dB and MPD
+`replaygain "off"`. This revision does not authorize shared gain or application
+changes.
