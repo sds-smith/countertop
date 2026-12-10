@@ -1,0 +1,86 @@
+{
+  "*": {
+    "deny": {
+      "read": ["**/.env", "**/.env.*", "**/.spotify-cache*"],
+      "shell": [
+        "git commit *",
+        "git push *",
+        "git reset *",
+        "git checkout *",
+        "rm -rf *"
+      ],
+      "capabilities": ["subagent"]
+    }
+  },
+  "spec-author": {
+    "write": ["specs/*/spec.md", "specs/INDEX.md"],
+    "shell": ["git branch --show-current", "node scripts/spec/check-index.mjs"]
+  },
+  "spec-clarifier": {
+    "write": ["specs/*/spec.md"],
+    "shell": ["git branch --show-current"]
+  },
+  "spec-planner": {
+    "write": [
+      "specs/*/plan.md",
+      "specs/*/tasks.md",
+      "specs/*/data-model.md",
+      "specs/*/contracts/**"
+    ],
+    "shell": ["git branch --show-current"]
+  },
+  "spec-analyzer": {
+    "write": [],
+    "shell": ["git branch --show-current"]
+  },
+  "spec-test-writer": {
+    "write": ["backend/tests/**", "backend/web/tests/**"],
+    "shell": [
+      "git branch --show-current",
+      "cd backend && python -m pytest *",
+      "npm --prefix backend/web run test:unit",
+      "npm --prefix backend/web run test:e2e"
+    ]
+  },
+  "spec-implementer": {
+    "write": [
+      "backend/app/**",
+      "backend/web/**",
+      "specs/*/tasks.md",
+      "specs/INDEX.md"
+    ],
+    "deny": {
+      "write": [
+        "backend/tests/**",
+        "backend/web/tests/**",
+        "backend/web/dist/**"
+      ]
+    },
+    "shell": [
+      "git status",
+      "git diff *",
+      "git log *",
+      "git branch --show-current",
+      "node scripts/spec/check-index.mjs",
+      "cd backend && make check",
+      "npm --prefix backend/web run check",
+      "npm --prefix backend/web run verify:release"
+    ]
+  },
+  "spec-reviewer": {
+    "write": [],
+    "shell": [
+      "git status",
+      "git diff *",
+      "git log *",
+      "git show *",
+      "git merge-base *",
+      "git branch --show-current",
+      "node scripts/spec/check-index.mjs",
+      "cd backend && make check",
+      "cd backend && lint-imports",
+      "npm --prefix backend/web run check",
+      "npm --prefix backend/web run verify:release"
+    ]
+  }
+}

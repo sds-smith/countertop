@@ -9,6 +9,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check spec exists for code changes
+        if: github.event_name == 'pull_request'
+        run: |
+          base="origin/${{ github.base_ref }}"
+          code_changed=$(git diff --name-only "$base"...HEAD -- \
+            'backend/app/**' 'backend/tests/**' \
+            'backend/web/app.js' 'backend/web/hooks/**' 'backend/web/helpers/**' \
+            'backend/web/views/**' 'backend/web/scripts/**' 'backend/web/index.html')
+          spec_changed=$(git diff --name-only "$base"...HEAD -- 'specs/**')
+          if [ -n "$code_changed" ] && [ -z "$spec_changed" ]; then
+            echo "Code changed without a spec update (constitution: spec before implementation):"
+            echo "$code_changed"
+            echo "Add or update a specs/<NNN-slug>/ directory and its INDEX.md row."
+            exit 1
+          fi
+        run: |
+          node scripts/spec/check-agents.mjs
+          node scripts/agents/sync.mjs --check   # regenerate in memory, diff against committed .devin/ and .kiro/
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
