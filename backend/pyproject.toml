@@ -10,6 +10,7 @@ requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115,<1",
   "httpx>=0.27,<1",
+  "import-linter>=2.17,<3",
   "pydantic-settings>=2.6,<3",
   # Small maintained MPD protocol client; blocking calls stay behind to_thread.
   "python-mpd2>=3.1.1,<4",
@@ -24,6 +25,20 @@ dev = [
   "pytest-asyncio>=0.24,<1",
   "ruff>=0.8,<1",
 ]
+
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "Source adapters are independent"
+type = "independence"
+modules = ["app.sources.airplay", "app.sources.mpd", "app.sources.soloist"]
+
+[[tool.importlinter.contracts]]
+name = "Adapters do not depend on the hub or entrypoint"
+type = "forbidden"
+source_modules = ["app.sources"]
+forbidden_modules = ["app.hub", "app.main"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]

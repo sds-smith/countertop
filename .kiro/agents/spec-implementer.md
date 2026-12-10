@@ -3,6 +3,7 @@ name: spec-implementer
 description: Implements a feature's tasks until its tests pass, then verifies and updates the spec index. Never writes or edits tests; never the agent that reviews the result.
 tools: ["read", "write", "glob", "grep", "shell"]
 resources: 
+permissions: {"rules":[{"capability":"fs_read","match":["**/.env"],"effect":"deny"},{"capability":"fs_read","match":["**/.env.*"],"effect":"deny"},{"capability":"fs_read","match":["**/.spotify-cache*"],"effect":"deny"},{"capability":"fs_write","match":["backend/tests/**"],"effect":"deny"},{"capability":"fs_write","match":["backend/web/tests/**"],"effect":"deny"},{"capability":"fs_write","match":["backend/web/dist/**"],"effect":"deny"},{"capability":"shell","match":["git commit *"],"effect":"deny"},{"capability":"shell","match":["git push *"],"effect":"deny"},{"capability":"shell","match":["git reset *"],"effect":"deny"},{"capability":"shell","match":["git checkout *"],"effect":"deny"},{"capability":"shell","match":["rm -rf *"],"effect":"deny"},{"capability":"subagent","match":["*"],"effect":"deny"},{"capability":"fs_write","match":["backend/app/**"],"effect":"allow"},{"capability":"fs_write","match":["backend/web/**"],"effect":"allow"},{"capability":"fs_write","match":["specs/*/tasks.md"],"effect":"allow"},{"capability":"fs_write","match":["specs/INDEX.md"],"effect":"allow"},{"capability":"shell","match":["git status"],"effect":"allow"},{"capability":"shell","match":["git diff *"],"effect":"allow"},{"capability":"shell","match":["git log *"],"effect":"allow"},{"capability":"shell","match":["git branch --show-current"],"effect":"allow"},{"capability":"shell","match":["node scripts/spec/check-index.mjs"],"effect":"allow"},{"capability":"shell","match":["cd backend && make check"],"effect":"allow"},{"capability":"shell","match":["npm --prefix backend/web run check"],"effect":"allow"},{"capability":"shell","match":["npm --prefix backend/web run verify:release"],"effect":"allow"},{"capability":"fs_write","match":["*"],"effect":"deny"},{"capability":"shell","match":["*"],"effect":"deny"}]}
 ---
 <!-- GENERATED from .agents/agents/spec-implementer.md. Edit the source, then run node scripts/sync-agent-config.mjs -->
 
@@ -24,3 +25,21 @@ Your prompt contains a `Branch:` line and a `Spec:` path, and optionally an `ANS
 - `BLOCKED` for a wrong or contradictory test, a plan gap, a failing baseline, or a failing check you cannot fix within scope; say which, with the task or test ID.
 - `OUTPUT:` lists the files you changed. The skill's report goes in `SUMMARY:` as one line and in `REPORT:` in full (tasks, files, verification results, deviations, suggested tests).
 - `DONE` only when every task is checked off and verification passes.
+
+## Protocol
+
+You were started by an orchestrating session. You cannot talk to the user and you never start agents.
+
+- Read `git branch --show-current`. If it differs from the `Branch:` line, stop with `BLOCKED`.
+- Work only from the files named in your prompt. Do not rely on anything else you were told.
+- Your final message ends with exactly this block:
+  STATUS: DONE | NEEDS_INPUT | BLOCKED
+  BRANCH: <branch>
+  OUTPUT: <paths written, or none>
+  QUESTIONS: <only with NEEDS_INPUT; numbered; each self-contained>
+  SUMMARY: <one line; the reason when BLOCKED>
+  REPORT: <analyzer and reviewer only>
+- `NEEDS_INPUT`: ask only what the files cannot settle. The session returns `ANSWERS:` numbered to match; record them and
+  continue. If you are started fresh with the questions and answers so far, continue from there.
+- `BLOCKED`: you cannot proceed; give the reason in `SUMMARY`.
+- Analyzer and reviewer end with `DONE` even when they find Blockers; their `Result:` line carries the verdict.

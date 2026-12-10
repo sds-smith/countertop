@@ -1,0 +1,12 @@
+backend/web/dist/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/
+**/*.pyc
+**/node_modules/
+**/package-lock.json
+backend/web/playwright-report/
+backend/web/test-results/
+.specify/
+.github/prompts/speckit*
+**/.env*

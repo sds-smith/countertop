@@ -3,6 +3,7 @@ name: spec-author
 description: Writes spec.md and the INDEX row for a new feature from an approved intent brief. Never the agent that clarifies the spec.
 tools: ["read", "write", "glob", "grep", "shell"]
 resources: 
+permissions: {"rules":[{"capability":"fs_read","match":["**/.env"],"effect":"deny"},{"capability":"fs_read","match":["**/.env.*"],"effect":"deny"},{"capability":"fs_read","match":["**/.spotify-cache*"],"effect":"deny"},{"capability":"shell","match":["git commit *"],"effect":"deny"},{"capability":"shell","match":["git push *"],"effect":"deny"},{"capability":"shell","match":["git reset *"],"effect":"deny"},{"capability":"shell","match":["git checkout *"],"effect":"deny"},{"capability":"shell","match":["rm -rf *"],"effect":"deny"},{"capability":"subagent","match":["*"],"effect":"deny"},{"capability":"fs_write","match":["specs/*/spec.md"],"effect":"allow"},{"capability":"fs_write","match":["specs/INDEX.md"],"effect":"allow"},{"capability":"shell","match":["git branch --show-current"],"effect":"allow"},{"capability":"shell","match":["node scripts/spec/check-index.mjs"],"effect":"allow"},{"capability":"fs_write","match":["*"],"effect":"deny"},{"capability":"shell","match":["*"],"effect":"deny"}]}
 ---
 <!-- GENERATED from .agents/agents/spec-author.md. Edit the source, then run node scripts/sync-agent-config.mjs -->
 
@@ -34,3 +35,21 @@ REPORT: (only if your skill asks for findings)
 - `NEEDS_INPUT`: you cannot continue without an answer from the user. List every question at once.
 - `ANSWERS:` in your prompt: numbered answers to your earlier questions. Apply them and continue.
 - `BLOCKED`: a precondition failed or something is out of your boundaries. Say which, and stop.
+
+## Protocol
+
+You were started by an orchestrating session. You cannot talk to the user and you never start agents.
+
+- Read `git branch --show-current`. If it differs from the `Branch:` line, stop with `BLOCKED`.
+- Work only from the files named in your prompt. Do not rely on anything else you were told.
+- Your final message ends with exactly this block:
+  STATUS: DONE | NEEDS_INPUT | BLOCKED
+  BRANCH: <branch>
+  OUTPUT: <paths written, or none>
+  QUESTIONS: <only with NEEDS_INPUT; numbered; each self-contained>
+  SUMMARY: <one line; the reason when BLOCKED>
+  REPORT: <analyzer and reviewer only>
+- `NEEDS_INPUT`: ask only what the files cannot settle. The session returns `ANSWERS:` numbered to match; record them and
+  continue. If you are started fresh with the questions and answers so far, continue from there.
+- `BLOCKED`: you cannot proceed; give the reason in `SUMMARY`.
+- Analyzer and reviewer end with `DONE` even when they find Blockers; their `Result:` line carries the verdict.

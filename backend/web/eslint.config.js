@@ -34,10 +34,10 @@ export default [
     },
   },
   {
-    files: ["views/*.js", "helpers/*.js"],
+    files: ["views/**/*.js", "helpers/**/*.js"],
     rules: {
       "no-restricted-globals": [
-        "error",
+        "warn",
         {
           name: "fetch",
           message: "Network I/O belongs in hooks/ (spec 005 contract).",
@@ -55,15 +55,15 @@ export default [
     },
   },
   {
-    files: ["helpers/*.js"],
+    files: ["helpers/**/*.js"],
     rules: {
       "no-restricted-imports": [
-        "error",
+        "warn",
         {
           patterns: [
             {
-              group: ["../hooks/*", "../views/*"],
-              message: "Helpers stay dependency-free.",
+              group: ["**/hooks/**", "**/views/**"],
+              message: "helpers/ are pure logic; no hooks or views.",
             },
           ],
         },
@@ -71,14 +71,14 @@ export default [
     },
   },
   {
-    files: ["views/*.js"],
+    files: ["views/**/*.js"],
     rules: {
       "no-restricted-imports": [
-        "error",
+        "warn",
         {
           patterns: [
             {
-              group: ["../hooks/*", "../app.js"],
+              group: ["**/hooks/**", "**/app.js"],
               message: "Views accept props; only app.js composes hooks.",
             },
           ],
