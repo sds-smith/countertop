@@ -24,7 +24,7 @@ All responses are JSON and all local artwork is same-origin. Generic transport r
 
 ## Playback and artwork
 
-`POST /api/local/play` accepts `track_id` and optional paired `context_kind`/`context_id`; omitted context plays a one-track queue. It returns `{"ok":true}`, 422 for invalid selections, or a sanitized 503. It never returns a stream URL. `GET /art/local/{cover_art_id}` accepts only opaque IDs, returns a validated bounded image, and safely fails otherwise.
+`POST /api/local/play` accepts `track_id` and optional paired `context_kind`/`context_id`; omitted context plays a one-track queue. With context, the queued list is the complete collection — every `GET /api/local/collections` page in order — and playback starts at `track_id`'s index within it, so a collection larger than one page (25) queues in full. It returns `{"ok":true}`, 422 for invalid selections, or a sanitized 503. It never returns a stream URL. `GET /art/local/{cover_art_id}` accepts only opaque IDs, returns a validated bounded image, and safely fails otherwise.
 
 ## UI rendering
 
