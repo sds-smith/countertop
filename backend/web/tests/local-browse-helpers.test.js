@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  localCollectionPlayable,
   localPlayPayload,
   normalizeLocalItems,
 } from "../helpers/local-browse-helpers.js";
@@ -52,4 +53,21 @@ test("builds standalone and collection playback payloads from opaque ids", () =>
       context_id: "album-1",
     },
   );
+});
+
+test("localCollectionPlayable confirms a playable track only on success", () => {
+  const song = {
+    id: "song-1",
+    kind: "song",
+    name: "All I Want",
+    available: true,
+  };
+
+  assert.equal(localCollectionPlayable({ status: "success", items: [song] }), true);
+  // Empty collections are disabled, never playable.
+  assert.equal(localCollectionPlayable({ status: "success", items: [] }), false);
+  assert.equal(localCollectionPlayable({ status: "empty", items: [] }), false);
+  assert.equal(localCollectionPlayable({ status: "loading", items: [] }), false);
+  assert.equal(localCollectionPlayable({ status: "unavailable", items: [] }), false);
+  assert.equal(localCollectionPlayable(null), false);
 });

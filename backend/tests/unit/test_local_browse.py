@@ -231,6 +231,61 @@ async def test_successful_play_records_after_queue_replacement() -> None:
 
 
 @pytest.mark.asyncio
+async def test_context_play_queues_the_complete_collection_across_pages() -> None:
+    songs = [
+        {"id": f"track-{index}", "title": f"Song {index}", "artist": "Joni Mitchell"}
+        for index in range(60)
+    ]
+
+    class BigAlbumSubsonic(FakeSubsonic):
+        async def request(self, endpoint: str, **params: object) -> dict[str, object]:
+            self.calls.append((endpoint, params))
+            return {
+                "album": {
+                    "id": "album-1",
+                    "name": "Blue",
+                    "coverArt": "cover-1",
+                    "song": songs,
+                }
+            }
+
+    mpd = FakeMpd()
+    browse = LocalBrowse(BigAlbumSubsonic(), mpd)
+    await browse.play("track-40", context_kind="album", context_id="album-1")
+
+    urls, index, metadata = mpd.queues[0]
+    # The full server-side collection is queued, not just the first page of 25.
+    assert len(urls) == 60
+    assert len(metadata) == 60
+    assert index == 40
+    assert metadata[40]["id"] == "track-40"
+
+
+@pytest.mark.asyncio
+async def test_context_play_uses_page_beyond_first_for_selected_track() -> None:
+    songs = [{"id": f"track-{index}", "title": f"Song {index}"} for index in range(30)]
+
+    class PagedPlaylistSubsonic(FakeSubsonic):
+        async def request(self, endpoint: str, **params: object) -> dict[str, object]:
+            self.calls.append((endpoint, params))
+            return {
+                "playlist": {
+                    "id": "playlist-1",
+                    "name": "Kitchen",
+                    "entry": songs,
+                }
+            }
+
+    mpd = FakeMpd()
+    browse = LocalBrowse(PagedPlaylistSubsonic(), mpd)
+    await browse.play("track-27", context_kind="playlist", context_id="playlist-1")
+
+    urls, index, _ = mpd.queues[0]
+    assert len(urls) == 30
+    assert index == 27
+
+
+@pytest.mark.asyncio
 async def test_failed_queue_replacement_does_not_record_local_event() -> None:
     class BrokenMpd(FakeMpd):
         async def replace_queue(self, urls, selected_index, metadata) -> None:

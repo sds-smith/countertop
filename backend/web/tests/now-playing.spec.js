@@ -2152,3 +2152,226 @@ test("Back restores origin state and detail recovery states remain explicit", as
     ),
   ).toHaveLength(3);
 });
+
+test("collection Play button starts a Spotify collection at the first playable track", async ({
+  page,
+}) => {
+  const mocks = await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/playlists": { body: [browseItems.playlist] },
+      "GET /api/spotify/collections/playlist/p": { body: playlistPage },
+      "POST /api/spotify/play": { body: { ok: true } },
+    },
+  });
+
+  await page.getByRole("button", { name: "Spotify" }).click();
+  await page.getByRole("button", { name: "Open playlist Kitchen Mix" }).click();
+  await expect(page.getByRole("heading", { name: "Kitchen Mix" })).toBeVisible();
+
+  const collectionPlay = page.getByRole("button", {
+    name: "Play Kitchen Mix",
+    exact: true,
+  });
+  await expect(collectionPlay).toBeVisible();
+  await expect(collectionPlay).toBeEnabled();
+  await collectionPlay.click();
+
+  await expect
+    .poll(() =>
+      mocks.spotifyRequests.find((request) => request.key === "POST /api/spotify/play"),
+    )
+    .toMatchObject({
+      body: { uri: "spotify:playlist:p", offset: 0 },
+    });
+  await expect(page.getByText("Hard Sun")).toBeVisible();
+});
+
+test("collection Play failure keeps the Spotify detail view usable with retry", async ({
+  page,
+}) => {
+  const mocks = await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/playlists": { body: [browseItems.playlist] },
+      "GET /api/spotify/collections/playlist/p": { body: playlistPage },
+      "POST /api/spotify/play": [
+        { status: 503, body: { detail: "upstream" } },
+        { body: { ok: true } },
+      ],
+    },
+  });
+
+  await page.getByRole("button", { name: "Spotify" }).click();
+  await page.getByRole("button", { name: "Open playlist Kitchen Mix" }).click();
+  await expect(page.getByRole("heading", { name: "Kitchen Mix" })).toBeVisible();
+
+  const collectionPlay = page.getByRole("button", {
+    name: "Play Kitchen Mix",
+    exact: true,
+  });
+  await collectionPlay.click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Could not start playback" }),
+  ).toBeVisible();
+  // Track list stays usable.
+  await expect(page.getByText("Pictures of You")).toBeVisible();
+
+  await collectionPlay.click();
+  await expect
+    .poll(
+      () =>
+        mocks.spotifyRequests.filter(
+          (request) => request.key === "POST /api/spotify/play",
+        ).length,
+    )
+    .toBe(2);
+});
+
+test("collection Play stays disabled until a playable Spotify track is confirmed", async ({
+  page,
+}) => {
+  const unavailableFirst = {
+    ...playlistPage,
+    items: playlistPage.items.map((item) => ({
+      ...item,
+      uri: null,
+      name: "Unavailable",
+      available: false,
+    })),
+    next_offset: 25,
+  };
+  const scannedSecond = {
+    ...playlistPage,
+    items: [playlistPage.items[2]],
+    next_offset: null,
+  };
+  const mocks = await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/playlists": { body: [browseItems.playlist] },
+      "GET /api/spotify/collections/playlist/p": [
+        { body: unavailableFirst },
+        { body: scannedSecond },
+      ],
+      "POST /api/spotify/play": { body: { ok: true } },
+    },
+  });
+
+  await page.getByRole("button", { name: "Spotify" }).click();
+  await page.getByRole("button", { name: "Open playlist Kitchen Mix" }).click();
+  await expect(page.getByRole("heading", { name: "Kitchen Mix" })).toBeVisible();
+
+  const collectionPlay = page.getByRole("button", {
+    name: "Play Kitchen Mix",
+    exact: true,
+  });
+  await expect(collectionPlay).toBeVisible();
+  await expect(collectionPlay).toBeDisabled();
+
+  // The app scans later pages before enabling; a playable track appears on page 2.
+  await expect(collectionPlay).toBeEnabled({ timeout: 10_000 });
+  await collectionPlay.click();
+  await expect
+    .poll(() =>
+      mocks.spotifyRequests.filter(
+        (request) => request.key === "POST /api/spotify/play",
+      ),
+    )
+    .toHaveLength(1);
+});
+
+test("local collection Play button queues the whole album and navigates", async ({
+  page,
+}) => {
+  const album = {
+    id: "album-1",
+    kind: "album",
+    name: "Blue",
+    subtitle: "Joni Mitchell",
+    image: "/art/local/cover-1",
+  };
+  const song = {
+    id: "song-1",
+    kind: "song",
+    name: "All I Want",
+    artist: "Joni Mitchell",
+    album: "Blue",
+    duration_ms: 212000,
+    image: "/art/local/cover-1",
+  };
+  const mocks = await openWithMocks(page, {
+    local: {
+      "GET /api/local/albums": { body: { items: [album] } },
+      "GET /api/local/collections/album/album-1": {
+        body: { collection: album, items: [song], next_offset: null },
+      },
+      "POST /api/local/play": { body: { ok: true } },
+    },
+  });
+
+  await page.getByRole("button", { name: "Local" }).click();
+  await page.getByRole("button", { name: "Open album Blue by Joni Mitchell" }).click();
+  await expect(page.getByRole("heading", { name: "Blue" })).toBeVisible();
+
+  const collectionPlay = page.getByRole("button", {
+    name: "Play Blue",
+    exact: true,
+  });
+  await expect(collectionPlay).toBeVisible();
+  await expect(collectionPlay).toBeEnabled();
+  await collectionPlay.click();
+
+  await expect
+    .poll(() =>
+      mocks.localRequests.find((request) => request.key === "POST /api/local/play"),
+    )
+    .toMatchObject({
+      body: {
+        track_id: "song-1",
+        context_kind: "album",
+        context_id: "album-1",
+      },
+    });
+  await expect(
+    page.getByRole("button", { name: "Now Playing", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+});
+
+test("local collection Play failure shows the inline error and keeps the list", async ({
+  page,
+}) => {
+  const album = {
+    id: "album-1",
+    kind: "album",
+    name: "Blue",
+    subtitle: "Joni Mitchell",
+    image: "/art/local/cover-1",
+  };
+  const song = {
+    id: "song-1",
+    kind: "song",
+    name: "All I Want",
+    artist: "Joni Mitchell",
+    album: "Blue",
+    duration_ms: 212000,
+    image: null,
+  };
+  const mocks = await openWithMocks(page, {
+    local: {
+      "GET /api/local/albums": { body: { items: [album] } },
+      "GET /api/local/collections/album/album-1": {
+        body: { collection: album, items: [song], next_offset: null },
+      },
+      "POST /api/local/play": { status: 503, body: { detail: "upstream" } },
+    },
+  });
+
+  await page.getByRole("button", { name: "Local" }).click();
+  await page.getByRole("button", { name: "Open album Blue by Joni Mitchell" }).click();
+  await expect(page.getByRole("heading", { name: "Blue" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Play Blue", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Could not start" }),
+  ).toBeVisible();
+  await expect(page.getByText("All I Want")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Blue" })).toBeVisible();
+});

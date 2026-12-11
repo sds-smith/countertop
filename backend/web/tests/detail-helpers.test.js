@@ -5,9 +5,12 @@ import {
   EMPTY_DRILL_DOWN,
   beginDetailRequest,
   clearDetailState,
+  collectionPlayState,
+  collectionPlaybackOffset,
   completeDetailRequest,
   contextPlaybackOffset,
   failDetailRequest,
+  firstPlayableEntry,
   normalizeCollectionPage,
   withPlaybackError,
 } from "../helpers/detail-helpers.js";
@@ -190,4 +193,100 @@ test("context playback offset counts only playable preceding entries", () => {
 
   assert.equal(contextPlaybackOffset(items, items[0]), 0);
   assert.equal(contextPlaybackOffset(items, items[2]), 1);
+});
+
+test("firstPlayableEntry picks the first available entry or null", () => {
+  const unavailable = collectionPage.items[1];
+  const first = collectionPage.items[0];
+  const second = { ...first, ordinal: 2, uri: "spotify:track:next" };
+
+  assert.equal(firstPlayableEntry([first, unavailable]), first);
+  assert.equal(
+    firstPlayableEntry([unavailable, { ...unavailable, ordinal: 2 }, second]),
+    second,
+  );
+  assert.equal(firstPlayableEntry([unavailable]), null);
+  assert.equal(firstPlayableEntry([]), null);
+  assert.equal(firstPlayableEntry(null), null);
+});
+
+test("collectionPlayState is hidden only before the header renders", () => {
+  const base = {
+    ...EMPTY_DRILL_DOWN,
+    items: [],
+    collection: collectionPage.collection,
+  };
+
+  assert.equal(
+    collectionPlayState({ ...base, status: "loading", collection: null }),
+    "hidden",
+  );
+  assert.equal(
+    collectionPlayState({ ...base, status: "unavailable", collection: null }),
+    "hidden",
+  );
+  assert.equal(
+    collectionPlayState({ ...base, status: "success", collection: null }),
+    "hidden",
+  );
+  assert.equal(collectionPlayState({ ...base, status: "idle" }), "hidden");
+});
+
+test("collectionPlayState is ready only when a playable track is confirmed", () => {
+  const base = { ...EMPTY_DRILL_DOWN, collection: collectionPage.collection };
+  const available = collectionPage.items[0];
+  const unavailable = collectionPage.items[1];
+
+  assert.equal(
+    collectionPlayState({ ...base, status: "success", items: [available] }),
+    "ready",
+  );
+  assert.equal(
+    collectionPlayState({
+      ...base,
+      status: "success",
+      items: [unavailable, { ...available, ordinal: 3 }],
+      nextOffset: null,
+    }),
+    "ready",
+  );
+  // Empty collection shows disabled, never hidden.
+  assert.equal(
+    collectionPlayState({ ...base, status: "empty", items: [] }),
+    "disabled",
+  );
+  // All-unavailable, fully scanned.
+  assert.equal(
+    collectionPlayState({
+      ...base,
+      status: "success",
+      items: [unavailable],
+      nextOffset: null,
+    }),
+    "disabled",
+  );
+  // All-unavailable with unscanned pages: never enabled before confirmation.
+  assert.equal(
+    collectionPlayState({
+      ...base,
+      status: "success",
+      items: [unavailable],
+      nextOffset: 25,
+    }),
+    "disabled",
+  );
+});
+
+test("collectionPlaybackOffset starts at the first playable position", () => {
+  const unavailable = collectionPage.items[1];
+  const first = collectionPage.items[0];
+  const items = [unavailable, { ...unavailable, ordinal: 1 }, { ...first, ordinal: 2 }];
+
+  assert.equal(collectionPlaybackOffset(items), 0);
+  assert.equal(
+    collectionPlaybackOffset(items),
+    contextPlaybackOffset(items, firstPlayableEntry(items)),
+  );
+  assert.equal(collectionPlaybackOffset([unavailable]), 0);
+  assert.equal(collectionPlaybackOffset([]), 0);
 });

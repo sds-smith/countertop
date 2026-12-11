@@ -201,6 +201,27 @@ def test_local_play_accepts_standalone_and_paired_context_without_stream_payload
         assert "http" not in response.text.lower()
 
 
+def test_local_play_with_collection_context_returns_ok() -> None:
+    # The collection Play button issues a first-track + context request; the
+    # contract must keep returning a bare {"ok": true} with no payload leakage.
+    client, local, _, _ = make_client()
+    with client:
+        response = client.post(
+            "/api/local/play",
+            json={
+                "track_id": "song-1",
+                "context_kind": "album",
+                "context_id": "album-1",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert local.play_calls == [("song-1", "album", "album-1")]
+    assert "stream" not in response.text.lower()
+    assert "http" not in response.text.lower()
+
+
 def test_local_play_requires_available_mpd_and_sanitizes_failures(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
