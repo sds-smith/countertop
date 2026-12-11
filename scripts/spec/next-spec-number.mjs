@@ -51,4 +51,4 @@ try {
   // Not a git repository; specs/ result still applies.
 }
 
-console.log(highestNumber + 1);
+console.log(String(highestNumber + 1).padStart(3, "0"));
