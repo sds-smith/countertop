@@ -606,6 +606,23 @@ button:disabled {
   font-size: 0.82rem;
 }
 
+.collection-play {
+  min-height: 44px;
+  min-width: 92px;
+  padding-inline: 1rem;
+  border: 1px solid var(--accent-bright);
+  border-radius: var(--radius-control);
+  color: #03111e;
+  background: var(--accent-bright);
+  font-weight: 800;
+}
+
+.collection-play:disabled {
+  color: var(--muted);
+  border-color: var(--line);
+  background: var(--surface-elevated);
+}
+
 .track-play {
   min-width: 92px;
   padding-inline: 0.8rem;

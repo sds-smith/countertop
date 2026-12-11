@@ -102,6 +102,9 @@ function App() {
         detailHook.loadMoreDetail,
         detailHook.retryDetail,
         detailHook.playDetailEntry,
+        detailHook.playDetailCollection,
+        detailHook.collectionPlayState,
+        detailHook.collectionPlayPending,
       ),
     h(
       "button",

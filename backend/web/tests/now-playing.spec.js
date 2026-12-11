@@ -2241,7 +2241,18 @@ test("collection Play stays disabled until a playable Spotify track is confirmed
   };
   const scannedSecond = {
     ...playlistPage,
-    items: [playlistPage.items[2]],
+    // Second page starts at next_offset 25 with non-overlapping ordinals —
+    // the first playable track found by the scan.
+    items: [
+      {
+        ordinal: 25,
+        uri: "spotify:track:page2",
+        name: "Page Two Opener",
+        artist: "The Cure",
+        duration_ms: 228_000,
+        available: true,
+      },
+    ],
     next_offset: null,
   };
   const mocks = await openWithMocks(page, {
@@ -2249,7 +2260,8 @@ test("collection Play stays disabled until a playable Spotify track is confirmed
       "GET /api/spotify/playlists": { body: [browseItems.playlist] },
       "GET /api/spotify/collections/playlist/p": [
         { body: unavailableFirst },
-        { body: scannedSecond },
+        // Delayed so the disabled-until-confirmed window is observable.
+        { body: scannedSecond, delay: 300 },
       ],
       "POST /api/spotify/play": { body: { ok: true } },
     },
@@ -2354,7 +2366,7 @@ test("local collection Play failure shows the inline error and keeps the list", 
     duration_ms: 212000,
     image: null,
   };
-  const mocks = await openWithMocks(page, {
+  await openWithMocks(page, {
     local: {
       "GET /api/local/albums": { body: { items: [album] } },
       "GET /api/local/collections/album/album-1": {

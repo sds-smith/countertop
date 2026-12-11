@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
+
 import {
   EMPTY_DRILL_DOWN,
   beginDetailRequest,
   clearDetailState,
+  collectionPlaybackOffset,
+  collectionPlayState,
   completeDetailRequest,
   contextPlaybackOffset,
   failDetailRequest,
+  firstPlayableEntry,
   normalizeCollectionPage,
   parseCollectionUri,
   withPlaybackError,
@@ -21,36 +25,49 @@ export function useCollectionDetail({ view, setView, setActionMessage }) {
   const ref = useRef(detail);
   const visitRef = useRef(0);
   const pendingRef = useRef(false);
+  const playPendingRef = useRef(false);
+  const [collectionPlayPending, setCollectionPlayPending] = useState(false);
 
-  useEffect(() => {
-    ref.current = detail;
-  }, [detail]);
+  // Latest-value cache so the getters and stale callbacks read current state.
+  ref.current = detail;
+
+  const requestPage = async (request) => {
+    const query = request.offset > 0 ? `?offset=${request.offset}` : "";
+    const response = await fetch(
+      `/api/spotify/collections/${request.kind}/${request.id}${query}`,
+    );
+    if (!response.ok) throw new Error();
+    const page = normalizeCollectionPage(await response.json());
+    if (page === null) throw new Error();
+    return page;
+  };
 
   const loadDetail = async (request) => {
     if (pendingRef.current) return;
-    const pending = Symbol("detail request");
-    pendingRef.current = pending;
+    pendingRef.current = true;
     const visit = visitRef.current;
     setDetail((current) => beginDetailRequest(current, request));
-    const query = request.offset > 0 ? `?offset=${request.offset}` : "";
     try {
-      const response = await fetch(
-        `/api/spotify/collections/${request.kind}/${request.id}${query}`,
-      );
-      if (!response.ok) throw new Error("collection unavailable");
-      const page = normalizeCollectionPage(await response.json());
-      if (page === null) throw new Error("invalid collection response");
-      if (visit === visitRef.current) {
-        setDetail((current) => completeDetailRequest(current, page));
+      let offset = request.offset;
+      for (;;) {
+        const page = await requestPage({ ...request, offset });
+        if (visit !== visitRef.current) break;
+        let done = null;
+        setDetail((current) => {
+          done = completeDetailRequest(current, page);
+          return done;
+        });
+        // Proactively scan remaining pages until a playable track is
+        // confirmed, so the collection Play button never enables early.
+        if (done?.nextOffset == null || firstPlayableEntry(done.items)) break;
+        offset = done.nextOffset;
       }
     } catch {
       if (visit === visitRef.current) {
         setDetail((current) => failDetailRequest(current));
       }
     } finally {
-      if (pendingRef.current === pending) {
-        pendingRef.current = null;
-      }
+      pendingRef.current = null;
     }
   };
 
@@ -90,20 +107,15 @@ export function useCollectionDetail({ view, setView, setActionMessage }) {
     requestAnimationFrame(() => window.scrollTo(0, origin?.scrollY ?? 0));
   };
 
-  const playDetailEntry = async (entry) => {
-    const collection = ref.current.collection;
-    if (!entry.available || !collection) return;
-    setDetail((current) => withPlaybackError(current));
+  const postPlay = async (payload) => {
+    setDetail(withPlaybackError);
     try {
       const response = await fetch("/api/spotify/play", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          uri: collection.uri,
-          offset: contextPlaybackOffset(ref.current.items, entry),
-        }),
+        body: JSON.stringify(payload),
       });
-      if (!response.ok) throw new Error("playback unavailable");
+      if (!response.ok) throw new Error();
     } catch {
       setDetail((current) =>
         withPlaybackError(current, "Could not start playback. Try again."),
@@ -111,8 +123,38 @@ export function useCollectionDetail({ view, setView, setActionMessage }) {
     }
   };
 
+  const playDetailEntry = async (entry) => {
+    const collection = ref.current.collection;
+    if (!entry.available || !collection) return;
+    await postPlay({
+      uri: collection.uri,
+      offset: contextPlaybackOffset(ref.current.items, entry),
+    });
+  };
+
+  const playDetailCollection = async () => {
+    if (playPendingRef.current) return;
+    const current = ref.current;
+    if (!current.collection || !firstPlayableEntry(current.items)) return;
+    playPendingRef.current = true;
+    setCollectionPlayPending(true);
+    try {
+      await postPlay({
+        uri: current.collection.uri,
+        offset: collectionPlaybackOffset(current.items),
+      });
+    } finally {
+      playPendingRef.current = false;
+      setCollectionPlayPending(false);
+    }
+  };
+
+  // Exposed as getters backed by refs so a captured (stale) api object still
+  // reads the live state — callbacks themselves only use refs.
   return {
-    detail,
+    get detail() {
+      return ref.current;
+    },
     detailArtFailed,
     onDetailArtError: () => setDetailArtFailed(true),
     openDetail,
@@ -120,5 +162,10 @@ export function useCollectionDetail({ view, setView, setActionMessage }) {
     retryDetail,
     backFromDetail,
     playDetailEntry,
+    get collectionPlayState() {
+      return collectionPlayState(ref.current);
+    },
+    collectionPlayPending,
+    playDetailCollection,
   };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import {
   localPlayPayload,
@@ -23,6 +23,8 @@ export function useLocalBrowse({ view, setView }) {
   const [screen, setScreen] = useState("library");
   const [detail, setDetail] = useState({ status: "idle", items: [] });
   const [message, setMessage] = useState("");
+  const [playPending, setPlayPending] = useState(false);
+  const playPendingRef = useRef(false);
 
   const loadCategory = async (selected = category) => {
     setCollections((value) => ({
@@ -85,9 +87,12 @@ export function useLocalBrowse({ view, setView }) {
   };
 
   const play = async (track, context = null) => {
+    if (playPendingRef.current) return;
     setMessage("");
     const payload = localPlayPayload(track, context);
     if (!payload) return;
+    playPendingRef.current = true;
+    setPlayPending(true);
     try {
       const response = await fetch("/api/local/play", {
         method: "POST",
@@ -98,6 +103,9 @@ export function useLocalBrowse({ view, setView }) {
       setView("now-playing");
     } catch {
       setMessage("Could not start local playback. Try again.");
+    } finally {
+      playPendingRef.current = false;
+      setPlayPending(false);
     }
   };
 
@@ -111,6 +119,7 @@ export function useLocalBrowse({ view, setView }) {
     detail,
     openDetail,
     play,
+    playPending,
     message,
   };
 }

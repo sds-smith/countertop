@@ -199,10 +199,18 @@ class LocalBrowse:
             selected = _item("song", response.get("song"))
             songs = [selected] if selected is not None else []
         else:
-            page = await self.collection(
-                context_kind, validate_id(context_id), offset=0
-            )
-            songs = page["items"]
+            context_id = validate_id(context_id)
+            page = await self.collection(context_kind, context_id, offset=0)
+            songs = list(page["items"])
+            next_offset = page["next_offset"]
+            pages = 1
+            while next_offset is not None and pages < 200:
+                page = await self.collection(
+                    context_kind, context_id, offset=next_offset
+                )
+                songs.extend(page["items"])
+                next_offset = page["next_offset"]
+                pages += 1
         selected_index = next(
             (index for index, song in enumerate(songs) if song["id"] == track_id),
             None,

@@ -1,6 +1,20 @@
 import { h } from "preact";
 import { formatTime } from "../helpers/shared-helpers.js";
+import { localCollectionPlayable } from "../helpers/local-browse-helpers.js";
 import { statePanel } from "./shared.js";
+
+const collectionPlayButton = (name, disabled, onClick) =>
+  h(
+    "button",
+    {
+      class: "collection-play",
+      type: "button",
+      "aria-label": `Play ${name}`,
+      disabled,
+      onClick,
+    },
+    "Play",
+  );
 
 export function collectionDetailView(
   detail,
@@ -10,6 +24,9 @@ export function collectionDetailView(
   loadMore,
   retry,
   playEntry,
+  playCollection,
+  playState,
+  playPending,
 ) {
   const originLabel = detail.origin?.view === "library" ? "Library" : "Home";
   const backButton = h(
@@ -75,6 +92,12 @@ export function collectionDetailView(
             `${detail.items.length} track${detail.items.length === 1 ? "" : "s"} loaded`,
           ),
         ),
+        playState !== "hidden" &&
+          collectionPlayButton(
+            collection.name,
+            playState !== "ready" || playPending,
+            playCollection,
+          ),
       ),
     detail.status === "empty"
       ? statePanel("This collection is empty.")
@@ -157,6 +180,11 @@ export function localCollectionDetailView(local) {
           null,
           h("p", { class: "eyebrow" }, collection.kind),
           h("h1", null, collection.name),
+        ),
+        collectionPlayButton(
+          collection.name,
+          !localCollectionPlayable(detail) || local.playPending,
+          () => local.play(detail.items[0], collection),
         ),
       ),
     detail.status === "success" &&

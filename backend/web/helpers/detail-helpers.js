@@ -152,6 +152,24 @@ export function contextPlaybackOffset(items, entry) {
   return items.filter((item) => item.available && item.ordinal < entry.ordinal).length;
 }
 
+export function firstPlayableEntry(items) {
+  return items?.find?.((item) => item?.available) ?? null;
+}
+
+export function collectionPlayState(detail) {
+  if (
+    !detail?.collection ||
+    (detail.status !== "success" && detail.status !== "empty")
+  ) {
+    return "hidden";
+  }
+  return firstPlayableEntry(detail.items) ? "ready" : "disabled";
+}
+
+export function collectionPlaybackOffset(items) {
+  return contextPlaybackOffset(items, firstPlayableEntry(items));
+}
+
 export function clearDetailState() {
   return { ...EMPTY_DRILL_DOWN, items: [] };
 }

@@ -62,6 +62,10 @@ export function normalizeLocalCollection(value) {
   return { collection, items, nextOffset };
 }
 
+export function localCollectionPlayable(detail) {
+  return detail?.status === "success" && !!detail.items?.length;
+}
+
 export function localPlayPayload(track, context = null) {
   if (!IDENTITY.test(track?.id)) return null;
   const payload = { track_id: track.id };
