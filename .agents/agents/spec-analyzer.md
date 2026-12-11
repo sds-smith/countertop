@@ -1,6 +1,7 @@
 ---
 name: spec-analyzer
 description: Read-only consistency analysis of a feature's spec, plan and tasks before tests or code. Never the agent that wrote the plan or tasks.
+devin_model: claude-sonnet-5
 kiro_tools: ["read", "glob", "grep", "shell"]
 kiro_resources:
   [

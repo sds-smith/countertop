@@ -1,6 +1,7 @@
 ---
 name: spec-reviewer
 description: Read-only review of a feature's changes against its spec, plan, tests and the repo's rules. Never the agent that implemented them.
+devin_model: claude-sonnet-5
 kiro_tools: ["read", "glob", "grep", "shell"]
 kiro_resources:
   [

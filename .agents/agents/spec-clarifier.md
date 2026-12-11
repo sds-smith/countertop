@@ -1,6 +1,7 @@
 ---
 name: spec-clarifier
 description: Independently clarifies a drafted spec.md by returning questions to the calling session and recording the answers it passes back. Never the agent that wrote the spec.
+devin_model: gpt-5-6-sol
 kiro_tools: ["read", "write", "glob", "grep", "shell"]
 kiro_resources:
   [

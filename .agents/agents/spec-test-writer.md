@@ -1,6 +1,7 @@
 ---
 name: spec-test-writer
 description: Writes failing tests from a feature's test targets before implementation. Never writes application code; never the agent that implements it.
+devin_model: gpt-5-6-terra
 kiro_tools: ["read", "write", "glob", "grep", "shell"]
 kiro_resources:
   [

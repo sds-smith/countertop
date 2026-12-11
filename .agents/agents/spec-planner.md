@@ -1,6 +1,7 @@
 ---
 name: spec-planner
 description: Writes plan.md, tasks.md and any needed contracts for a clarified spec, or revises them to resolve analysis findings. Never the agent that analyzes them.
+devin_model: gpt-5-6-terra
 kiro_tools: ["read", "write", "glob", "grep", "shell"]
 kiro_resources:
   [

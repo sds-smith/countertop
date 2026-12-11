@@ -1,6 +1,7 @@
 ---
 name: spec-author
 description: Writes spec.md and the INDEX row for a new feature from an approved intent brief. Never the agent that clarifies the spec.
+devin_model: gpt-5-6-terra
 kiro_tools: ["read", "write", "glob", "grep", "shell"]
 kiro_resources:
   [

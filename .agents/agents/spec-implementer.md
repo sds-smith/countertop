@@ -1,6 +1,7 @@
 ---
 name: spec-implementer
 description: Implements a feature's tasks until its tests pass, then verifies and updates the spec index. Never writes or edits tests; never the agent that reviews the result.
+devin_model: gpt-5-6-sol
 kiro_tools: ["read", "write", "glob", "grep", "shell"]
 kiro_resources:
   [
