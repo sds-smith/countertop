@@ -2156,6 +2156,7 @@ test("Back restores origin state and detail recovery states remain explicit", as
 test("collection Play button starts a Spotify collection at the first playable track", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 800, height: 480 });
   const mocks = await openWithMocks(page, {
     spotify: {
       "GET /api/spotify/playlists": { body: [browseItems.playlist] },
@@ -2173,6 +2174,7 @@ test("collection Play button starts a Spotify collection at the first playable t
     exact: true,
   });
   await expect(collectionPlay).toBeVisible();
+  await expect(collectionPlay).toBeInViewport({ ratio: 1 });
   await expect(collectionPlay).toBeEnabled();
   await collectionPlay.click();
 
@@ -2293,6 +2295,7 @@ test("collection Play stays disabled until a playable Spotify track is confirmed
 test("local collection Play button queues the whole album and navigates", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 800, height: 480 });
   const album = {
     id: "album-1",
     kind: "album",
@@ -2328,6 +2331,7 @@ test("local collection Play button queues the whole album and navigates", async 
     exact: true,
   });
   await expect(collectionPlay).toBeVisible();
+  await expect(collectionPlay).toBeInViewport({ ratio: 1 });
   await expect(collectionPlay).toBeEnabled();
   await collectionPlay.click();
 

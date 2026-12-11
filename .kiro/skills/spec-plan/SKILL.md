@@ -34,3 +34,4 @@ Output, all under `specs/<branch>/`: `plan.md`, `tasks.md`, and `data-model.md` 
    - **Completion checks**: one row per success criterion in the spec, with how it is verified.
 8. Self-check: every requirement maps to a coverage row, a test target and a task; every task serves a requirement and cites a test target; every file a task touches is in Affected files; no task touches a file the plan does not name; no template placeholder remains; the Rules Check has no unapproved waiver. Keep plan.md short enough to read in one pass, and restate nothing from the spec.
 9. Report what was created and any approved waivers.
+10. Exit check: list `specs/<branch>/`. Both `plan.md` and `tasks.md` must exist, and `OUTPUT` must list both. A plan without tasks is not finished; do not report DONE after pass 1.

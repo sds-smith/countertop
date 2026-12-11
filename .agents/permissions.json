@@ -3,9 +3,14 @@
     "deny": {
       "read": ["**/.env", "**/.env.*", "**/.spotify-cache*"],
       "shell": [
+        "git add *",
         "git commit *",
+        "git tag *",
         "git push *",
+        "git pull *",
         "git reset *",
+        "git rebase *",
+        "git merge *",
         "git checkout *",
         "rm -rf *"
       ],
