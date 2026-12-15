@@ -203,3 +203,95 @@ test("local button is hidden only in loading and unavailable states", () => {
   const unavailableView = renderLocal({ status: "unavailable", items: [] });
   assert.equal(findCollectionPlay(unavailableView).length, 0);
 });
+
+function directChildren(vnode) {
+  const raw = vnode?.props?.children;
+  const list = Array.isArray(raw) ? raw : raw == null ? [] : [raw];
+  return list.flat().filter((child) => child && typeof child === "object");
+}
+
+function textContent(vnode) {
+  if (vnode == null || typeof vnode === "boolean") return "";
+  if (typeof vnode === "string" || typeof vnode === "number") return String(vnode);
+  if (Array.isArray(vnode)) return vnode.map(textContent).join("");
+  if (typeof vnode === "object") return textContent(vnode.props?.children);
+  return "";
+}
+
+test("TT-01: spotify detail header places artwork, div.detail-header-copy, and .collection-play as direct children", () => {
+  const longName =
+    "A Very Long Spotify Collection Title That Wraps Across Multiple Lines In Both Kiosk And Portrait Views";
+  const detail = {
+    status: "success",
+    collection: { ...collection, name: longName },
+    items: [playable],
+    origin: { view: "home", scrollY: 0 },
+    pageStatus: "idle",
+    nextOffset: null,
+    playbackError: "Playback failed on Spotify",
+  };
+  const tree = renderSpotify(detail);
+  const [header] = findNodes(tree, (v) => v.type === "header" && v.props?.class === "detail-header");
+  assert.ok(header, "header.detail-header must render");
+
+  const children = directChildren(header);
+  assert.equal(children.length, 3, "header.detail-header must have 3 direct children");
+  assert.ok(
+    children[0].type === "img" || children[0].props?.class?.includes("detail-art-placeholder"),
+    "first direct child must be artwork or fallback",
+  );
+  assert.equal(children[1].type, "div");
+  assert.equal(children[1].props?.class, "detail-header-copy");
+  assert.equal(children[2].type, "button");
+  assert.equal(children[2].props?.class, "collection-play");
+
+  const [heading] = findNodes(children[1], (v) => v.type === "h1");
+  assert.ok(heading, "div.detail-header-copy must contain h1");
+  assert.equal(textContent(heading), longName);
+  assert.equal(children[2].props["aria-label"], `Play ${longName}`);
+
+  const [errorNode] = findNodes(
+    tree,
+    (v) => v.type === "p" && v.props?.class === "detail-error" && v.props?.role === "alert",
+  );
+  assert.ok(errorNode, "inline playbackError must render p.detail-error[role=alert]");
+  assert.equal(textContent(errorNode), "Playback failed on Spotify");
+});
+
+test("TT-01: local detail header places artwork, div.detail-header-copy, and .collection-play as direct children", () => {
+  const longName =
+    "A Very Long Local Album Title That Wraps Across Multiple Lines In Both Kiosk And Portrait Views";
+  const tree = renderLocal(
+    {
+      status: "success",
+      collection: { ...localAlbum, name: longName },
+      items: [localSong],
+    },
+    { hook: { message: "Local playback unavailable" } },
+  );
+  const [header] = findNodes(tree, (v) => v.type === "header" && v.props?.class === "detail-header");
+  assert.ok(header, "header.detail-header must render");
+
+  const children = directChildren(header);
+  assert.equal(children.length, 3, "header.detail-header must have 3 direct children");
+  assert.ok(
+    children[0].type === "img" || children[0].props?.class?.includes("detail-art-placeholder"),
+    "first direct child must be artwork or fallback",
+  );
+  assert.equal(children[1].type, "div");
+  assert.equal(children[1].props?.class, "detail-header-copy");
+  assert.equal(children[2].type, "button");
+  assert.equal(children[2].props?.class, "collection-play");
+
+  const [heading] = findNodes(children[1], (v) => v.type === "h1");
+  assert.ok(heading, "div.detail-header-copy must contain h1");
+  assert.equal(textContent(heading), longName);
+  assert.equal(children[2].props["aria-label"], `Play ${longName}`);
+
+  const [errorNode] = findNodes(
+    tree,
+    (v) => v.type === "p" && v.props?.class === "detail-error" && v.props?.role === "alert",
+  );
+  assert.ok(errorNode, "inline local.message must render p.detail-error[role=alert]");
+  assert.equal(textContent(errorNode), "Local playback unavailable");
+});

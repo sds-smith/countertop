@@ -2391,3 +2391,124 @@ test("local collection Play failure shows the inline error and keeps the list", 
   await expect(page.getByText("All I Want")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Blue" })).toBeVisible();
 });
+
+test("TT-02: detail headers group Play under title on kiosk/landscape and left-to-right on narrow portrait", async ({
+  page,
+}) => {
+  const longName =
+    "A Very Long Collection Title That Wraps Across Multiple Lines In Detail Headers";
+
+  const spotifyAlbum = {
+    ...browseItems.album,
+    name: longName,
+  };
+  const spotifyPlaylist = {
+    ...browseItems.playlist,
+    name: longName,
+  };
+  const localAlbum = {
+    id: "album-long",
+    kind: "album",
+    name: longName,
+    subtitle: "Joni Mitchell",
+    image: "/art/local/cover-1",
+  };
+  const localPlaylist = {
+    id: "playlist-long",
+    kind: "playlist",
+    name: longName,
+    subtitle: "2 tracks",
+    image: "/art/local/cover-2",
+  };
+  const localSong = {
+    id: "song-1",
+    kind: "song",
+    name: "All I Want",
+    artist: "Joni Mitchell",
+    album: longName,
+    duration_ms: 212000,
+    image: "/art/local/cover-1",
+  };
+
+  async function assertHeaderLayout(viewport) {
+    await page.setViewportSize(viewport);
+    const header = page.locator("header.detail-header");
+    await expect(header).toBeVisible();
+
+    const artwork = header.locator("> img, > .detail-art-placeholder").first();
+    const heading = header.locator("h1");
+    const play = header.getByRole("button", { name: `Play ${longName}`, exact: true });
+
+    await expect(artwork).toBeVisible();
+    await expect(heading).toBeVisible();
+    await expect(play).toBeVisible();
+
+    const artBox = await artwork.boundingBox();
+    const headBox = await heading.boundingBox();
+    const playBox = await play.boundingBox();
+
+    expect(artBox).not.toBeNull();
+    expect(headBox).not.toBeNull();
+    expect(playBox).not.toBeNull();
+
+    if (viewport.width <= 600) {
+      expect(artBox.x + artBox.width).toBeLessThanOrEqual(headBox.x + 1);
+      expect(headBox.x + headBox.width).toBeLessThanOrEqual(playBox.x + 1);
+    } else {
+      expect(artBox.x + artBox.width).toBeLessThanOrEqual(headBox.x + 1);
+      expect(artBox.x + artBox.width).toBeLessThanOrEqual(playBox.x + 1);
+      expect(headBox.y + headBox.height).toBeLessThanOrEqual(playBox.y + 1);
+    }
+  }
+
+  await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/albums": { body: [spotifyAlbum] },
+      "GET /api/spotify/playlists": { body: [spotifyPlaylist] },
+      "GET /api/spotify/collections/album/a": {
+        body: { ...albumPage, collection: spotifyAlbum },
+      },
+      "GET /api/spotify/collections/playlist/p": {
+        body: { ...playlistPage, collection: spotifyPlaylist },
+      },
+    },
+    local: {
+      "GET /api/local/albums": { body: { items: [localAlbum] } },
+      "GET /api/local/playlists": { body: { items: [localPlaylist] } },
+      "GET /api/local/collections/album/album-long": {
+        body: { collection: localAlbum, items: [localSong], next_offset: null },
+      },
+      "GET /api/local/collections/playlist/playlist-long": {
+        body: { collection: localPlaylist, items: [localSong], next_offset: null },
+      },
+    },
+  });
+
+  const viewports = [
+    { width: 800, height: 480 },
+    { width: 667, height: 375 },
+    { width: 360, height: 760 },
+  ];
+
+  // Spotify album
+  await page.getByRole("button", { name: "Spotify" }).click();
+  await page.getByRole("button", { name: `Open album ${longName} by Eddie Vedder` }).click();
+  for (const vp of viewports) await assertHeaderLayout(vp);
+  await page.getByRole("button", { name: "Back" }).click();
+
+  // Spotify playlist
+  await page.getByRole("tab", { name: "Playlists" }).click();
+  await page.getByRole("button", { name: `Open playlist ${longName}` }).click();
+  for (const vp of viewports) await assertHeaderLayout(vp);
+
+  // Local album
+  await page.getByRole("button", { name: "Local" }).click();
+  await page.getByRole("button", { name: `Open album ${longName} by Joni Mitchell` }).click();
+  for (const vp of viewports) await assertHeaderLayout(vp);
+  await page.getByRole("button", { name: "Back" }).click();
+
+  // Local playlist
+  await page.getByRole("tab", { name: "Playlists" }).click();
+  await page.getByRole("button", { name: `Open playlist ${longName}` }).click();
+  for (const vp of viewports) await assertHeaderLayout(vp);
+});
