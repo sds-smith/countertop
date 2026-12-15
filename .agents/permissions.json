@@ -2,6 +2,7 @@
   "*": {
     "deny": {
       "read": ["**/.env", "**/.env.*", "**/.spotify-cache*"],
+      "write": ["backend/web/dist/**", "backend/web/package-lock.json"],
       "shell": [
         "git add *",
         "git commit *",
@@ -44,6 +45,7 @@
       "git branch --show-current",
       "cd backend && python -m pytest *",
       "npm --prefix backend/web run test:unit",
+      "NODE_OPTIONS=--max-old-space-size=1536 npm --prefix backend/web run test:unit",
       "npm --prefix backend/web run test:e2e"
     ]
   },
@@ -69,7 +71,8 @@
       "node scripts/spec/check-index.mjs",
       "cd backend && make check",
       "npm --prefix backend/web run check",
-      "npm --prefix backend/web run verify:release"
+      "npm --prefix backend/web run verify:release",
+      "NODE_OPTIONS=--max-old-space-size=1536 npm --prefix backend/web run test:unit"
     ]
   },
   "spec-reviewer": {

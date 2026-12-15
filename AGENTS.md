@@ -11,7 +11,23 @@ Self-hosted countertop music streamer. A Python (FastAPI) backend fronts several
 
 ## Commands
 
-TODO: copy the real targets from `.github/workflows/verify.yml`, `backend/Makefile` and `backend/web/package.json` (run, backend tests, lint/format, web tests, Playwright, production build, `verify-release`).
+Run from `backend/` unless noted (web commands run from `backend/web/`; see the scoped `AGENTS.md` files for detail):
+
+| Task | Command |
+| --- | --- |
+| Run (dev server) | `uvicorn app.main:app` |
+| Backend tests | `make test` (`python -m pytest`) |
+| Backend lint/format | `make lint`, `make format-check` |
+| Full backend check | `make check` |
+| Web unit tests | `NODE_OPTIONS=--max-old-space-size=1536 npm run test:unit` |
+| Playwright e2e | `npm run test:e2e` (`test:e2e:production` runs against `dist/`) |
+| Web lint/format | `npm run lint`, `npm run format` |
+| Full web check | `npm run check` |
+| Production build | `npm run build:production` |
+| Release gate | `npm run verify:release` (rebuilds, enforces size budgets, e2e on `dist/`) |
+| Spec index check | `node scripts/spec/check-index.mjs` (from repo root) |
+
+CI (`.github/workflows/verify.yml`) runs `make check`, `npm run check`, and `npm run verify:release` on Python 3.11 / Node 20.
 
 ## Architecture
 
