@@ -30,9 +30,6 @@ jobs:
             echo "Add or update a specs/<NNN-slug>/ directory and its INDEX.md row."
             exit 1
           fi
-        run: |
-          node scripts/spec/check-agents.mjs
-          node scripts/agents/sync.mjs --check   # regenerate in memory, diff against committed .devin/ and .kiro/
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"

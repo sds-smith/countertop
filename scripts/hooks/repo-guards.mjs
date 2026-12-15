@@ -127,5 +127,5 @@ if (js.length) {
 warnings.forEach((w) => console.error(`WARN: ${w}`));
 if (errors.length) {
   errors.forEach((e) => console.error(`BLOCK: ${e}`));
-  process.exit(mode === "kiro" ? 0 : mode === "devin" ? 2 : 1);
+  process.exit(mode === "devin" ? 2 : 1);
 }

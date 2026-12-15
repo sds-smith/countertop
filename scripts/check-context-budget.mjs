@@ -5,7 +5,6 @@ const tok = (f) => Math.ceil(fs.readFileSync(f, "utf8").length / 4);
 const rules = [
   { match: (f) => f === "AGENTS.md", max: 1500 },
   { match: (f) => /^backend\/(web\/)?AGENTS\.md$/.test(f), max: 1200 },
-  { match: (f) => /^\.kiro\/steering\/.*\.md$/.test(f), max: 800 },
   { match: (f) => /^\.agents\/skills\/[^/]+\/SKILL\.md$/.test(f), max: 2000 },
   { match: (f) => f === "specs/INDEX.md", max: 2000 },
 ];

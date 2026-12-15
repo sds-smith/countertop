@@ -59,7 +59,6 @@ TODO: copy the real targets from `.github/workflows/verify.yml`, `backend/Makefi
 
 - Edit `backend/web/dist/`, caches, `package-lock.json` or other generated files; rebuild instead.
 - Change MPD, audio devices, volume or systemd on the host unless the task says so (specs 010, 015).
-- Treat `.kiro/specs/` as a source of truth; it is scratch.
 
 Read only when relevant: `countertop_streamer_build_guide_option_b_soloist.md`, `specs/INDEX.md`.
 
