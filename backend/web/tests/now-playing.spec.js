@@ -2466,7 +2466,7 @@ test("TT-02: detail headers group Play under title on kiosk/landscape and left-t
       "GET /api/spotify/albums": { body: [spotifyAlbum] },
       "GET /api/spotify/playlists": { body: [spotifyPlaylist] },
       "GET /api/spotify/collections/album/a": {
-        body: { ...albumPage, collection: spotifyAlbum },
+        body: { ...playlistPage, collection: spotifyAlbum },
       },
       "GET /api/spotify/collections/playlist/p": {
         body: { ...playlistPage, collection: spotifyPlaylist },
