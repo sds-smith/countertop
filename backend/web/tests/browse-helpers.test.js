@@ -7,6 +7,7 @@ import {
   failCollectionRequest,
   normalizeBrowseItems,
   normalizeHomeRecent,
+  normalizeSpotifySearch,
 } from "../helpers/browse-helpers.js";
 
 const browseItem = {
@@ -105,6 +106,35 @@ test("home recent validates source-matched replay and same-origin artwork", () =
       { source: "airplay", replay: null },
     ],
   );
+});
+
+test("TT-01: normalizeSpotifySearch accepts tracks/albums/playlists with same-origin artwork and rejects malformed payloads", () => {
+  assert.equal(normalizeSpotifySearch(null), null);
+  assert.equal(normalizeSpotifySearch("bad"), null);
+  assert.equal(normalizeSpotifySearch({ tracks: "bad" }), null);
+
+  const validTrack = { ...browseItem, kind: "track", uri: "spotify:track:1" };
+  const validAlbum = { ...browseItem, kind: "album", uri: "spotify:album:1" };
+  const validPlaylist = {
+    ...browseItem,
+    kind: "playlist",
+    uri: "spotify:playlist:1",
+    image: "https://external.example/art.jpg",
+  };
+
+  const result = normalizeSpotifySearch({
+    tracks: [validTrack, { ...validTrack, uri: "" }],
+    albums: [validAlbum],
+    playlists: [validPlaylist],
+    artists: [{ kind: "artist", uri: "spotify:artist:1", name: "Ignored" }],
+  });
+
+  assert.deepEqual(result, {
+    tracks: [validTrack],
+    albums: [validAlbum],
+    playlists: [{ ...validPlaylist, image: null }],
+  });
+  assert.equal("artists" in result, false);
 });
 
 test("home recent rejects malformed records and invalid top-level payloads", () => {

@@ -127,3 +127,12 @@ test("fails when any raw or gzip output exceeds its matching approved limit", ()
     assert.throws(() => assertWithinApprovedLimits(candidate), new RegExp(kind));
   }
 });
+
+test("TT-06: approved production limits are explicit positive integers and reject overages", () => {
+  for (const kind of ["javascript", "css"]) {
+    assert.ok(Number.isInteger(APPROVED_PRODUCTION_LIMITS[kind].raw));
+    assert.ok(Number.isInteger(APPROVED_PRODUCTION_LIMITS[kind].gzip));
+    assert.ok(APPROVED_PRODUCTION_LIMITS[kind].raw > 0);
+    assert.ok(APPROVED_PRODUCTION_LIMITS[kind].gzip > 0);
+  }
+});

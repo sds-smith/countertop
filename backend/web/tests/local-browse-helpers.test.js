@@ -5,6 +5,7 @@ import {
   localCollectionPlayable,
   localPlayPayload,
   normalizeLocalItems,
+  normalizeLocalSearch,
 } from "../helpers/local-browse-helpers.js";
 
 test("normalizes local catalog items without Spotify identifiers", () => {
@@ -70,4 +71,30 @@ test("localCollectionPlayable confirms a playable track only on success", () => 
   assert.equal(localCollectionPlayable({ status: "loading", items: [] }), false);
   assert.equal(localCollectionPlayable({ status: "unavailable", items: [] }), false);
   assert.equal(localCollectionPlayable(null), false);
+});
+
+test("TT-02: normalizeLocalSearch accepts artists/albums/songs with same-origin artwork, ignores playlists, and rejects malformed payloads", () => {
+  assert.equal(normalizeLocalSearch(null), null);
+  assert.equal(normalizeLocalSearch("bad"), null);
+  assert.equal(normalizeLocalSearch({ artists: "bad" }), null);
+
+  const result = normalizeLocalSearch({
+    artists: [{ id: "art-1", kind: "artist", name: "Joni", image: "/art/local/1" }],
+    albums: [{ id: "alb-1", kind: "album", name: "Blue", image: "https://evil/a.png" }],
+    songs: [{ id: "sng-1", kind: "song", name: "River", image: null }],
+    playlists: [{ id: "pl-1", kind: "playlist", name: "Ignored", image: null }],
+  });
+
+  assert.deepEqual(result, {
+    artists: [
+      { id: "art-1", kind: "artist", name: "Joni", subtitle: "", image: "/art/local/1", source: "local" },
+    ],
+    albums: [
+      { id: "alb-1", kind: "album", name: "Blue", subtitle: "", image: null, source: "local" },
+    ],
+    songs: [
+      { id: "sng-1", kind: "song", name: "River", subtitle: "", image: null, source: "local" },
+    ],
+  });
+  assert.equal("playlists" in result, false);
 });

@@ -1311,6 +1311,89 @@ test("premium primary action and control states remain unmistakable", async ({
   ).toBe("0s");
 });
 
+test("TT-07: Spotify and Local Search tabs support keyboard submit, grouped results, retention, and Clear at 800x480", async ({
+  page,
+}) => {
+  const spotifySearchCalls = [];
+  const localSearchCalls = [];
+  await page.route("**/api/spotify/search*", async (route) => {
+    const url = new URL(route.request().url());
+    spotifySearchCalls.push(url.searchParams.get("q"));
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        tracks: [
+          {
+            kind: "track",
+            uri: "spotify:track:search1",
+            name: "So What",
+            subtitle: "Miles Davis",
+            image: null,
+          },
+        ],
+        albums: [
+          {
+            kind: "album",
+            uri: "spotify:album:search1",
+            name: "Kind of Blue",
+            subtitle: "Miles Davis",
+            image: null,
+          },
+        ],
+        playlists: [],
+      }),
+    });
+  });
+  await page.route("**/api/local/search*", async (route) => {
+    const url = new URL(route.request().url());
+    localSearchCalls.push(url.searchParams.get("q"));
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        artists: [{ id: "art-1", kind: "artist", name: "Joni Mitchell", image: null }],
+        albums: [],
+        songs: [{ id: "sng-1", kind: "song", name: "River", subtitle: "Joni Mitchell", image: null }],
+        playlists: [],
+      }),
+    });
+  });
+
+  await openWithMocks(page);
+  const navButtons = page.locator("nav button");
+  await expect(navButtons).toHaveCount(4);
+
+  // Spotify Search tab
+  await page.getByRole("button", { name: "Spotify", exact: true }).click();
+  await page.getByRole("tab", { name: "Search" }).click();
+  const spotifyInput = page.getByRole("searchbox");
+  await spotifyInput.fill("  miles  ");
+  await spotifyInput.press("Enter");
+  await expect(page.getByText("So What")).toBeVisible();
+  await expect(page.getByText("Kind of Blue")).toBeVisible();
+  expect(spotifySearchCalls).toEqual(["miles"]);
+
+  // Local Search tab
+  await page.getByRole("button", { name: "Local", exact: true }).click();
+  await page.getByRole("tab", { name: "Search" }).click();
+  const localInput = page.getByRole("searchbox");
+  await localInput.fill("joni");
+  await localInput.press("Enter");
+  await expect(page.getByText("Joni Mitchell").first()).toBeVisible();
+  await expect(page.getByText("River")).toBeVisible();
+  expect(localSearchCalls).toEqual(["joni"]);
+
+  // Retention on revisit without new request
+  await page.getByRole("button", { name: "Spotify", exact: true }).click();
+  await expect(page.getByText("So What")).toBeVisible();
+  expect(spotifySearchCalls).toEqual(["miles"]);
+
+  // Clear removes results
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByText("So What")).toHaveCount(0);
+});
+
 test("renders initial state, authoritative replacement, progress, and safe fallbacks", async ({
   page,
 }) => {
