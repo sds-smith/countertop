@@ -2493,7 +2493,9 @@ test("TT-02: detail headers group Play under title on kiosk/landscape and left-t
   // Spotify album
   await page.getByRole("button", { name: "Spotify" }).click();
   await page.getByRole("tab", { name: "Albums" }).click();
-  await page.getByRole("button", { name: `Open album ${longName} by Eddie Vedder` }).click();
+  await page
+    .getByRole("button", { name: `Open album ${longName} by Eddie Vedder` })
+    .click();
   for (const vp of viewports) await assertHeaderLayout(vp);
   await page.getByRole("button", { name: "Back" }).click();
 
@@ -2505,7 +2507,9 @@ test("TT-02: detail headers group Play under title on kiosk/landscape and left-t
 
   // Local album
   await page.getByRole("button", { name: "Local" }).click();
-  await page.getByRole("button", { name: `Open album ${longName} by Joni Mitchell` }).click();
+  await page
+    .getByRole("button", { name: `Open album ${longName} by Joni Mitchell` })
+    .click();
   for (const vp of viewports) await assertHeaderLayout(vp);
   await page.getByRole("button", { name: "Back" }).click();
 

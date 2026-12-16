@@ -231,13 +231,17 @@ test("TT-01: spotify detail header places artwork, div.detail-header-copy, and .
     playbackError: "Playback failed on Spotify",
   };
   const tree = renderSpotify(detail);
-  const [header] = findNodes(tree, (v) => v.type === "header" && v.props?.class === "detail-header");
+  const [header] = findNodes(
+    tree,
+    (v) => v.type === "header" && v.props?.class === "detail-header",
+  );
   assert.ok(header, "header.detail-header must render");
 
   const children = directChildren(header);
   assert.equal(children.length, 3, "header.detail-header must have 3 direct children");
   assert.ok(
-    children[0].type === "img" || children[0].props?.class?.includes("detail-art-placeholder"),
+    children[0].type === "img" ||
+      children[0].props?.class?.includes("detail-art-placeholder"),
     "first direct child must be artwork or fallback",
   );
   assert.equal(children[1].type, "div");
@@ -252,7 +256,8 @@ test("TT-01: spotify detail header places artwork, div.detail-header-copy, and .
 
   const [errorNode] = findNodes(
     tree,
-    (v) => v.type === "p" && v.props?.class === "detail-error" && v.props?.role === "alert",
+    (v) =>
+      v.type === "p" && v.props?.class === "detail-error" && v.props?.role === "alert",
   );
   assert.ok(errorNode, "inline playbackError must render p.detail-error[role=alert]");
   assert.equal(textContent(errorNode), "Playback failed on Spotify");
@@ -269,13 +274,17 @@ test("TT-01: local detail header places artwork, div.detail-header-copy, and .co
     },
     { hook: { message: "Local playback unavailable" } },
   );
-  const [header] = findNodes(tree, (v) => v.type === "header" && v.props?.class === "detail-header");
+  const [header] = findNodes(
+    tree,
+    (v) => v.type === "header" && v.props?.class === "detail-header",
+  );
   assert.ok(header, "header.detail-header must render");
 
   const children = directChildren(header);
   assert.equal(children.length, 3, "header.detail-header must have 3 direct children");
   assert.ok(
-    children[0].type === "img" || children[0].props?.class?.includes("detail-art-placeholder"),
+    children[0].type === "img" ||
+      children[0].props?.class?.includes("detail-art-placeholder"),
     "first direct child must be artwork or fallback",
   );
   assert.equal(children[1].type, "div");
@@ -290,7 +299,8 @@ test("TT-01: local detail header places artwork, div.detail-header-copy, and .co
 
   const [errorNode] = findNodes(
     tree,
-    (v) => v.type === "p" && v.props?.class === "detail-error" && v.props?.role === "alert",
+    (v) =>
+      v.type === "p" && v.props?.class === "detail-error" && v.props?.role === "alert",
   );
   assert.ok(errorNode, "inline local.message must render p.detail-error[role=alert]");
   assert.equal(textContent(errorNode), "Local playback unavailable");
