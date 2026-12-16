@@ -6,17 +6,30 @@ import {
   failCollectionRequest,
   normalizeBrowseItems,
   normalizeHomeRecent,
+  normalizeSpotifySearch,
 } from "../helpers/browse-helpers.js";
+import { useSourceSearch } from "./use-source-search.js";
 
 function newCollection() {
   return { ...EMPTY_COLLECTION, items: [] };
 }
+
+const EMPTY_SEARCH_GROUPS = {
+  tracks: [],
+  albums: [],
+  playlists: [],
+};
 
 export function useBrowseCollections({ view, setView }) {
   const [recent, setRecent] = useState(newCollection);
   const [libraryTab, setLibraryTab] = useState("playlists");
   const [libraryPlaylists, setLibraryPlaylists] = useState(newCollection);
   const [albums, setAlbums] = useState(newCollection);
+  const { search, submitSearch, retrySearch, clearSearch } = useSourceSearch({
+    endpoint: "/api/spotify/search",
+    normalize: normalizeSpotifySearch,
+    emptyGroups: EMPTY_SEARCH_GROUPS,
+  });
   const [actionMessage, setActionMessage] = useState("");
   const [queueNotice, setQueueNotice] = useState("");
   const queueTimerRef = useRef(null);
@@ -41,7 +54,8 @@ export function useBrowseCollections({ view, setView }) {
     if (collection.status === "idle") void load(path, setCollection);
   };
 
-  const libraryPath = `/api/spotify/${libraryTab}`;
+  const libraryTabIsCollection = libraryTab === "playlists" || libraryTab === "albums";
+  const libraryPath = libraryTabIsCollection ? `/api/spotify/${libraryTab}` : null;
   const librarySetter = libraryTab === "playlists" ? setLibraryPlaylists : setAlbums;
 
   useEffect(() => {
@@ -52,7 +66,7 @@ export function useBrowseCollections({ view, setView }) {
   }, [view]);
 
   useEffect(() => {
-    if (view !== "library") return;
+    if (view !== "library" || !libraryTabIsCollection) return;
     loadIfIdle(
       libraryTab === "playlists" ? libraryPlaylists : albums,
       libraryPath,
@@ -118,6 +132,10 @@ export function useBrowseCollections({ view, setView }) {
     libraryPlaylists,
     albums,
     retryLibraryCollection: () => load(libraryPath, librarySetter),
+    search,
+    submitSearch,
+    retrySearch,
+    clearSearch,
     actionMessage,
     setActionMessage,
     queueNotice,

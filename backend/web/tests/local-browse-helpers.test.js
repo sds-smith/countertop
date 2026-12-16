@@ -87,13 +87,38 @@ test("TT-02: normalizeLocalSearch accepts artists/albums/songs with same-origin 
 
   assert.deepEqual(result, {
     artists: [
-      { id: "art-1", kind: "artist", name: "Joni", subtitle: "", image: "/art/local/1", source: "local" },
+      {
+        id: "art-1",
+        kind: "artist",
+        name: "Joni",
+        subtitle: "",
+        image: "/art/local/1",
+        source: "local",
+      },
     ],
     albums: [
-      { id: "alb-1", kind: "album", name: "Blue", subtitle: "", image: null, source: "local" },
+      {
+        id: "alb-1",
+        kind: "album",
+        name: "Blue",
+        subtitle: "",
+        image: null,
+        source: "local",
+      },
     ],
     songs: [
-      { id: "sng-1", kind: "song", name: "River", subtitle: "", image: null, source: "local" },
+      {
+        id: "sng-1",
+        kind: "song",
+        name: "River",
+        subtitle: "",
+        image: null,
+        source: "local",
+        artist: "Unknown artist",
+        album: "",
+        duration_ms: null,
+        available: true,
+      },
     ],
   });
   assert.equal("playlists" in result, false);

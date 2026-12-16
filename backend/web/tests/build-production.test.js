@@ -200,7 +200,7 @@ test("production bundle exposes only the reduced browse navigation", async () =>
     javascript,
     /\[\["home","Home"\],\["now-playing","Now Playing"\],\["library","Spotify"\],\["local","Local"\]\]/,
   );
-  assert.doesNotMatch(javascript, /\/api\/spotify\/search/);
-  assert.doesNotMatch(javascript, /\/api\/local\/search/);
-  assert.doesNotMatch(javascript, /Search local|Search music/);
+  assert.match(javascript, /\/api\/spotify\/search/);
+  assert.match(javascript, /\/api\/local\/search/);
+  assert.match(javascript, /"Search"/);
 });

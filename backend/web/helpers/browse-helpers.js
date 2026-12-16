@@ -120,6 +120,22 @@ export function normalizeBrowseItems(value) {
     }));
 }
 
+export function normalizeSpotifySearch(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const groups = {};
+  for (const [key, kind] of [
+    ["tracks", "track"],
+    ["albums", "album"],
+    ["playlists", "playlist"],
+  ]) {
+    if (value[key] !== undefined && !Array.isArray(value[key])) return null;
+    const items = normalizeBrowseItems(Array.isArray(value[key]) ? value[key] : []);
+    if (items === null) return null;
+    groups[key] = items.filter((item) => item.kind === kind);
+  }
+  return groups;
+}
+
 export function beginCollectionRequest(collection, request) {
   return {
     status: "loading",

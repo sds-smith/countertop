@@ -6,13 +6,16 @@ import { gzipSync } from "node:zlib";
 
 import { buildProduction, validateProductionAssets } from "./build-production.mjs";
 
-// Checked-in approved production limits (PAR-002 / FR-008). These are
-// release policy, not values recalculated from development sources or from
-// the build under test. Raising either limit requires an explicit,
-// source-controlled change to this file.
+// Checked-in approved production limits (FR-017). These are release policy,
+// not values recalculated from development sources or from the build under
+// test. Spec 019 measured 46,738/15,884 JS and 18,681/4,661 CSS raw/gzip bytes
+// after adding source-scoped Search tabs; limits include small headroom over
+// those measurements. Previous limits: 42,046/14,779 JS and 18,534/4,703 CSS.
+// Raising either limit requires an explicit, source-controlled change to this
+// file.
 export const APPROVED_PRODUCTION_LIMITS = {
-  javascript: { raw: 42046, gzip: 14779 },
-  css: { raw: 18534, gzip: 4703 },
+  javascript: { raw: 47750, gzip: 16300 },
+  css: { raw: 18900, gzip: 4800 },
 };
 
 function measure(content) {

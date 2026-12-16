@@ -56,6 +56,7 @@ _Rechecked against the finished design before deriving tasks._
 | `backend/web/app.js` | modify | FR-001, FR-002, FR-007, FR-008, FR-018 |
 | `backend/web/hooks/use-browse-collections.js` | modify | FR-003–005, FR-007, FR-009–014 |
 | `backend/web/hooks/use-local-browse.js` | modify | FR-003, FR-004, FR-006, FR-008–014, FR-016 |
+| `backend/web/hooks/use-source-search.js` | new | FR-003, FR-004, FR-009–014; shared search state/I/O extracted from both source hooks |
 | `backend/web/helpers/browse-helpers.js` | modify | FR-005, FR-009, FR-014 |
 | `backend/web/helpers/local-browse-helpers.js` | modify | FR-006, FR-009, FR-014, FR-016 |
 | `backend/web/views/library-view.js` | modify | FR-001, FR-003–015 |
@@ -67,6 +68,7 @@ _Rechecked against the finished design before deriving tasks._
 | `backend/web/tests/use-browse-collections.test.js` | new | FR-003–005, FR-007, FR-009–014 |
 | `backend/web/tests/use-local-browse.test.js` | new | FR-003, FR-004, FR-006, FR-008–014, FR-016 |
 | `backend/web/tests/verify-release.test.js` | modify | FR-017 |
+| `backend/web/tests/build-production.test.js` | modify | FR-002, FR-017; reverses spec 011 search-absence assertions to the new Search-tab contract |
 | `backend/web/tests/now-playing.spec.js` | modify | FR-001–018 |
 | `specs/019-add-source-search-tabs/contracts/frontend-search-tabs.md` | new | FR-001–018; frontend UI contract, unchanged endpoint usage, and FR-017 post-implementation budget revision record |
 

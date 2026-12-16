@@ -48,6 +48,20 @@ export function normalizeLocalItems(value) {
   return items.every(Boolean) ? items : null;
 }
 
+export function normalizeLocalSearch(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const groups = {};
+  for (const key of ["artists", "albums", "songs"]) {
+    if (value[key] !== undefined && !Array.isArray(value[key])) return null;
+    const items = normalizeLocalItems({
+      items: Array.isArray(value[key]) ? value[key] : [],
+    });
+    if (items === null) return null;
+    groups[key] = items.map((item) => ({ ...item, subtitle: item.subtitle ?? "" }));
+  }
+  return groups;
+}
+
 export function normalizeLocalCollection(value) {
   if (!value || typeof value !== "object") return null;
   const collection = normalizeItem(value.collection);

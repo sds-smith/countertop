@@ -1314,6 +1314,8 @@ test("premium primary action and control states remain unmistakable", async ({
 test("TT-07: Spotify and Local Search tabs support keyboard submit, grouped results, retention, and Clear at 800x480", async ({
   page,
 }) => {
+  await openWithMocks(page);
+
   const spotifySearchCalls = [];
   const localSearchCalls = [];
   await page.route("**/api/spotify/search*", async (route) => {
@@ -1354,13 +1356,20 @@ test("TT-07: Spotify and Local Search tabs support keyboard submit, grouped resu
       body: JSON.stringify({
         artists: [{ id: "art-1", kind: "artist", name: "Joni Mitchell", image: null }],
         albums: [],
-        songs: [{ id: "sng-1", kind: "song", name: "River", subtitle: "Joni Mitchell", image: null }],
+        songs: [
+          {
+            id: "sng-1",
+            kind: "song",
+            name: "River",
+            subtitle: "Joni Mitchell",
+            image: null,
+          },
+        ],
         playlists: [],
       }),
     });
   });
 
-  await openWithMocks(page);
   const navButtons = page.locator("nav button");
   await expect(navButtons).toHaveCount(4);
 

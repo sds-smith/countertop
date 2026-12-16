@@ -110,7 +110,15 @@ test("TT-03: Spotify search trims, prompts on whitespace, handles loading/empty/
   pending[0].resolve({
     ok: true,
     json: async () => ({
-      tracks: [{ kind: "track", uri: "spotify:track:old", name: "Old", subtitle: "A", image: null }],
+      tracks: [
+        {
+          kind: "track",
+          uri: "spotify:track:old",
+          name: "Old",
+          subtitle: "A",
+          image: null,
+        },
+      ],
       albums: [],
       playlists: [],
     }),
@@ -131,7 +139,11 @@ test("TT-03: Spotify search trims, prompts on whitespace, handles loading/empty/
   // Unavailable + Retry
   hook.get().submitSearch("miles");
   await flush();
-  pending[2].resolve({ ok: false, status: 502, json: async () => ({ detail: "secret" }) });
+  pending[2].resolve({
+    ok: false,
+    status: 502,
+    json: async () => ({ detail: "secret" }),
+  });
   await flush();
   assert.equal(hook.get().search.status, "unavailable");
 
@@ -141,7 +153,15 @@ test("TT-03: Spotify search trims, prompts on whitespace, handles loading/empty/
   pending[3].resolve({
     ok: true,
     json: async () => ({
-      tracks: [{ kind: "track", uri: "spotify:track:1", name: "So What", subtitle: "Miles", image: null }],
+      tracks: [
+        {
+          kind: "track",
+          uri: "spotify:track:1",
+          name: "So What",
+          subtitle: "Miles",
+          image: null,
+        },
+      ],
       albums: [],
       playlists: [],
     }),

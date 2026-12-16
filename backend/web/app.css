@@ -484,6 +484,35 @@ button:disabled {
   padding-inline: 1rem;
 }
 
+.search-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-bottom: 0.75rem;
+}
+
+.search-input {
+  flex: 1 1 220px;
+  min-height: 48px;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.035);
+  font: inherit;
+}
+
+.search-submit,
+.search-clear {
+  min-height: 48px;
+  padding-inline: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.035);
+  font-weight: 800;
+}
+
 .action-message,
 .queue-notice {
   position: sticky;

@@ -90,7 +90,8 @@ function App() {
         onSelectSource: setView,
         localAvailable: conn.localAvailability === "available",
       }),
-    view === "library" && libraryView(browseProps),
+    view === "library" &&
+      libraryView({ ...browseProps, queueNotice: browse.queueNotice }),
     view === "local" && local.screen !== "detail" && localLibraryView(local),
     view === "local" && local.screen === "detail" && localCollectionDetailView(local),
     view === "detail" &&

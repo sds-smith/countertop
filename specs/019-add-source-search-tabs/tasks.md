@@ -33,27 +33,27 @@ Create the planned hook and view unit-test modules using the existing Node test 
 
 ### Shared search state and normalization
 
-- [ ] T001 [P] Add source-specific grouped search normalizers (`backend/web/helpers/browse-helpers.js`, `backend/web/helpers/local-browse-helpers.js`) - satisfies FR-005, FR-006, FR-009, FR-014, FR-016; makes TT-01, TT-02 pass
+- [x] T001 [P] Add source-specific grouped search normalizers (`backend/web/helpers/browse-helpers.js`, `backend/web/helpers/local-browse-helpers.js`) - satisfies FR-005, FR-006, FR-009, FR-014, FR-016; makes TT-01, TT-02 pass
 
 ### US1 — Search Spotify from its source view
 
-- [ ] T003 [US1] Add retained Spotify search state and submit/retry/Clear I/O callbacks, guarded against stale completions (`backend/web/hooks/use-browse-collections.js`) - satisfies FR-003–005, FR-009–014; depends on T001; makes TT-03 pass
+- [x] T003 [US1] Add retained Spotify search state and submit/retry/Clear I/O callbacks, guarded against stale completions (`backend/web/hooks/use-browse-collections.js`) - satisfies FR-003–005, FR-009–014; depends on T001; makes TT-03 pass
 
-- [ ] T004 [US1] Render the Spotify Search tab, physical-keyboard submitted form, status states, grouped existing card actions, and Clear/Retry controls through view props (`backend/web/views/library-view.js`) - satisfies FR-001, FR-003–FR-015; depends on T003; makes TT-05 pass
+- [x] T004 [US1] Render the Spotify Search tab, physical-keyboard submitted form, status states, grouped existing card actions, and Clear/Retry controls through view props (`backend/web/views/library-view.js`) - satisfies FR-001, FR-003–FR-015; depends on T003; makes TT-05 pass
 
 ### US2 — Search Local from its source view
 
-- [ ] T005 [US2] Add retained Local search state and submit/retry/Clear I/O callbacks, guarded against stale completions, while preserving existing local browse/detail/play behavior (`backend/web/hooks/use-local-browse.js`) - satisfies FR-003, FR-004, FR-006, FR-008–014, FR-016; depends on T001; makes TT-04 pass
+- [x] T005 [US2] Add retained Local search state and submit/retry/Clear I/O callbacks, guarded against stale completions, while preserving existing local browse/detail/play behavior (`backend/web/hooks/use-local-browse.js`) - satisfies FR-003, FR-004, FR-006, FR-008–014, FR-016; depends on T001; makes TT-04 pass
 
-- [ ] T006 [US2] Render the Local Search tab and grouped artists/albums/songs using existing artist-detail, collection-detail, and track-play callbacks (`backend/web/views/library-view.js`) - satisfies FR-001, FR-003–FR-015; depends on T005; makes TT-05 pass
+- [x] T006 [US2] Render the Local Search tab and grouped artists/albums/songs using existing artist-detail, collection-detail, and track-play callbacks (`backend/web/views/library-view.js`) - satisfies FR-001, FR-003–FR-015; depends on T005; makes TT-05 pass
 
 ### Composition, kiosk presentation, and release policy
 
-- [ ] T007 Wire both extended hook interfaces through the app composer without adding a primary destination or altering non-search routing (`backend/web/app.js`) - satisfies FR-001, FR-002, FR-007, FR-008, FR-011, FR-018; depends on T003, T005; makes TT-07 pass
+- [x] T007 Wire both extended hook interfaces through the app composer without adding a primary destination or altering non-search routing (`backend/web/app.js`) - satisfies FR-001, FR-002, FR-007, FR-008, FR-011, FR-018; depends on T003, T005; makes TT-07 pass
 
-- [ ] T008 Add responsive search-control/result styling with visible keyboard focus and touch-usable targets at 800x480 (`backend/web/app.css`) - satisfies FR-009, FR-015, FR-018; depends on T004, T006; makes TT-05, TT-07 pass
+- [x] T008 Add responsive search-control/result styling with visible keyboard focus and touch-usable targets at 800x480 (`backend/web/app.css`) - satisfies FR-009, FR-015, FR-018; depends on T004, T006; makes TT-05, TT-07 pass
 
-- [ ] T010 Measure rebuilt production JS/CSS, document small headroom in the release policy, and replace explicit limits with measured approved values (`backend/web/scripts/verify-release.mjs`) - satisfies FR-017; depends on T004, T006, T007, T008; makes TT-06, TT-07 pass
+- [x] T010 Measure rebuilt production JS/CSS, document small headroom in the release policy, and replace explicit limits with measured approved values (`backend/web/scripts/verify-release.mjs`) - satisfies FR-017; depends on T004, T006, T007, T008; makes TT-06, TT-07 pass
 
 ## Completion checks
 

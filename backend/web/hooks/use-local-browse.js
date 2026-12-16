@@ -4,9 +4,12 @@ import {
   localPlayPayload,
   normalizeLocalCollection,
   normalizeLocalItems,
+  normalizeLocalSearch,
 } from "../helpers/local-browse-helpers.js";
+import { useSourceSearch } from "./use-source-search.js";
 
 const emptyCollection = () => ({ status: "idle", items: [] });
+const EMPTY_SEARCH_GROUPS = { artists: [], albums: [], songs: [] };
 
 async function localItems(path) {
   const response = await fetch(path);
@@ -22,6 +25,11 @@ export function useLocalBrowse({ view, setView }) {
   });
   const [screen, setScreen] = useState("library");
   const [detail, setDetail] = useState({ status: "idle", items: [] });
+  const { search, submitSearch, retrySearch, clearSearch } = useSourceSearch({
+    endpoint: "/api/local/search",
+    normalize: normalizeLocalSearch,
+    emptyGroups: EMPTY_SEARCH_GROUPS,
+  });
   const [message, setMessage] = useState("");
   const [playPending, setPlayPending] = useState(false);
   const playPendingRef = useRef(false);
@@ -50,7 +58,7 @@ export function useLocalBrowse({ view, setView }) {
     if (
       view === "local" &&
       screen === "library" &&
-      collections[category].status === "idle"
+      collections[category]?.status === "idle"
     ) {
       void loadCategory();
     }
@@ -121,5 +129,9 @@ export function useLocalBrowse({ view, setView }) {
     play,
     playPending,
     message,
+    search,
+    submitSearch,
+    retrySearch,
+    clearSearch,
   };
 }

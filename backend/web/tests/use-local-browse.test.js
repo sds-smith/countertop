@@ -71,9 +71,10 @@ test("TT-04: Local search trims, prompts on whitespace, handles loading/empty/un
   const calls = [];
   const pending = [];
   globalThis.fetch = (url) => {
-    calls.push(String(url));
+    const urlStr = String(url);
+    calls.push(urlStr);
     return new Promise((resolve, reject) => {
-      pending.push({ resolve, reject });
+      pending.push({ url: urlStr, resolve, reject });
     });
   };
   t.after(() => {
@@ -88,26 +89,31 @@ test("TT-04: Local search trims, prompts on whitespace, handles loading/empty/un
   // Whitespace-only submit: no fetch, sets prompt
   hook.get().submitSearch("   ");
   await flush();
-  assert.equal(calls.length, 0);
+  assert.equal(calls.filter((u) => u.startsWith("/api/local/search")).length, 0);
   assert.ok(hook.get().search.prompt.length > 0);
   assert.equal(hook.get().search.status, "idle");
 
   // Valid submit: trims and fetches
   hook.get().submitSearch("  joni  ");
   await flush();
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0], "/api/local/search?q=joni");
+  const searchCalls = calls.filter((u) => u.startsWith("/api/local/search"));
+  assert.equal(searchCalls.length, 1);
+  assert.equal(searchCalls[0], "/api/local/search?q=joni");
   assert.equal(hook.get().search.status, "loading");
   assert.equal(hook.get().search.query, "joni");
 
   // Stale response test: submit a second query before first resolves
   hook.get().submitSearch("blue");
   await flush();
-  assert.equal(calls.length, 2);
-  assert.equal(calls[1], "/api/local/search?q=blue");
+  const nextSearchCalls = calls.filter((u) => u.startsWith("/api/local/search"));
+  assert.equal(nextSearchCalls.length, 2);
+  assert.equal(nextSearchCalls[1], "/api/local/search?q=blue");
+
+  const searchPending = () =>
+    pending.filter((p) => p.url.startsWith("/api/local/search"));
 
   // Resolve first (stale) request -> must not overwrite "blue"
-  pending[0].resolve({
+  searchPending()[0].resolve({
     ok: true,
     json: async () => ({
       artists: [{ id: "art-old", kind: "artist", name: "Old", image: null }],
@@ -120,7 +126,7 @@ test("TT-04: Local search trims, prompts on whitespace, handles loading/empty/un
   assert.equal(hook.get().search.status, "loading");
 
   // Resolve second request with empty groups -> success with empty groups
-  pending[1].resolve({
+  searchPending()[1].resolve({
     ok: true,
     json: async () => ({ artists: [], albums: [], songs: [], playlists: [] }),
   });
@@ -131,19 +137,25 @@ test("TT-04: Local search trims, prompts on whitespace, handles loading/empty/un
   // Unavailable + Retry
   hook.get().submitSearch("river");
   await flush();
-  pending[2].resolve({ ok: false, status: 503, json: async () => ({ detail: "internal" }) });
+  searchPending()[2].resolve({
+    ok: false,
+    status: 503,
+    json: async () => ({ detail: "internal" }),
+  });
   await flush();
   assert.equal(hook.get().search.status, "unavailable");
 
   hook.get().retrySearch();
   await flush();
-  assert.equal(calls[3], "/api/local/search?q=river");
-  pending[3].resolve({
+  assert.equal(searchPending()[3].url, "/api/local/search?q=river");
+  searchPending()[3].resolve({
     ok: true,
     json: async () => ({
       artists: [],
       albums: [],
-      songs: [{ id: "sng-1", kind: "song", name: "River", subtitle: "Joni", image: null }],
+      songs: [
+        { id: "sng-1", kind: "song", name: "River", subtitle: "Joni", image: null },
+      ],
     }),
   });
   await flush();
