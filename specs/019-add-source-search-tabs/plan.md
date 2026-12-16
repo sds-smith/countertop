@@ -68,6 +68,7 @@ _Rechecked against the finished design before deriving tasks._
 | `backend/web/tests/use-local-browse.test.js` | new | FR-003, FR-004, FR-006, FR-008–014, FR-016 |
 | `backend/web/tests/verify-release.test.js` | modify | FR-017 |
 | `backend/web/tests/now-playing.spec.js` | modify | FR-001–018 |
+| `specs/019-add-source-search-tabs/contracts/frontend-search-tabs.md` | new | FR-001–018; frontend UI contract, unchanged endpoint usage, and FR-017 post-implementation budget revision record |
 
 ## Data model
 
@@ -84,7 +85,15 @@ Submit trims its candidate. An empty candidate sets `prompt` without fetch or re
 
 ## Contracts
 
-No HTTP, WebSocket, backend, or external-provider contract changes. The existing search routes remain authoritative:
+`contracts/frontend-search-tabs.md` defines the Search-tab UI contract:
+source-local tabs and unchanged primary navigation; submit-only trimmed
+physical-keyboard forms; prompt/loading/empty/unavailable/Retry/Clear states;
+source-scoped session retention; grouped result and existing-card actions;
+same-origin artwork; hook-only I/O; and the FR-017 post-implementation
+measured release-policy revision.
+
+No HTTP, WebSocket, backend, or external-provider contract changes are planned.
+The contract references the unchanged existing routes:
 
 - Spotify: `GET /api/spotify/search?q={trimmedQuery}` returns normalized categories `tracks`, `albums`, and `playlists` per `specs/003-library-view-and-browse/contracts/frontend-api.md`.
 - Local: `GET /api/local/search?q={trimmedQuery}` returns `artists`, `albums`, `songs`, and unused `playlists` per `specs/008-mpd-navidrome-playback/contracts/ui-rendering.md`.

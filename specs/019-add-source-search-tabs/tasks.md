@@ -27,6 +27,10 @@ Create the planned hook and view unit-test modules using the existing Node test 
 
 ## Tasks
 
+### Interfaces and contracts
+
+- [ ] T000 [P] Publish the frontend Search-tab contract, including unchanged Spotify/Local endpoint usage and the FR-017 measurement follow-up (`specs/019-add-source-search-tabs/contracts/frontend-search-tabs.md`) - satisfies FR-001–018; makes TT-01–TT-07 pass
+
 ### Shared search state and normalization
 
 - [ ] T001 [P] Add source-specific grouped search normalizers (`backend/web/helpers/browse-helpers.js`, `backend/web/helpers/local-browse-helpers.js`) - satisfies FR-005, FR-006, FR-009, FR-014, FR-016; makes TT-01, TT-02 pass
