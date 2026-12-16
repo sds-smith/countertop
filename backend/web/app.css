@@ -521,13 +521,15 @@ button:disabled {
 .detail-header {
   display: grid;
   grid-template-columns: clamp(112px, 22vw, 190px) minmax(0, 1fr);
+  grid-template-rows: auto auto;
   gap: clamp(0.8rem, 3vw, 1.5rem);
-  align-items: end;
+  align-items: start;
   margin: 0.8rem 0 1rem;
 }
 
 .detail-header img,
 .detail-art-placeholder {
+  grid-row: 1 / span 2;
   display: grid;
   aspect-ratio: 1;
   width: 100%;
@@ -540,6 +542,14 @@ button:disabled {
     linear-gradient(145deg, var(--accent-deep), #10243c);
   box-shadow: var(--shadow);
   font-weight: 800;
+}
+
+.detail-header-copy {
+  min-width: 0;
+}
+
+.detail-header .collection-play {
+  justify-self: start;
 }
 
 .detail-header h1 {
@@ -1087,8 +1097,14 @@ button:disabled {
   }
 
   .detail-header {
-    grid-template-columns: 92px minmax(0, 1fr);
+    grid-template-columns: 92px minmax(0, 1fr) auto;
+    grid-template-rows: auto;
     align-items: center;
+  }
+
+  .detail-header img,
+  .detail-art-placeholder {
+    grid-row: auto;
   }
 
   .detail-header h1 {

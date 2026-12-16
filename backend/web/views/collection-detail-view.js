@@ -83,7 +83,7 @@ export function collectionDetailView(
             ),
         h(
           "div",
-          null,
+          { class: "detail-header-copy" },
           h("p", { class: "eyebrow" }, collection.kind),
           h("h1", null, collection.name),
           h(
@@ -177,7 +177,7 @@ export function localCollectionDetailView(local) {
           : h("div", { class: "detail-art-placeholder" }, "No art"),
         h(
           "div",
-          null,
+          { class: "detail-header-copy" },
           h("p", { class: "eyebrow" }, collection.kind),
           h("h1", null, collection.name),
         ),

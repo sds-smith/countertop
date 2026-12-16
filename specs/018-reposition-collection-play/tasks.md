@@ -24,12 +24,12 @@ none. Existing Node unit-test rendering and Playwright `openWithMocks` infrastru
 
 ### Header presentation
 
-- [ ] T001 [US1] [US2] Add `.detail-header-copy` to the existing title/copy `<div>` in both `collectionDetailView` and `localCollectionDetailView`; retain artwork/fallback, copy wrapper, and the existing `collectionPlayButton` as the three direct `.detail-header` children in that order. Do not change public function signatures, button attributes, disabled expressions, callbacks, error markup, source order, or loading/unavailable branches. Confirm the changed view file has no `fetch`, `WebSocket`, `setTimeout`, or `setInterval` outside the relevant `collectionDetailView` and `localCollectionDetailView` symbols. (`backend/web/views/collection-detail-view.js`) - satisfies FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-008; makes TT-01, TT-02 pass
-- [ ] T002 [US1] [US2] Update only detail-header and `.detail-header-copy` layout rules: at desktop and landscape widths make artwork span the left grid column and place the copy wrapper above its sibling Play button in the right column; at the existing narrow portrait media query use direct art/copy/Play columns. Preserve the existing touch target and add no rules for browse cards or library views. (`backend/web/app.css`) - satisfies FR-001, FR-002, FR-003, FR-006, FR-008; depends on T001; makes TT-02 pass
+- [x] T001 [US1] [US2] Add `.detail-header-copy` to the existing title/copy `<div>` in both `collectionDetailView` and `localCollectionDetailView`; retain artwork/fallback, copy wrapper, and the existing `collectionPlayButton` as the three direct `.detail-header` children in that order. Do not change public function signatures, button attributes, disabled expressions, callbacks, error markup, source order, or loading/unavailable branches. Confirm the changed view file has no `fetch`, `WebSocket`, `setTimeout`, or `setInterval` outside the relevant `collectionDetailView` and `localCollectionDetailView` symbols. (`backend/web/views/collection-detail-view.js`) - satisfies FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-008; makes TT-01, TT-02 pass
+- [x] T002 [US1] [US2] Update only detail-header and `.detail-header-copy` layout rules: at desktop and landscape widths make artwork span the left grid column and place the copy wrapper above its sibling Play button in the right column; at the existing narrow portrait media query use direct art/copy/Play columns. Preserve the existing touch target and add no rules for browse cards or library views. (`backend/web/app.css`) - satisfies FR-001, FR-002, FR-003, FR-006, FR-008; depends on T001; makes TT-02 pass
 
 ### Focused verification
 
-- [ ] T003 [US1] [US2] Run `NODE_OPTIONS=--max-old-space-size=1536 npm run check` and `NODE_OPTIONS=--max-old-space-size=1536 npm run verify:release` from `backend/web/`; report the JavaScript and CSS raw/gzip results against the unchanged limits, confirm the production Playwright run exercises TT-02, and confirm the changed frontend view and stylesheet files are limited to the Spotify and Local detail-header surface (with no generated `dist/` file in the implementation diff). (`specs/018-reposition-collection-play/tasks.md`) - satisfies FR-007, FR-008, FR-009; depends on T001, T002; makes TT-01, TT-02 pass
+- [x] T003 [US1] [US2] Run `NODE_OPTIONS=--max-old-space-size=1536 npm run check` and `NODE_OPTIONS=--max-old-space-size=1536 npm run verify:release` from `backend/web/`; report the JavaScript and CSS raw/gzip results against the unchanged limits, confirm the production Playwright run exercises TT-02, and confirm the changed frontend view and stylesheet files are limited to the Spotify and Local detail-header surface (with no generated `dist/` file in the implementation diff). (`specs/018-reposition-collection-play/tasks.md`) - satisfies FR-007, FR-008, FR-009; depends on T001, T002; makes TT-01, TT-02 pass
 
 ## Completion checks
 
@@ -40,3 +40,12 @@ none. Existing Node unit-test rendering and Playwright `openWithMocks` infrastru
 | SC-003 | TT-01 preserves accessible names, disabled/pending properties, callbacks, and inline error nodes; TT-02 exercises existing collection-play success/failure journeys. |
 | SC-004 | TT-01 and TT-02 both pass through the documented unit/browser suites. |
 | SC-005 | T003 records a passing `verify:release` result with raw/gzip outputs at or below the unchanged approved limits. |
+
+## Verification record
+
+| Command | Result |
+| :------ | :----- |
+| `NODE_OPTIONS=--max-old-space-size=1536 npm run check` | pass: unit suite, source Playwright suite (TT-02 included), lint, and format checks passed. |
+| `NODE_OPTIONS=--max-old-space-size=1536 npm run verify:release` | pass: JavaScript 42,004 raw / 14,757 gzip (limits 42,046 / 14,779); CSS 18,241 raw / 4,586 gzip (limits 18,534 / 4,703); production Playwright suite passed 49 tests including TT-02. |
+
+The implementation diff contains only the Spotify/Local detail-header view and stylesheet changes plus this task record and the spec index; it contains no generated `backend/web/dist/` files.
