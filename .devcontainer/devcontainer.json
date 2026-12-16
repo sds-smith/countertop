@@ -39,7 +39,7 @@
     "source=/mnt/storage/projects/spec-driven-agent-dlc-devin,target=/opt/spec-driven-agent-dlc-devin,type=bind,readonly"
   ],
   "postCreateCommand": {
-    "project": "set -e; (cd backend && uv pip install -e '.[dev]'); (cd backend/web && npm ci && npx playwright install --with-deps chromium)",
+    "project": "bash -c '. \"$HOME/.nvm/nvm.sh\" && set -e && (cd backend && uv pip install -e \".[dev]\") && (cd backend/web && npm ci && npx playwright install --with-deps chromium)'",
     "devin-kit": "bash -c '. \"$HOME/.nvm/nvm.sh\" && node /opt/spec-driven-agent-dlc-devin/scripts/install.mjs --apply'"
   },
   "remoteEnv": {
