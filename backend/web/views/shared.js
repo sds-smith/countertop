@@ -1,14 +1,8 @@
 import { h } from "preact";
 import { SOURCE_LABELS } from "../helpers/playback-helpers.js";
 
-export function pageHeader(title, description) {
-  return h(
-    "header",
-    { class: "page-header" },
-    h("p", { class: "eyebrow" }, "Countertop collection"),
-    h("h1", null, title),
-    h("p", null, description),
-  );
+export function pageHeader(title) {
+  return h("header", { class: "page-header" }, h("h1", null, title));
 }
 
 export function statePanel(message, actionLabel, action) {

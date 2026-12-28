@@ -191,15 +191,7 @@ button:disabled {
 }
 
 .page-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.7fr);
-  align-items: end;
-  gap: 0 2rem;
   margin-bottom: 1.2rem;
-}
-
-.page-header .eyebrow {
-  grid-column: 1 / -1;
 }
 
 .page-header h1 {
@@ -209,11 +201,6 @@ button:disabled {
   font-weight: 720;
   letter-spacing: -0.055em;
   line-height: 0.95;
-}
-
-.page-header > p:last-child {
-  margin: 0;
-  color: var(--muted);
 }
 
 .home-sections {
@@ -1091,11 +1078,6 @@ button:disabled {
 
   .browse-view {
     padding: 1rem 0.75rem;
-  }
-
-  .page-header {
-    grid-template-columns: 1fr;
-    gap: 0.5rem;
   }
 
   .home-sections {

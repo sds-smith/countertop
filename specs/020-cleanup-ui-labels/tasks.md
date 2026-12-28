@@ -27,16 +27,16 @@ none. Existing Node unit and Playwright mock infrastructure covers this presenta
 
 ### Shared header interface and styling
 
-- [ ] T001 [US1] Simplify `pageHeader` to its title-only `pageHeader(title)` interface; remove unused eyebrow/description markup and header grid/eyebrow/paragraph CSS while retaining title/header spacing, and preserve the static presentation/no-I/O constraint. (`backend/web/views/shared.js`, `backend/web/app.css`) - satisfies FR-001, FR-008, FR-009; makes TT-01, TT-04, TT-05 pass
+- [x] T001 [US1] Simplify `pageHeader` to its title-only `pageHeader(title)` interface; remove unused eyebrow/description markup and header grid/eyebrow/paragraph CSS while retaining title/header spacing, and preserve the static presentation/no-I/O constraint. (`backend/web/views/shared.js`, `backend/web/app.css`) - satisfies FR-001, FR-008, FR-009; makes TT-01, TT-04, TT-05 pass
 
 ### Home and source-library surfaces
 
-- [ ] T002 [P] [US1] Remove the obsolete Home description argument while preserving all Home content and callbacks, including the existing role/ARIA names, labels, classes, test IDs, navigation semantics, and DOM behavior required by FR-007. (`backend/web/views/home-view.js`) - satisfies FR-002, FR-006–008; makes TT-03, TT-04, TT-05 pass
-- [ ] T003 [US1] Update Spotify and Local page-header callers for the title-only interface; use `Spotify Library` for Spotify browse while retaining `Search Spotify`, Local titles, artist title derivation, tabs, callbacks, and the existing role/ARIA names, labels, classes, test IDs, navigation semantics, and DOM behavior required by FR-007. (`backend/web/views/library-view.js`) - satisfies FR-003–008; depends on T001; makes TT-02, TT-03, TT-04, TT-05 pass
+- [x] T002 [P] [US1] Remove the obsolete Home description argument while preserving all Home content and callbacks, including the existing role/ARIA names, labels, classes, test IDs, navigation semantics, and DOM behavior required by FR-007. (`backend/web/views/home-view.js`) - satisfies FR-002, FR-006–008; makes TT-03, TT-04, TT-05 pass
+- [x] T003 [US1] Update Spotify and Local page-header callers for the title-only interface; use `Spotify Library` for Spotify browse while retaining `Search Spotify`, Local titles, artist title derivation, tabs, callbacks, and the existing role/ARIA names, labels, classes, test IDs, navigation semantics, and DOM behavior required by FR-007. (`backend/web/views/library-view.js`) - satisfies FR-003–008; depends on T001; makes TT-02, TT-03, TT-04, TT-05 pass
 
 ### Release verification
 
-- [ ] T004 [US1] Run `NODE_OPTIONS=--max-old-space-size=1536 npm run check`, `NODE_OPTIONS=--max-old-space-size=1536 npm run test:e2e`, and `NODE_OPTIONS=--max-old-space-size=1536 npm run verify:release`; report raw/gzip output and deltas against the specified baseline without changing release budgets. - satisfies FR-010, FR-011; depends on T001–T003; makes TT-05 pass
+- [x] T004 [US1] Run `NODE_OPTIONS=--max-old-space-size=1536 npm run check`, `NODE_OPTIONS=--max-old-space-size=1536 npm run test:e2e`, and `NODE_OPTIONS=--max-old-space-size=1536 npm run verify:release`; report raw/gzip output and deltas against the specified baseline without changing release budgets. - satisfies FR-010, FR-011; depends on T001–T003; makes TT-05 pass
 
 ## Completion checks
 

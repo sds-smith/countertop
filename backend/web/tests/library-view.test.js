@@ -127,7 +127,10 @@ const REMOVED_COPY = [
 ];
 
 function assertHeaderTitleOnly(vnode, expectedTitle) {
-  const headers = findNodes(vnode, (n) => n.type === "header" && n.props?.class === "page-header");
+  const headers = findNodes(
+    vnode,
+    (n) => n.type === "header" && n.props?.class === "page-header",
+  );
   assert.equal(headers.length, 1);
   const children = Array.isArray(headers[0].props.children)
     ? headers[0].props.children.filter(Boolean)
@@ -137,7 +140,11 @@ function assertHeaderTitleOnly(vnode, expectedTitle) {
   assert.equal(textContent(children[0]), expectedTitle);
   const fullText = textContent(vnode);
   for (const phrase of REMOVED_COPY) {
-    assert.equal(fullText.includes(phrase), false, `Removed copy still present: ${phrase}`);
+    assert.equal(
+      fullText.includes(phrase),
+      false,
+      `Removed copy still present: ${phrase}`,
+    );
   }
 }
 

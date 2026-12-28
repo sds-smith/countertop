@@ -123,7 +123,6 @@ export function localLibraryView(local) {
         : searchView
           ? "Search Local"
           : "Local Library",
-      "Albums, artists, and playlists from your music server.",
     ),
     !artistView &&
       h(
@@ -230,10 +229,7 @@ export function libraryView({
   return h(
     "main",
     { class: "browse-view" },
-    pageHeader(
-      searchView ? "Search Spotify" : "Library",
-      "Your saved shelves, kept simple.",
-    ),
+    pageHeader(searchView ? "Search Spotify" : "Spotify Library"),
     h(
       "div",
       { class: "tabs", role: "tablist", "aria-label": "Library collections" },

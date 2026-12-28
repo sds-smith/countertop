@@ -143,11 +143,18 @@ test("recent cards show shared source labels and disable absent replay", () => {
 });
 
 test("TT-04: changed view modules contain no fetch, WebSocket, or timer APIs", () => {
-  const viewsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../views");
+  const viewsDir = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../views",
+  );
   for (const file of ["shared.js", "home-view.js", "library-view.js"]) {
     const source = fs.readFileSync(path.join(viewsDir, file), "utf8");
     assert.doesNotMatch(source, /\bfetch\s*\(/, `${file} must not call fetch`);
-    assert.doesNotMatch(source, /\bWebSocket\b/, `${file} must not reference WebSocket`);
+    assert.doesNotMatch(
+      source,
+      /\bWebSocket\b/,
+      `${file} must not reference WebSocket`,
+    );
     assert.doesNotMatch(
       source,
       /\b(setTimeout|setInterval|requestAnimationFrame)\b/,

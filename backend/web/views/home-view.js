@@ -92,7 +92,7 @@ export function homeView({
   return h(
     "main",
     { class: "browse-view home-view" },
-    pageHeader("Home", "Playback, sources, and the latest listening in one place."),
+    pageHeader("Home"),
     h(
       "div",
       { class: "home-overview" },
