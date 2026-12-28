@@ -172,29 +172,27 @@ test("TT-02: libraryView renders Spotify Library in browse state and Search Spot
 
 test("TT-02: localLibraryView renders title-only Local browse, artist, and search headings without removed copy", () => {
   const baseLocal = {
-    tab: "artists",
-    setTab: () => {},
+    category: "artists",
     screen: "tabs",
-    artists: { status: "idle", items: [] },
-    albums: { status: "idle", items: [] },
-    playlists: { status: "idle", items: [] },
+    collection: { status: "idle", items: [] },
+    detail: {
+      collection: { name: "Miles Davis" },
+      status: "success",
+      items: [],
+    },
     search: {
       query: "",
       status: "idle",
       groups: { artists: [], albums: [], songs: [] },
       prompt: "",
     },
-    selectedArtist: { id: "artist-1", name: "Miles Davis" },
-    artistAlbums: { status: "idle", items: [] },
+    chooseCategory: () => {},
     submitSearch: () => {},
     retrySearch: () => {},
     clearSearch: () => {},
-    openArtist: () => {},
-    openArtistAlbums: () => {},
-    backToArtists: () => {},
     openDetail: () => {},
     play: () => {},
-    reload: () => {},
+    retryCategory: () => {},
   };
 
   assertHeaderTitleOnly(localLibraryView(baseLocal), "Local Library");
@@ -203,7 +201,7 @@ test("TT-02: localLibraryView renders title-only Local browse, artist, and searc
     "Miles Davis albums",
   );
   assertHeaderTitleOnly(
-    localLibraryView({ ...baseLocal, tab: "search" }),
+    localLibraryView({ ...baseLocal, category: "search" }),
     "Search Local",
   );
 });
