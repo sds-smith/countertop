@@ -2610,3 +2610,98 @@ test("TT-02: detail headers group Play under title on kiosk/landscape and left-t
   await page.getByRole("button", { name: `Open playlist ${longName}` }).click();
   for (const vp of viewports) await assertHeaderLayout(vp);
 });
+
+test("TT-03: Home, Spotify, and Local headers render direct titles without removed copy while preserving navigation and detail Back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 480 });
+  const removedCopy = [
+    "Countertop collection",
+    "Playback, sources, and the latest listening in one place.",
+    "Your saved shelves, kept simple.",
+    "Albums, artists, and playlists from your music server.",
+  ];
+
+  await openWithMocks(page, {
+    spotify: {
+      "GET /api/spotify/playlists": { body: [browseItems.playlist] },
+      "GET /api/spotify/albums": { body: [browseItems.album] },
+      "GET /api/spotify/collections/playlist/p": {
+        body: { ...playlistPage, collection: browseItems.playlist },
+      },
+    },
+    local: {
+      "GET /api/local/artists": {
+        body: { items: [{ id: "artist-1", kind: "artist", name: "Joni Mitchell", subtitle: "1 album" }] },
+      },
+      "GET /api/local/albums": {
+        body: {
+          items: [
+            {
+              id: "album-1",
+              kind: "album",
+              name: "Blue",
+              subtitle: "Joni Mitchell",
+              image: "/art/local/cover-1",
+            },
+          ],
+        },
+      },
+      "GET /api/local/artists/artist-1/albums": {
+        body: {
+          items: [
+            {
+              id: "album-1",
+              kind: "album",
+              name: "Blue",
+              subtitle: "Joni Mitchell",
+              image: "/art/local/cover-1",
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  async function assertPageHeader(expectedTitle) {
+    const header = page.locator("header.page-header");
+    await expect(header).toBeVisible();
+    await expect(header.locator("h1")).toHaveText(expectedTitle);
+    const bodyText = await page.locator("body").innerText();
+    for (const phrase of removedCopy) {
+      expect(bodyText).not.toContain(phrase);
+    }
+  }
+
+  await page.getByRole("button", { name: "Home" }).click();
+  await assertPageHeader("Home");
+
+  // Spotify browse
+  await page.getByRole("button", { name: "Spotify" }).click();
+  await assertPageHeader("Spotify Library");
+  await expect(page.getByRole("tablist", { name: "Library collections" })).toBeVisible();
+
+  // Spotify detail Back to Library
+  await page.getByRole("button", { name: `Open playlist ${browseItems.playlist.name}` }).click();
+  await expect(page.getByRole("button", { name: "Back to Library" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to Library" }).click();
+  await assertPageHeader("Spotify Library");
+
+  // Spotify Search
+  await page.getByRole("tab", { name: "Search" }).click();
+  await assertPageHeader("Search Spotify");
+
+  // Local browse
+  await page.getByRole("button", { name: "Local" }).click();
+  await assertPageHeader("Local Library");
+
+  // Local artist
+  await page.getByRole("button", { name: /Joni Mitchell/ }).click();
+  await assertPageHeader("Joni Mitchell albums");
+  await page.getByRole("button", { name: "Back" }).click();
+  await assertPageHeader("Local Library");
+
+  // Local Search
+  await page.getByRole("tab", { name: "Search" }).click();
+  await assertPageHeader("Search Local");
+});

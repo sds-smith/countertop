@@ -1,18 +1,26 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { browseCard, pageHeader, statePanel } from "../views/shared.js";
 import { homePlaybackSummary, homeSourceList } from "../views/home-view.js";
 import { normalizePlayback } from "../helpers/playback-helpers.js";
 
-test("pageHeader renders an eyebrow, title heading, and description", () => {
-  const node = pageHeader("Home", "Recently heard.");
+test("TT-01: pageHeader renders header.page-header with only a title h1 and no eyebrow or description", () => {
+  assert.equal(pageHeader.length, 1);
+  const node = pageHeader("Home", "Should be ignored");
   assert.equal(node.type, "header");
-  const [eyebrow, heading, description] = node.props.children;
-  assert.equal(eyebrow.props.children, "Countertop collection");
-  assert.equal(heading.type, "h1");
-  assert.equal(heading.props.children, "Home");
-  assert.equal(description.props.children, "Recently heard.");
+  assert.equal(node.props.class, "page-header");
+  const children = Array.isArray(node.props.children)
+    ? node.props.children.filter(Boolean)
+    : [node.props.children].filter(Boolean);
+  assert.equal(children.length, 1);
+  assert.equal(children[0].type, "h1");
+  assert.equal(children[0].props.children, "Home");
+  assert.doesNotMatch(JSON.stringify(node), /Countertop collection/);
+  assert.doesNotMatch(JSON.stringify(node), /Should be ignored/);
 });
 
 test("statePanel falls back to a message-only panel without an action label", () => {
@@ -132,4 +140,18 @@ test("recent cards show shared source labels and disable absent replay", () => {
   assert.equal(normalizePlayback({ source: "mpd" }).source, "mpd");
   assert.equal(airplay.props.children[0].props.disabled, true);
   assert.equal(airplay.props.children[0].props.onClick, undefined);
+});
+
+test("TT-04: changed view modules contain no fetch, WebSocket, or timer APIs", () => {
+  const viewsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../views");
+  for (const file of ["shared.js", "home-view.js", "library-view.js"]) {
+    const source = fs.readFileSync(path.join(viewsDir, file), "utf8");
+    assert.doesNotMatch(source, /\bfetch\s*\(/, `${file} must not call fetch`);
+    assert.doesNotMatch(source, /\bWebSocket\b/, `${file} must not reference WebSocket`);
+    assert.doesNotMatch(
+      source,
+      /\b(setTimeout|setInterval|requestAnimationFrame)\b/,
+      `${file} must not use timers`,
+    );
+  }
 });

@@ -118,3 +118,92 @@ test("TT-05: Local libraryView includes Search tab, submitted form, grouped resu
   retryButtons[0].props.onClick();
   assert.deepEqual(calls.pop(), ["retry"]);
 });
+
+const REMOVED_COPY = [
+  "Countertop collection",
+  "Playback, sources, and the latest listening in one place.",
+  "Your saved shelves, kept simple.",
+  "Albums, artists, and playlists from your music server.",
+];
+
+function assertHeaderTitleOnly(vnode, expectedTitle) {
+  const headers = findNodes(vnode, (n) => n.type === "header" && n.props?.class === "page-header");
+  assert.equal(headers.length, 1);
+  const children = Array.isArray(headers[0].props.children)
+    ? headers[0].props.children.filter(Boolean)
+    : [headers[0].props.children].filter(Boolean);
+  assert.equal(children.length, 1);
+  assert.equal(children[0].type, "h1");
+  assert.equal(textContent(children[0]), expectedTitle);
+  const fullText = textContent(vnode);
+  for (const phrase of REMOVED_COPY) {
+    assert.equal(fullText.includes(phrase), false, `Removed copy still present: ${phrase}`);
+  }
+}
+
+test("TT-02: libraryView renders Spotify Library in browse state and Search Spotify in search state without removed copy", () => {
+  const baseProps = {
+    setLibraryTab: () => {},
+    libraryPlaylists: { status: "idle", items: [] },
+    albums: { status: "idle", items: [] },
+    search: {
+      query: "",
+      status: "idle",
+      groups: { tracks: [], albums: [], playlists: [] },
+      prompt: "",
+    },
+    submitSearch: () => {},
+    retrySearch: () => {},
+    clearSearch: () => {},
+    openDetail: () => {},
+    performAction: () => {},
+    reload: () => {},
+  };
+
+  assertHeaderTitleOnly(
+    libraryView({ ...baseProps, libraryTab: "playlists" }),
+    "Spotify Library",
+  );
+  assertHeaderTitleOnly(
+    libraryView({ ...baseProps, libraryTab: "search" }),
+    "Search Spotify",
+  );
+});
+
+test("TT-02: localLibraryView renders title-only Local browse, artist, and search headings without removed copy", () => {
+  const baseLocal = {
+    tab: "artists",
+    setTab: () => {},
+    screen: "tabs",
+    artists: { status: "idle", items: [] },
+    albums: { status: "idle", items: [] },
+    playlists: { status: "idle", items: [] },
+    search: {
+      query: "",
+      status: "idle",
+      groups: { artists: [], albums: [], songs: [] },
+      prompt: "",
+    },
+    selectedArtist: { id: "artist-1", name: "Miles Davis" },
+    artistAlbums: { status: "idle", items: [] },
+    submitSearch: () => {},
+    retrySearch: () => {},
+    clearSearch: () => {},
+    openArtist: () => {},
+    openArtistAlbums: () => {},
+    backToArtists: () => {},
+    openDetail: () => {},
+    play: () => {},
+    reload: () => {},
+  };
+
+  assertHeaderTitleOnly(localLibraryView(baseLocal), "Local Library");
+  assertHeaderTitleOnly(
+    localLibraryView({ ...baseLocal, screen: "artist" }),
+    "Miles Davis albums",
+  );
+  assertHeaderTitleOnly(
+    localLibraryView({ ...baseLocal, tab: "search" }),
+    "Search Local",
+  );
+});
