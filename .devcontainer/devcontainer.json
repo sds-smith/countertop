@@ -10,7 +10,7 @@
         "terminal.integrated.shell.linux": "/bin/bash",
         "editor.formatOnSave": true,
         "editor.defaultFormatter": "esbenp.prettier-vscode",
-        "python.defaultInterpreterPath": "/home/vscode/.local/bin/python"
+        "python.defaultInterpreterPath": "/workspaces/countertop/backend/.venv/bin/python"
       },
       "extensions": [
         "dbaeumer.vscode-eslint",
