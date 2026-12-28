@@ -85,7 +85,7 @@ No external contract changes. The internal presentation interface changes as fol
 | FR-005 | `library-view.js`, library unit tests, Playwright | unit and Playwright |
 | FR-006 | affected view/test files | unit and Playwright negative assertions |
 | FR-007 | existing navigation/detail markup and focused Playwright retention assertions | Playwright |
-| FR-008 | affected presentation files | source assertion and unit regression |
+| FR-008 | affected presentation files | ESLint-backed unit regression and `npm run lint` |
 | FR-009 | `shared.js`, `app.css`, shared unit test, browser header layout/source checks | unit and Playwright |
 | FR-010 | production build/release scripts without policy changes | `npm run verify:release` |
 | FR-011 | rebuilt release output | `npm run verify:release` |

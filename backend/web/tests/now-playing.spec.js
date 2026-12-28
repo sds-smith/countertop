@@ -801,7 +801,9 @@ test("Home source rows navigate without issuing playback controls", async ({
     page.getByRole("button", { name: /AirPlay.*Playback only/ }),
   ).toBeDisabled();
   await page.getByRole("button", { name: /Browse Spotify/ }).click();
-  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Spotify Library", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await page.getByRole("button", { name: /Browse Local/ }).click();
   await expect(page.getByRole("heading", { name: "Local Library" })).toBeVisible();
@@ -1157,7 +1159,9 @@ test("premium theme keeps every view and recovery state readable", async ({ page
   await expectContrast(page.getByText("No recently played found."));
 
   await page.getByRole("button", { name: "Spotify", exact: true }).click();
-  await expectContrast(page.getByRole("heading", { name: "Library" }));
+  await expectContrast(
+    page.getByRole("heading", { name: "Spotify Library", exact: true }),
+  );
   await expectContrast(page.getByText("Playlists are unavailable."));
   await page.getByRole("button", { name: "Retry playlists" }).click();
   await expectContrast(page.getByRole("button", { name: "Open playlist Kitchen Mix" }));

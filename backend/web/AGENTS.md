@@ -19,11 +19,18 @@ Preact touch UI bundled with esbuild. Source of truth for module boundaries:
 - `scripts/` — `build-production.mjs`, `verify-release.mjs`.
 - `tests/` — `*.test.js` (node --test) plus `now-playing.spec.js` (Playwright).
 
+When constructing `localLibraryView(local)` props, read `use-local-browse.js`'s
+returned object first. The view consumes that object directly (`category`,
+`collection`, `detail`, `screen`, `chooseCategory`, search state and
+callbacks); do not infer props from older test fixtures.
+
 ## Import and I/O rules
 
 - Views and helpers make **no** network calls, construct no `WebSocket`, and
   create no timers. All `fetch`, WebSocket, health polling, and interval work
-  lives in hooks.
+  lives in hooks. ESLint enforces this boundary as an error for every file in
+  `views/` and `helpers/`; `tests/view-boundary.test.js` proves the rule stays
+  configured and covers the tree.
 - Hooks expose plain values and callbacks; they do not own markup or each
   other's lifecycles (see the per-hook "must not own" table in the contract).
 - Views may import helpers and `views/shared.js`. `app.js` composes hooks and
@@ -38,9 +45,17 @@ Preact touch UI bundled with esbuild. Source of truth for module boundaries:
 
 ## Test conventions
 
-- Unit tests: `tests/*.test.js` (node --test), run with `npm run test:unit`. Helpers are pure and unit-tested.
+- Unit tests: `tests/*.test.js` (node --test), run with `npm run test:unit`.
+  Helpers are pure and unit-tested. Run one file with
+  `NODE_OPTIONS=--max-old-space-size=1536 timeout 300 node --test tests/<file>.test.js`.
 - Browser tests: Playwright `tests/now-playing.spec.js`, run with `npm run test:e2e`; `test:e2e:production` builds, then runs against `dist/` with `COUNTERTOP_WEB_ASSET_ROOT=dist`. Preserve role/ARIA names, labels, CSS classes, test IDs and DOM behavior exercised by that spec.
-- Tests mock all network and WebSocket I/O.
+- Tests mock all network and WebSocket I/O. Renamed accessible names use
+  `exact: true` unless substring matching is required; grep the existing suite
+  for assertions on the old label and update them in the test stage.
+- Before returning DONE, the test stage runs each changed test file, then the
+  suite, plus `npm run lint` and `npm run format` for changed files. A fixture,
+  locator, or formatting failure is a test defect and must be fixed in the
+  test stage, not deferred to implementation.
 
 ## Build and release
 
@@ -73,6 +88,9 @@ Preact touch UI bundled with esbuild. Source of truth for module boundaries:
 - Run `npm run check` and `npm run verify:release`. If the size budget fails,
   report the sizes and the cause; never raise the budget (that needs a spec,
   see spec 011).
+- ESLint enforces the view/helper I/O boundary as an error; warnings do not
+  count as enforcement. When a check already catches a defect, wire it into
+  the existing lint/test command instead of adding a source-scanning test.
 
 ## Review checks
 

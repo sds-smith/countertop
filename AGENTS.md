@@ -11,23 +11,14 @@ Self-hosted countertop music streamer. A Python (FastAPI) backend fronts several
 
 ## Commands
 
-Run from `backend/` unless noted (web commands run from `backend/web/`; see the scoped `AGENTS.md` files for detail):
+Commands are owned by the environment, not duplicated here. Read
+`backend/Makefile`, `backend/web/package.json`, and the scoped `AGENTS.md`
+files for the current commands. Web tests and release verification run from
+`backend/web/` with `NODE_OPTIONS=--max-old-space-size=1536`; the spec index
+check runs from the repo root as `node scripts/spec/check-index.mjs`.
 
-| Task | Command |
-| --- | --- |
-| Run (dev server) | `uvicorn app.main:app` |
-| Backend tests | `make test` (`python -m pytest`) |
-| Backend lint/format | `make lint`, `make format-check` |
-| Full backend check | `make check` |
-| Web unit tests | `NODE_OPTIONS=--max-old-space-size=1536 npm run test:unit` |
-| Playwright e2e | `npm run test:e2e` (`test:e2e:production` runs against `dist/`) |
-| Web lint/format | `npm run lint`, `npm run format` |
-| Full web check | `npm run check` |
-| Production build | `npm run build:production` |
-| Release gate | `npm run verify:release` (rebuilds, enforces size budgets, e2e on `dist/`) |
-| Spec index check | `node scripts/spec/check-index.mjs` (from repo root) |
-
-CI (`.github/workflows/verify.yml`) runs `make check`, `npm run check`, and `npm run verify:release` on Python 3.11 / Node 20.
+CI (`.github/workflows/verify.yml`) runs `make check`, `npm run check`, and
+`npm run verify:release` on Python 3.11 / Node 20.
 
 ## Architecture
 
@@ -81,6 +72,7 @@ Read only when relevant: `countertop_streamer_build_guide_option_b_soloist.md`, 
 ## Spec index validation
 
 - Run `node scripts/spec/check-index.mjs` from the repository root; run `node --test scripts/spec/check-index.test.mjs` for its isolated fixture tests (Node 20, no dependencies).
+- Optional local pre-commit guard: run `sh scripts/git-hooks/install.sh` once. It sets `core.hooksPath` to `scripts/git-hooks`, then checks staged web files with Prettier and ESLint before a commit. It never modifies the index or bypasses hooks.
 - The checker accepts an optional repository-root argument, expands brace lists in backtick key paths, and rejects TODO decisions whenever `CI` is set.
 - Status is case-insensitive before an optional semicolon annotation: Draft, Planned, In progress, Implemented, Superseded, Abandoned, or Guide written. Spec numbers are contiguous three-digit identifiers starting at 001.
 

@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root/backend/web"
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR -- '*.js' '*.mjs' '*.css' '*.html' '*.json')
+[ -n "$staged" ] || exit 0
+
+files=$(printf '%s\n' "$staged" | sed 's#^backend/web/##' | sed 's#^#./#')
+if printf '%s\n' "$files" | grep -q '^\./\.\./'; then
+  echo "pre-commit: refusing paths outside backend/web" >&2
+  exit 1
+fi
+
+js_files=$(printf '%s\n' "$files" | grep -E '\.(js|mjs)$' || true)
+
+# shellcheck disable=SC2086
+npx --no-install prettier --check $files
+if [ -n "$js_files" ]; then
+  # shellcheck disable=SC2086
+  npx --no-install eslint $js_files
+fi

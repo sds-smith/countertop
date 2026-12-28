@@ -37,7 +37,7 @@ export default [
     files: ["views/**/*.js", "helpers/**/*.js"],
     rules: {
       "no-restricted-globals": [
-        "warn",
+        "error",
         {
           name: "fetch",
           message: "Network I/O belongs in hooks/ (spec 005 contract).",
@@ -58,7 +58,7 @@ export default [
     files: ["helpers/**/*.js"],
     rules: {
       "no-restricted-imports": [
-        "warn",
+        "error",
         {
           patterns: [
             {
@@ -74,7 +74,7 @@ export default [
     files: ["views/**/*.js"],
     rules: {
       "no-restricted-imports": [
-        "warn",
+        "error",
         {
           patterns: [
             {
