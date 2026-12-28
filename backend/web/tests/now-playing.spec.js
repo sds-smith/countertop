@@ -2632,7 +2632,16 @@ test("TT-03: Home, Spotify, and Local headers render direct titles without remov
     },
     local: {
       "GET /api/local/artists": {
-        body: { items: [{ id: "artist-1", kind: "artist", name: "Joni Mitchell", subtitle: "1 album" }] },
+        body: {
+          items: [
+            {
+              id: "artist-1",
+              kind: "artist",
+              name: "Joni Mitchell",
+              subtitle: "1 album",
+            },
+          ],
+        },
       },
       "GET /api/local/albums": {
         body: {
@@ -2677,12 +2686,16 @@ test("TT-03: Home, Spotify, and Local headers render direct titles without remov
   await assertPageHeader("Home");
 
   // Spotify browse
-  await page.getByRole("button", { name: "Spotify" }).click();
+  await page.getByRole("button", { name: "Spotify", exact: true }).click();
   await assertPageHeader("Spotify Library");
-  await expect(page.getByRole("tablist", { name: "Library collections" })).toBeVisible();
+  await expect(
+    page.getByRole("tablist", { name: "Library collections" }),
+  ).toBeVisible();
 
   // Spotify detail Back to Library
-  await page.getByRole("button", { name: `Open playlist ${browseItems.playlist.name}` }).click();
+  await page
+    .getByRole("button", { name: `Open playlist ${browseItems.playlist.name}` })
+    .click();
   await expect(page.getByRole("button", { name: "Back to Library" })).toBeVisible();
   await page.getByRole("button", { name: "Back to Library" }).click();
   await assertPageHeader("Spotify Library");
@@ -2696,6 +2709,7 @@ test("TT-03: Home, Spotify, and Local headers render direct titles without remov
   await assertPageHeader("Local Library");
 
   // Local artist
+  await page.getByRole("tab", { name: "Artists" }).click();
   await page.getByRole("button", { name: /Joni Mitchell/ }).click();
   await assertPageHeader("Joni Mitchell albums");
   await page.getByRole("button", { name: "Back" }).click();
