@@ -43,6 +43,6 @@
     "devin-kit": "bash -c '. \"$HOME/.nvm/nvm.sh\" && node /opt/spec-driven-agent-dlc/scripts/install.mjs --apply'"
   },
   "remoteEnv": {
-    "PATH": "${containerEnv:PATH}:/home/vscode/.nvm/versions/node/v20/bin"
+    "PATH": "${containerEnv:PATH}:/home/vscode/.nvm/versions/node/v22.24.0/bin"
   }
 }
