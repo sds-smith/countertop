@@ -36,11 +36,11 @@
       "type": "bind",
       "consistency": "cached"
     },
-    "source=/mnt/storage/projects/spec-driven-agent-dlc-devin,target=/opt/spec-driven-agent-dlc-devin,type=bind,readonly"
+    "source=/mnt/storage/projects/spec-driven-agent-dlc,target=/opt/spec-driven-agent-dlc,type=bind,readonly"
   ],
   "postCreateCommand": {
     "project": "bash -c '. \"$HOME/.nvm/nvm.sh\" && set -e && (cd backend && uv pip install -e \".[dev]\") && (cd backend/web && npm ci && npx playwright install --with-deps chromium)'",
-    "devin-kit": "bash -c '. \"$HOME/.nvm/nvm.sh\" && node /opt/spec-driven-agent-dlc-devin/scripts/install.mjs --apply'"
+    "devin-kit": "bash -c '. \"$HOME/.nvm/nvm.sh\" && node /opt/spec-driven-agent-dlc/scripts/install.mjs --apply'"
   },
   "remoteEnv": {
     "PATH": "${containerEnv:PATH}:/home/vscode/.nvm/versions/node/v20/bin"
